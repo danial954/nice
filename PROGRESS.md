@@ -214,19 +214,52 @@
   slowly). 40–50 ms is also slow for Face Landmarker on a Dimensity 1080, which points at the
   extra outputs and the input size.
 
-### Open (next session — performance, before phase 3)
+### Owner note (same follow-up build, good light)
 
-1. Keep the screen on while the studio is visible (`keepScreenOn` on the studio view).
-2. Turn off `setOutputFaceBlendshapes` / `setOutputFacialTransformationMatrixes` in
-   `FaceTracker` unless phase 3 needs them (pose can come from landmarks); re-measure det.
-3. Measure the camera's own delivered frame rate separately from detection results in the
-   debug read-out (`cam fps · det fps · det ms · prep ms · delegate`) to find the serial cost.
-4. Try a smaller analysis size (e.g. 480×360 → model input is 256×256 anyway) and pin the
-   camera to a 30 fps target range.
-5. Phase-3 design consequence: render the camera preview and the warped nose at camera rate
-   (≥ 25 fps) and treat landmarks as an asynchronous input (latest smoothed result, optionally
-   extrapolated by the One Euro derivative), so rendering fps does not depend on det fps.
-6. Owner re-tests again; then start phase 3.
+- In good light: **17–19 fps, det ≈ 40 ms on GPU** (vs 10–11 fps indoors). The same detection
+  time with almost twice the rate means the camera itself slowed down in dim light (AE range
+  floor), plus an idle wait for the next camera frame after each result (~40 ms det + ~15 ms
+  wait ≈ 18 fps). Both are what this build measures and addresses (fps pin, busy-frame "wait").
+
+### Performance follow-up — plan (this session)
+
+1. Keep the screen on while the camera is visible.
+2. Request only the outputs live mode uses: transformation matrix yes, blendshapes no.
+3. Measure the camera's own frame rate (Camera2 capture callback) separately from detection;
+   show detection idle time so the serial cost is visible directly.
+4. Pin the camera's auto-exposure range towards 30 fps (indoors it falls to its floor, often 15).
+5. Optional "hold the busy frame" mode so the detector never waits for the camera.
+6. A debug-only engine sheet to switch all of these at run time: one APK, several variants
+   measured on the owner's phone, no rebuild per experiment.
+
+### Performance follow-up — done
+
+- `keepScreenOn` on the studio camera view (fixes dimming).
+- `FaceTrackerConfig`: `outputTransform` (on), `outputBlendshapes` (off), `analysisSize`
+  (640×480 / 320×240), `targetCameraFps` (30 / camera default), `delegatePolicy`
+  (auto / GPU / CPU), `busyFrames` (drop / wait). `FaceTracker.reconfigure` applies a change
+  between two detections; `LiveCamera` re-binds when a camera setting changes.
+- `chooseFrameRateRange`: prefers `[30,30]`, then the highest floor ending at 30, from the
+  ranges the front camera reports; applied as `CONTROL_AE_TARGET_FPS_RANGE`. 4 unit tests.
+- `RateMeter` (averaged intervals → rate) for camera and detection fps. 7 unit tests.
+- Debug read-out, two lines: `cam fps · det fps · delegate · frame size` and
+  `det ms · idle ms · prep ms · AE range`. Tapping it opens the engine sheet
+  ("تنظیمات موتور"); screenshot test `studio_engine_debug`.
+- Phase-3 rendering rule written down in ARCHITECTURE (render every camera frame; landmarks
+  are an asynchronous input).
+- Verified locally: `:face:engine` / `:face:geometry` unit tests, `lint`, `:app:assembleDebug`
+  green. Screenshot tests could not run locally this session (Maven Central answered 429 for
+  Robolectric's 151 MB runtime jar on every retry); `studio_engine_debug` and the new read-out
+  are rendered by CI on the next PR / main build.
+
+### Open (owner test of this build, then phase 3)
+
+1. Owner tests with the default settings and reports both read-out lines (after ~1 min and
+   after ~3 min). Then, one change at a time from the engine sheet: CPU vs GPU, 320×240,
+   camera fps "خودکار", busy frames "منتظر بماند", blendshapes on. How to read it:
+   `cam` below 25 → camera/lighting limits; large `idle` → detector waits for the camera
+   ("منتظر بماند" should help); large `det` → model cost (delegate / input size).
+2. Keep the best combination as the default; then start phase 3.
 - Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
 - The "scan" sweep animation over the mesh is phase 4 (studio).
 
@@ -240,3 +273,10 @@
     region comes from the active procedure in `ProcedureRegistry`.
 17. Smoothing runs in analysis-image pixels (spec defaults minCutoff 1.0, beta 0.01), so the
     filter behaves the same on every screen size. Tunables live in `FaceTrackerConfig`.
+18. **Blendshapes only where used**: the spec enables all three outputs; live mode requests
+    landmarks + transformation matrix only, because blendshapes are a second model per frame
+    and only the capture guide (phase 5, neutral-expression check) reads them. That screen
+    turns them on in its own `FaceTrackerConfig`.
+19. **Camera pinned towards 30 fps**: in dim light the image gets darker or noisier instead of
+    the frame rate dropping; live smoothness has priority. Switchable in the debug sheet.
+20. The debug engine sheet's settings last while the studio is open (not persisted).

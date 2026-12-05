@@ -15,6 +15,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nice.core.designsystem.component.ImmersiveMode
+import app.nice.core.designsystem.component.NiceBottomSheet
 import app.nice.core.designsystem.component.NiceButton
 import app.nice.core.designsystem.component.NiceEmptyState
 import app.nice.core.designsystem.component.NiceIconButton
@@ -49,6 +51,8 @@ import app.nice.core.designsystem.theme.NiceTheme
 import app.nice.core.designsystem.theme.withReadoutDigits
 import app.nice.face.engine.EngineStats
 import app.nice.face.engine.FaceFrame
+import app.nice.face.engine.FaceTracker
+import app.nice.face.engine.FaceTrackerConfig
 import app.nice.face.engine.LiveCamera
 import app.nice.core.designsystem.R as DsR
 
@@ -58,7 +62,8 @@ internal enum class CameraPermission { Granted, NotRequested, Denied, Permanentl
 /**
  * Live studio. Phase 2: front camera with the dense landmark field, the procedure region
  * highlighted, a gentle hint when no face is visible and a debug overlay (fps, detection time,
- * delegate). The camera screen is immersive and always dark.
+ * delegate) that opens the debug engine sheet. The camera screen is immersive, always dark and
+ * keeps the screen on.
  */
 @Composable
 internal fun StudioRoute(
@@ -80,6 +85,7 @@ internal fun StudioRoute(
     val frame = viewModel.frames.collectAsStateWithLifecycle()
     val stats = viewModel.stats.collectAsStateWithLifecycle()
     val cameraError by viewModel.cameraError.collectAsStateWithLifecycle()
+    val engineConfig by viewModel.engineConfig.collectAsStateWithLifecycle()
     // Recompose only when a face appears or disappears, not on every frame.
     val hasFace by remember { derivedStateOf { frame.value != null } }
 
@@ -91,12 +97,15 @@ internal fun StudioRoute(
         stats = { stats.value },
         highlight = highlight,
         showDebugOverlay = showDebugOverlay,
+        engineConfig = engineConfig,
+        onEngineConfigChange = viewModel::onEngineConfigChange,
         onBack = onBack,
         onRequestPermission = { launcher.launch(Manifest.permission.CAMERA) },
         onOpenSettings = { context.openAppSettings() },
         cameraContent = {
             CameraPreview(
-                analyzer = viewModel.tracker,
+                tracker = viewModel.tracker,
+                config = engineConfig,
                 onError = viewModel::onCameraError,
             )
         },
@@ -112,11 +121,14 @@ internal fun StudioScreen(
     stats: () -> EngineStats,
     highlight: Set<Int>,
     showDebugOverlay: Boolean,
+    engineConfig: FaceTrackerConfig,
+    onEngineConfigChange: (FaceTrackerConfig) -> Unit,
     onBack: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenSettings: () -> Unit,
     cameraContent: @Composable () -> Unit,
 ) {
+    var showEngineSheet by remember { mutableStateOf(false) }
     NiceTheme(darkTheme = true) {
         ImmersiveMode()
         Box(
@@ -137,17 +149,32 @@ internal fun StudioScreen(
                     cameraContent()
                     LandmarkOverlay(frame, highlight, Modifier.fillMaxSize())
                     FaceHint(visible = !hasFace, Modifier.align(Alignment.TopCenter))
-                    if (showDebugOverlay) DebugPanel(stats, Modifier.align(Alignment.BottomStart))
+                    if (showDebugOverlay) {
+                        DebugPanel(stats, onClick = { showEngineSheet = true }, Modifier.align(Alignment.BottomStart))
+                    }
                 }
             }
             BackButton(onBack, Modifier.align(Alignment.TopStart))
         }
+        if (showEngineSheet) {
+            NiceBottomSheet(
+                onDismissRequest = { showEngineSheet = false },
+                title = stringResource(R.string.studio_debug_sheet_title),
+            ) {
+                EngineDebugOptions(engineConfig, onEngineConfigChange)
+            }
+        }
     }
 }
 
+/**
+ * The live camera feed. The screen stays on while it is visible; the camera is re-bound when a
+ * camera setting (analysis size, frame-rate target) changes.
+ */
 @Composable
 private fun CameraPreview(
-    analyzer: androidx.camera.core.ImageAnalysis.Analyzer,
+    tracker: FaceTracker,
+    config: FaceTrackerConfig,
     onError: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -156,11 +183,12 @@ private fun CameraPreview(
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            keepScreenOn = true
         }
     }
-    DisposableEffect(owner, previewView) {
-        val camera = LiveCamera(context)
-        camera.bind(owner, previewView, analyzer) { onError() }
+    DisposableEffect(owner, previewView, config.analysisSize, config.targetCameraFps) {
+        val camera = LiveCamera(context, config)
+        camera.bind(owner, previewView, analyzer = tracker, frameListener = tracker) { onError() }
         onDispose { camera.release() }
     }
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
@@ -248,21 +276,36 @@ private fun FaceHint(visible: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Debug builds only: fps of processed frames, detection time and the active delegate. */
+/**
+ * Debug builds only: camera and detection rates, detection / idle / preparation times, the active
+ * delegate, frame size and the camera's frame-rate range. Tapping it opens the engine sheet.
+ */
 @Composable
-private fun DebugPanel(stats: () -> EngineStats, modifier: Modifier = Modifier) {
+private fun DebugPanel(stats: () -> EngineStats, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val spacing = NiceTheme.spacing
     val current = stats()
     val delegate = current.delegate
     val text = if (delegate == null) {
         stringResource(R.string.studio_debug_loading)
     } else {
+        val range = current.cameraFpsRange
         stringResource(
-            R.string.studio_debug_stats,
-            current.framesPerSecond,
-            current.detectionMillis,
-            current.prepMillis,
+            R.string.studio_debug_rates,
+            current.cameraFps,
+            current.detectionFps,
             delegate.name,
+            current.frameWidth,
+            current.frameHeight,
+        ) + "\n" + stringResource(
+            R.string.studio_debug_times,
+            current.detectionMillis,
+            current.idleMillis,
+            current.prepMillis,
+            if (range == null) {
+                stringResource(R.string.studio_debug_auto)
+            } else {
+                stringResource(R.string.studio_debug_range, range.first, range.last)
+            },
         )
     }
     Text(
@@ -274,6 +317,7 @@ private fun DebugPanel(stats: () -> EngineStats, modifier: Modifier = Modifier) 
             .padding(spacing.m)
             .clip(NiceTheme.shapes.small)
             .background(NiceTheme.colors.scrim)
+            .clickable(onClick = onClick)
             .padding(horizontal = spacing.s + spacing.xs, vertical = spacing.xs),
     )
 }

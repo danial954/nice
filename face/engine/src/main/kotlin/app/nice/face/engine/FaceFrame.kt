@@ -29,9 +29,23 @@ enum class EngineDelegate { GPU, CPU }
 
 /** Live numbers for the debug overlay. */
 data class EngineStats(
-    val framesPerSecond: Float = 0f,
+    /** Frames the camera captures per second (measured on the camera, before analysis). */
+    val cameraFps: Float = 0f,
+    /** The camera's auto-exposure frame-rate range, or null for the camera's default. */
+    val cameraFpsRange: IntRange? = null,
+    /** Detection results per second. */
+    val detectionFps: Float = 0f,
+    /** Time from handing a frame to MediaPipe until its result arrives. */
     val detectionMillis: Float = 0f,
     /** Time to turn a camera frame into the model input (copy into the reused bitmap). */
     val prepMillis: Float = 0f,
+    /**
+     * Time the detector sits idle between a result and the next frame it is given: waiting for
+     * the camera. detection ms + idle ms ≈ 1000 / detection fps.
+     */
+    val idleMillis: Float = 0f,
     val delegate: EngineDelegate? = null,
+    /** Size of the upright analysis frames, 0 until the first frame. */
+    val frameWidth: Int = 0,
+    val frameHeight: Int = 0,
 )

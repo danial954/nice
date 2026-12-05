@@ -111,15 +111,37 @@ All of it runs natively in `:face:engine`; the render thread is never blocked by
 Implemented so far (phase 2):
 
 - `LiveCamera` — binds the front camera: 4:3 `Preview` into a `PreviewView` (FILL_CENTER) and
-  4:3 ~640×480 RGBA `ImageAnalysis` (latest only) on its own thread.
-- `FaceTracker` (`ImageAnalysis.Analyzer`, `AutoCloseable`) — upright + mirrored bitmap →
-  Face Landmarker LIVE_STREAM (GPU → CPU fallback, one detection in flight) → One Euro
+  4:3 RGBA `ImageAnalysis` (`FaceTrackerConfig.analysisSize`, default 640×480, latest only) on
+  its own thread. The auto-exposure frame-rate range is pinned towards
+  `targetCameraFps` (30): `chooseFrameRateRange` prefers `[30,30]`, then the highest floor
+  ending at 30, because indoors the camera otherwise drops to its range floor (often 15 fps)
+  and takes the whole pipeline with it. A Camera2 capture callback reports every captured
+  frame to a `CameraFrameListener` (the real camera fps, independent of analysis).
+- `FaceTracker` (`ImageAnalysis.Analyzer`, `CameraFrameListener`, `AutoCloseable`) — upright
+  RGBA frame copied into one reused bitmap → Face Landmarker LIVE_STREAM (one detection in
+  flight; `DelegateSelector` benchmarks GPU/CPU and switches on throttling) → One Euro
   (`OneEuroFilterBank`, image pixels) → `frames: StateFlow<FaceFrame?>`, `stats: StateFlow<EngineStats>`.
-  Tunables in `FaceTrackerConfig`; the model is `assets/face_landmarker.task` (SHA-256 pinned).
+  - Optional outputs: transformation matrix on (phase 3 face frame), blendshapes off (only the
+    capture guide needs them; it turns them on in its own config).
+  - `BusyFramePolicy`: a frame arriving while the detector is busy is dropped (default, lowest
+    latency) or held until the detector is free (`WAIT`, the detector never idles).
+  - `reconfigure(config)` applies new settings on the analysis thread between detections.
+  - Tunables in `FaceTrackerConfig`; the model is `assets/face_landmarker.task` (SHA-256 pinned).
+- `EngineStats` / debug read-out: `cam fps · det fps · delegate · frame size` and
+  `det ms · idle ms · prep ms · AE range`. `det ms + idle ms ≈ 1000 / det fps`, so a large
+  idle time means the detector waits for the camera, a large det time means the model is slow.
+  Tapping the read-out (debug builds) opens an engine sheet that switches delegate, analysis
+  size, camera fps target, busy-frame policy and the optional outputs at run time, so one APK
+  can compare them on a phone.
 - `:feature:studio` owns the tracker in `StudioViewModel`, hosts the `PreviewView` through
-  `AndroidView`, and draws landmarks with `LandmarkOverlay` (Compose Canvas that reads the
-  frame only in the draw phase; mapping via `FillCenterTransform`). Phase 3 replaces the
-  `PreviewView` with the GL renderer.
+  `AndroidView` (with `keepScreenOn`), and draws landmarks with `LandmarkOverlay` (Compose
+  Canvas that reads the frame only in the draw phase; mapping via `FillCenterTransform`).
+  Phase 3 replaces the `PreviewView` with the GL renderer.
+
+Rendering rule for phase 3 (from the phase-2 measurements): the GL renderer draws every camera
+frame (≥ 25 fps) and treats landmarks as an asynchronous input — the latest smoothed result,
+optionally extrapolated with the One Euro derivative — so the rendered frame rate never depends
+on the detection rate.
 
 ## The Procedure contract (`:procedures:api`)
 

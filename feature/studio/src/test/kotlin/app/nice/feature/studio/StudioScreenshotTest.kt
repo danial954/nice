@@ -3,14 +3,17 @@ package app.nice.feature.studio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import app.nice.core.designsystem.theme.NiceTheme
 import app.nice.core.testing.NiceScreenshot
 import app.nice.core.testing.captureNiceScreen
 import app.nice.face.engine.EngineDelegate
 import app.nice.face.engine.EngineStats
 import app.nice.face.engine.FaceFrame
+import app.nice.face.engine.FaceTrackerConfig
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Test
@@ -38,6 +41,19 @@ class StudioScreenshotTest {
     @Test
     fun liveNoFace() = captureNiceScreen("studio_live_no_face", dark) { Studio(CameraPermission.Granted) }
 
+    /** The debug engine sheet's content (the modal sheet itself needs a window). */
+    @Test
+    fun engineDebugOptions() = captureNiceScreen("studio_engine_debug", dark) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(NiceTheme.colors.surface)
+                .padding(NiceTheme.spacing.screenPadding),
+        ) {
+            EngineDebugOptions(FaceTrackerConfig(), onChange = {})
+        }
+    }
+
     @androidx.compose.runtime.Composable
     private fun Studio(permission: CameraPermission, face: FaceFrame? = null) {
         StudioScreen(
@@ -45,9 +61,11 @@ class StudioScreenshotTest {
             cameraError = false,
             hasFace = face != null,
             frame = { face },
-            stats = { EngineStats(framesPerSecond = 29.6f, detectionMillis = 17.8f, prepMillis = 1.4f, delegate = EngineDelegate.GPU) },
+            stats = { STATS },
             highlight = NOSE,
             showDebugOverlay = true,
+            engineConfig = FaceTrackerConfig(),
+            onEngineConfigChange = {},
             onBack = {},
             onRequestPermission = {},
             onOpenSettings = {},
@@ -85,6 +103,17 @@ class StudioScreenshotTest {
     }
 
     private companion object {
+        val STATS = EngineStats(
+            cameraFps = 30.0f,
+            cameraFpsRange = 24..30,
+            detectionFps = 22.4f,
+            detectionMillis = 31.8f,
+            prepMillis = 1.4f,
+            idleMillis = 12.6f,
+            delegate = EngineDelegate.GPU,
+            frameWidth = 480,
+            frameHeight = 640,
+        )
         const val MESH = 478
         val NOSE = setOf(168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 97, 64, 48, 115, 220, 45, 326, 327, 294, 278, 344, 440, 275)
     }

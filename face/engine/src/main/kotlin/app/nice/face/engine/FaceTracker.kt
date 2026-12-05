@@ -16,26 +16,31 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Live face tracking: CameraX analysis frames → MediaPipe Face Landmarker (LIVE_STREAM) →
  * One Euro smoothing → [frames].
  *
- * - Delegate: [DelegateSelector] benchmarks GPU and CPU on this phone, keeps the faster one
- *   and switches when the active one throttles; a delegate that fails is dropped.
- * - Frames are processed one at a time; frames that arrive while a detection is running are
- *   dropped (never queued), so latency stays low.
+ * - Delegate: [DelegateSelector] benchmarks the delegates [FaceTrackerConfig.delegatePolicy]
+ *   allows, keeps the faster one and switches when it throttles; a delegate that fails is dropped.
+ * - One detection in flight. A frame that arrives meanwhile is dropped or held until the
+ *   detector is free ([FaceTrackerConfig.busyFrames]); frames are never queued.
  * - Input: upright RGBA frames (rotated by CameraX) copied into one reused bitmap; the
  *   front-camera mirroring is applied to the landmark coordinates, not to pixels.
+ * - Optional outputs (transformation matrix, blendshapes) are requested only when configured.
  * - The model is loaded on the analysis thread, never on the main thread. No UI here.
+ * - [reconfigure] takes effect on the analysis thread between two detections.
+ * - As a [CameraFrameListener] it also measures the camera's own frame rate.
  */
 class FaceTracker(
     context: Context,
-    private val config: FaceTrackerConfig = FaceTrackerConfig(),
-) : ImageAnalysis.Analyzer, AutoCloseable {
+    initialConfig: FaceTrackerConfig = FaceTrackerConfig(),
+) : ImageAnalysis.Analyzer, CameraFrameListener, AutoCloseable {
 
     private val appContext = context.applicationContext
     private val _frames = MutableStateFlow<FaceFrame?>(null)
@@ -44,31 +49,50 @@ class FaceTracker(
     /** Latest smoothed face, or null when no face is visible. */
     val frames: StateFlow<FaceFrame?> = _frames.asStateFlow()
 
-    /** fps, detection time and active delegate, for the debug overlay. */
+    /** Camera and detection rates, timings and the active delegate, for the debug overlay. */
     val stats: StateFlow<EngineStats> = _stats.asStateFlow()
 
+    /** The configuration in use (a [reconfigure] request is applied before the next detection). */
+    @Volatile var config: FaceTrackerConfig = initialConfig
+        private set
+
+    @Volatile private var pendingConfig: FaceTrackerConfig? = null
     @Volatile private var landmarker: FaceLandmarker? = null
     @Volatile private var delegate: EngineDelegate? = null
-    private val selector = DelegateSelector()
+    private val selectorLock = Any()
+    private var selector = DelegateSelector(initialConfig.delegatePolicy.delegates)
     @Volatile private var requestedDelegate: EngineDelegate = selector.current
     private var input: Bitmap? = null
     private var packed: ByteBuffer? = null
     @Volatile private var closed = false
+
+    // Detector state: busy from detectAsync until its result or error; waiters use idleLock.
     private val busy = AtomicBoolean(false)
+    private val idleLock = Object()
     @Volatile private var sentAtNanos = 0L
     @Volatile private var sentAtMillis = 0L
     @Volatile private var sentDelegate: EngineDelegate? = null
+    @Volatile private var lastResultNanos = 0L
     @Volatile private var prepNanos = 0L
+    @Volatile private var idleNanos = 0L
     private var lastTimestamp = 0L
-    private var lastResultNanos = 0L
     private var filter: OneEuroFilterBank? = null
     @Volatile private var frameWidth = 0
     @Volatile private var frameHeight = 0
 
+    // Rates: camera frames (camera thread), detection results (MediaPipe thread).
+    private val cameraRate = RateMeter()
+    private val detectionRate = RateMeter()
+
+    /** Requests a new configuration; applied on the analysis thread before the next detection. */
+    fun reconfigure(newConfig: FaceTrackerConfig) {
+        if (newConfig != config || pendingConfig != null) pendingConfig = newConfig
+    }
+
     override fun analyze(image: ImageProxy) {
         try {
-            if (closed) return
-            if (busy.get() && SystemClock.uptimeMillis() - sentAtMillis < config.stuckDetectionMillis) return
+            if (closed || !awaitDetector()) return
+            applyPendingConfig()
             if (landmarker != null && delegate != requestedDelegate) {
                 landmarker?.close()
                 landmarker = null
@@ -76,22 +100,69 @@ class FaceTracker(
             val detector = landmarker ?: createLandmarker() ?: return
             val prepStart = System.nanoTime()
             val bitmap = image.copyIntoInput()
-            prepNanos = System.nanoTime() - prepStart
             frameWidth = bitmap.width
             frameHeight = bitmap.height
             val timestamp = maxOf(SystemClock.uptimeMillis(), lastTimestamp + 1)
             lastTimestamp = timestamp
+            val sendNanos = System.nanoTime()
+            prepNanos = sendNanos - prepStart
+            idleNanos = if (lastResultNanos == 0L) 0L else (prepStart - lastResultNanos).coerceAtLeast(0L)
             busy.set(true)
-            sentAtNanos = System.nanoTime()
+            sentAtNanos = sendNanos
             sentAtMillis = timestamp
             sentDelegate = delegate
             detector.detectAsync(BitmapImageBuilder(bitmap).build(), timestamp)
         } catch (e: RuntimeException) {
-            busy.set(false)
+            markIdle()
             Log.w(TAG, "Face detection failed on this frame", e)
         } finally {
             image.close()
         }
+    }
+
+    /**
+     * True if a new detection may start now. A busy detector either drops this frame or, with
+     * [BusyFramePolicy.WAIT], blocks the analysis thread until it is free. A detection that
+     * never reports back is given up after [FaceTrackerConfig.stuckDetectionMillis].
+     */
+    private fun awaitDetector(): Boolean {
+        if (!busy.get()) return true
+        val limit = config.stuckDetectionMillis
+        if (config.busyFrames == BusyFramePolicy.DROP) return SystemClock.uptimeMillis() - sentAtMillis >= limit
+        synchronized(idleLock) {
+            while (busy.get() && !closed) {
+                val remaining = limit - (SystemClock.uptimeMillis() - sentAtMillis)
+                if (remaining <= 0) return true
+                idleLock.wait(remaining)
+            }
+        }
+        return !closed
+    }
+
+    private fun markIdle() {
+        busy.set(false)
+        synchronized(idleLock) { idleLock.notifyAll() }
+    }
+
+    /** Applies a [reconfigure] request; runs on the analysis thread while no detection is running. */
+    private fun applyPendingConfig() {
+        val next = pendingConfig ?: return
+        pendingConfig = null
+        val previous = config
+        config = next
+        landmarker?.close()
+        landmarker = null
+        if (next.delegatePolicy != previous.delegatePolicy) {
+            synchronized(selectorLock) {
+                selector = DelegateSelector(next.delegatePolicy.delegates)
+                requestedDelegate = selector.current
+            }
+        }
+        filter = null
+        lastResultNanos = 0L
+        synchronized(detectionRate) { detectionRate.reset() }
+        _frames.value = null
+        _stats.update { it.copy(detectionFps = 0f, detectionMillis = 0f, prepMillis = 0f, idleMillis = 0f, delegate = null) }
     }
 
     /** Creates the landmarker on [requestedDelegate]; a delegate that cannot start is dropped. */
@@ -104,14 +175,15 @@ class FaceTracker(
             if (created != null) {
                 landmarker = created
                 delegate = candidate
-                _stats.value = _stats.value.copy(delegate = candidate)
+                _stats.update { it.copy(delegate = candidate) }
                 return created
             }
-            requestedDelegate = synchronized(selector) { selector.markUnavailable(candidate) } ?: return null
+            requestedDelegate = synchronized(selectorLock) { selector.markUnavailable(candidate) } ?: return null
         }
     }
 
     private fun buildLandmarker(candidate: EngineDelegate): FaceLandmarker {
+        val config = config
         val base = BaseOptions.builder()
             .setModelAssetPath(config.modelAssetPath)
             .setDelegate(if (candidate == EngineDelegate.GPU) Delegate.GPU else Delegate.CPU)
@@ -123,8 +195,8 @@ class FaceTracker(
             .setMinFaceDetectionConfidence(config.minDetectionConfidence)
             .setMinFacePresenceConfidence(config.minPresenceConfidence)
             .setMinTrackingConfidence(config.minTrackingConfidence)
-            .setOutputFaceBlendshapes(true)
-            .setOutputFacialTransformationMatrixes(true)
+            .setOutputFaceBlendshapes(config.outputBlendshapes)
+            .setOutputFacialTransformationMatrixes(config.outputTransform)
             .setResultListener(::onResult)
             .setErrorListener(::onError)
             .build()
@@ -135,19 +207,22 @@ class FaceTracker(
     private fun onResult(result: FaceLandmarkerResult, input: MPImage) {
         val now = System.nanoTime()
         val detectionMillis = (now - sentAtNanos) / NANOS_PER_MILLI
+        val imageWidth = frameWidth
+        val imageHeight = frameHeight
         updateStats(now, detectionMillis)
         sentDelegate?.let { used ->
-            synchronized(selector) { selector.onDetection(used, detectionMillis) }?.let { requestedDelegate = it }
+            synchronized(selectorLock) { selector.onDetection(used, detectionMillis) }?.let { requestedDelegate = it }
         }
-        busy.set(false)
+        lastResultNanos = now
+        markIdle()
         val face = result.faceLandmarks().firstOrNull()
         if (face == null) {
             filter?.reset()
             _frames.value = null
             return
         }
-        val width = frameWidth.toFloat()
-        val height = frameHeight.toFloat()
+        val width = imageWidth.toFloat()
+        val height = imageHeight.toFloat()
         val points = FloatArray(face.size * 3)
         face.forEachIndexed { i, landmark ->
             points[i * 3] = (1f - landmark.x()) * width // mirrored, like the preview
@@ -157,41 +232,59 @@ class FaceTracker(
         val bank = filter?.takeIf { it.size == points.size }
             ?: OneEuroFilterBank(points.size, config.smoothing).also { filter = it }
         bank.filter(points, result.timestampMs() / MILLIS_PER_SECOND)
+        val transform = if (config.outputTransform) {
+            result.facialTransformationMatrixes().orElse(null)?.firstOrNull()
+        } else {
+            null
+        }
         _frames.value = FaceFrame(
             points = points,
-            imageWidth = frameWidth,
-            imageHeight = frameHeight,
-            transform = result.facialTransformationMatrixes().orElse(null)?.firstOrNull(),
+            imageWidth = imageWidth,
+            imageHeight = imageHeight,
+            transform = transform,
             timestampMillis = result.timestampMs(),
         )
     }
 
     private fun updateStats(now: Long, detection: Float) {
         val k = config.statsSmoothing
-        val previous = _stats.value
-        val fps = if (lastResultNanos == 0L) 0f else NANOS_PER_SECOND / (now - lastResultNanos)
-        lastResultNanos = now
-        _stats.value = previous.copy(
-            framesPerSecond = smooth(previous.framesPerSecond, fps, k),
-            detectionMillis = smooth(previous.detectionMillis, detection, k),
-            prepMillis = smooth(previous.prepMillis, prepNanos / NANOS_PER_MILLI, k),
-            delegate = delegate,
-        )
+        val fps = synchronized(detectionRate) { detectionRate.tick(now) }
+        _stats.update { previous ->
+            previous.copy(
+                detectionFps = fps,
+                detectionMillis = smoothed(previous.detectionMillis, detection, k),
+                prepMillis = smoothed(previous.prepMillis, prepNanos / NANOS_PER_MILLI, k),
+                idleMillis = smoothed(previous.idleMillis, idleNanos / NANOS_PER_MILLI, k),
+                delegate = delegate,
+                frameWidth = frameWidth,
+                frameHeight = frameHeight,
+            )
+        }
     }
-
-    private fun smooth(previous: Float, sample: Float, k: Float): Float =
-        if (previous == 0f) sample else previous + k * (sample - previous)
 
     private fun onError(error: RuntimeException) {
         Log.w(TAG, "Face Landmarker error on $delegate", error)
-        busy.set(false)
+        markIdle()
         // A delegate that fails at run time is dropped; the next frame rebuilds on another one.
         val failed = delegate ?: return
-        synchronized(selector) { selector.markUnavailable(failed) }?.let { requestedDelegate = it }
+        synchronized(selectorLock) { selector.markUnavailable(failed) }?.let { requestedDelegate = it }
+    }
+
+    override fun onCameraStarted(fpsRange: IntRange?) {
+        synchronized(cameraRate) { cameraRate.reset() }
+        _stats.update { it.copy(cameraFps = 0f, cameraFpsRange = fpsRange) }
+    }
+
+    override fun onCameraFrame(timestampNanos: Long) {
+        val previous = _stats.value.cameraFps
+        val fps = synchronized(cameraRate) { cameraRate.tick(timestampNanos) }
+        // Publish only visible changes: the overlay need not redraw for every camera frame.
+        if (abs(fps - previous) >= CAMERA_FPS_STEP) _stats.update { it.copy(cameraFps = fps) }
     }
 
     override fun close() {
         closed = true
+        synchronized(idleLock) { idleLock.notifyAll() }
         landmarker?.close()
         landmarker = null
     }
@@ -226,6 +319,15 @@ class FaceTracker(
         const val BYTES_PER_PIXEL = 4
         const val MILLIS_PER_SECOND = 1000.0
         const val NANOS_PER_MILLI = 1_000_000f
-        const val NANOS_PER_SECOND = 1_000_000_000f
+        const val CAMERA_FPS_STEP = 0.5f
     }
+}
+
+/** Receives the camera's own frame timing from [LiveCamera] (independent of analysis). */
+interface CameraFrameListener {
+    /** The camera (re)started; [fpsRange] is the auto-exposure frame-rate range in use, if set. */
+    fun onCameraStarted(fpsRange: IntRange?)
+
+    /** One frame was captured at [timestampNanos] (sensor timestamp). Called on a camera thread. */
+    fun onCameraFrame(timestampNanos: Long)
 }
