@@ -34,6 +34,8 @@ javaxInject = "1"
 # Testing
 junit4 = "4.13.2"
 robolectric = "4.16"
+# Android runtime Robolectric uses for SDK 34 (must match the Robolectric version).
+robolectricAndroidAll = "14-robolectric-10818077-i7"
 roborazzi = "1.46.1"
 
 [libraries]
@@ -71,6 +73,7 @@ junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll" }
 roborazzi = { group = "io.github.takahirom.roborazzi", name = "roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { group = "io.github.takahirom.roborazzi", name = "roborazzi-compose", version.ref = "roborazzi" }
 kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit", version.ref = "kotlin" }

@@ -35,10 +35,8 @@ Environment notes:
   screenshot test (see ARCHITECTURE.md → Screenshot tests). Render with
   `./gradlew recordRoborazziDebug --max-workers=1` and look at `*/build/outputs/roborazzi/*.png`
   (dark + light) before handing an APK to the owner.
-- Robolectric downloads its Android runtime jar itself (not through Gradle) and the proxy often
-  answers 429. Pre-fetch it with a curl retry loop into
-  `~/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/`
-  (`.pom`, `.jar` and their `.sha512`); Robolectric then uses the local copy.
+- Robolectric's Android runtime jar (151 MB) is a Gradle dependency (`nice.android.screenshot`
+  sets `robolectric.offline`), so it downloads, retries and caches like any other dependency.
 - Robolectric pitfalls already solved in `:core:testing`: the RTL qualifier needs `ldrtl`, and
   library test manifests need `supportsRtl="true"`, otherwise screens silently render LTR.
 - GitHub Actions (`.github/workflows/android.yml`) remains the build of record; check runs with
