@@ -2,7 +2,6 @@ package app.nice.face.engine
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageAnalysis
@@ -15,18 +14,23 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Live face tracking: CameraX analysis frames → MediaPipe Face Landmarker (LIVE_STREAM,
- * GPU delegate with automatic CPU fallback) → One Euro smoothing → [frames].
+ * Live face tracking: CameraX analysis frames → MediaPipe Face Landmarker (LIVE_STREAM) →
+ * One Euro smoothing → [frames].
  *
- * Frames are processed one at a time; frames that arrive while a detection is running are
- * dropped (never queued), so latency stays low. The model is loaded lazily on the analysis
- * thread, never on the main thread. Nothing here touches the UI.
+ * - Delegate: [DelegateSelector] benchmarks GPU and CPU on this phone, keeps the faster one
+ *   and switches when the active one throttles; a delegate that fails is dropped.
+ * - Frames are processed one at a time; frames that arrive while a detection is running are
+ *   dropped (never queued), so latency stays low.
+ * - Input: upright RGBA frames (rotated by CameraX) copied into one reused bitmap; the
+ *   front-camera mirroring is applied to the landmark coordinates, not to pixels.
+ * - The model is loaded on the analysis thread, never on the main thread. No UI here.
  */
 class FaceTracker(
     context: Context,
@@ -45,10 +49,16 @@ class FaceTracker(
 
     @Volatile private var landmarker: FaceLandmarker? = null
     @Volatile private var delegate: EngineDelegate? = null
+    private val selector = DelegateSelector()
+    @Volatile private var requestedDelegate: EngineDelegate = selector.current
+    private var input: Bitmap? = null
+    private var packed: ByteBuffer? = null
     @Volatile private var closed = false
     private val busy = AtomicBoolean(false)
     @Volatile private var sentAtNanos = 0L
     @Volatile private var sentAtMillis = 0L
+    @Volatile private var sentDelegate: EngineDelegate? = null
+    @Volatile private var prepNanos = 0L
     private var lastTimestamp = 0L
     private var lastResultNanos = 0L
     private var filter: OneEuroFilterBank? = null
@@ -59,8 +69,14 @@ class FaceTracker(
         try {
             if (closed) return
             if (busy.get() && SystemClock.uptimeMillis() - sentAtMillis < config.stuckDetectionMillis) return
+            if (landmarker != null && delegate != requestedDelegate) {
+                landmarker?.close()
+                landmarker = null
+            }
             val detector = landmarker ?: createLandmarker() ?: return
-            val bitmap = image.toUprightMirroredBitmap()
+            val prepStart = System.nanoTime()
+            val bitmap = image.copyIntoInput()
+            prepNanos = System.nanoTime() - prepStart
             frameWidth = bitmap.width
             frameHeight = bitmap.height
             val timestamp = maxOf(SystemClock.uptimeMillis(), lastTimestamp + 1)
@@ -68,6 +84,7 @@ class FaceTracker(
             busy.set(true)
             sentAtNanos = System.nanoTime()
             sentAtMillis = timestamp
+            sentDelegate = delegate
             detector.detectAsync(BitmapImageBuilder(bitmap).build(), timestamp)
         } catch (e: RuntimeException) {
             busy.set(false)
@@ -77,10 +94,10 @@ class FaceTracker(
         }
     }
 
+    /** Creates the landmarker on [requestedDelegate]; a delegate that cannot start is dropped. */
     private fun createLandmarker(): FaceLandmarker? {
-        // GPU first; any failure (unsupported GPU, driver issue) falls back to CPU.
-        val order = if (delegate == EngineDelegate.CPU) listOf(EngineDelegate.CPU) else EngineDelegate.entries
-        for (candidate in order) {
+        while (true) {
+            val candidate = requestedDelegate
             val created = runCatching { buildLandmarker(candidate) }
                 .onFailure { Log.w(TAG, "Face Landmarker unavailable on $candidate", it) }
                 .getOrNull()
@@ -90,8 +107,8 @@ class FaceTracker(
                 _stats.value = _stats.value.copy(delegate = candidate)
                 return created
             }
+            requestedDelegate = synchronized(selector) { selector.markUnavailable(candidate) } ?: return null
         }
-        return null
     }
 
     private fun buildLandmarker(candidate: EngineDelegate): FaceLandmarker {
@@ -117,7 +134,11 @@ class FaceTracker(
     @Suppress("UNUSED_PARAMETER")
     private fun onResult(result: FaceLandmarkerResult, input: MPImage) {
         val now = System.nanoTime()
-        updateStats(now)
+        val detectionMillis = (now - sentAtNanos) / NANOS_PER_MILLI
+        updateStats(now, detectionMillis)
+        sentDelegate?.let { used ->
+            synchronized(selector) { selector.onDetection(used, detectionMillis) }?.let { requestedDelegate = it }
+        }
         busy.set(false)
         val face = result.faceLandmarks().firstOrNull()
         if (face == null) {
@@ -129,7 +150,7 @@ class FaceTracker(
         val height = frameHeight.toFloat()
         val points = FloatArray(face.size * 3)
         face.forEachIndexed { i, landmark ->
-            points[i * 3] = landmark.x() * width
+            points[i * 3] = (1f - landmark.x()) * width // mirrored, like the preview
             points[i * 3 + 1] = landmark.y() * height
             points[i * 3 + 2] = landmark.z() * width
         }
@@ -145,15 +166,16 @@ class FaceTracker(
         )
     }
 
-    private fun updateStats(now: Long) {
+    private fun updateStats(now: Long, detection: Float) {
         val k = config.statsSmoothing
         val previous = _stats.value
-        val detection = (now - sentAtNanos) / NANOS_PER_MILLI
         val fps = if (lastResultNanos == 0L) 0f else NANOS_PER_SECOND / (now - lastResultNanos)
         lastResultNanos = now
         _stats.value = previous.copy(
             framesPerSecond = smooth(previous.framesPerSecond, fps, k),
             detectionMillis = smooth(previous.detectionMillis, detection, k),
+            prepMillis = smooth(previous.prepMillis, prepNanos / NANOS_PER_MILLI, k),
+            delegate = delegate,
         )
     }
 
@@ -163,12 +185,9 @@ class FaceTracker(
     private fun onError(error: RuntimeException) {
         Log.w(TAG, "Face Landmarker error on $delegate", error)
         busy.set(false)
-        if (delegate == EngineDelegate.GPU) {
-            // GPU failed at run time: rebuild on CPU for the next frame.
-            landmarker?.close()
-            landmarker = null
-            delegate = EngineDelegate.CPU
-        }
+        // A delegate that fails at run time is dropped; the next frame rebuilds on another one.
+        val failed = delegate ?: return
+        synchronized(selector) { selector.markUnavailable(failed) }?.let { requestedDelegate = it }
     }
 
     override fun close() {
@@ -177,18 +196,34 @@ class FaceTracker(
         landmarker = null
     }
 
-    /** RGBA frame → upright and mirrored like the front-camera preview. */
-    private fun ImageProxy.toUprightMirroredBitmap(): Bitmap {
-        val source = toBitmap()
-        val matrix = Matrix().apply {
-            postRotate(imageInfo.rotationDegrees.toFloat())
-            postScale(-1f, 1f)
+    /** Copies the upright RGBA frame into the reused input bitmap (no per-frame allocation). */
+    private fun ImageProxy.copyIntoInput(): Bitmap {
+        val plane = planes[0]
+        val bitmap = input?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { input = it }
+        val rowBytes = width * BYTES_PER_PIXEL
+        val source = plane.buffer.apply { rewind() }
+        if (plane.rowStride == rowBytes) {
+            bitmap.copyPixelsFromBuffer(source)
+        } else {
+            // Rows are padded: pack them first.
+            val target = packed?.takeIf { it.capacity() == rowBytes * height }
+                ?: ByteBuffer.allocateDirect(rowBytes * height).also { packed = it }
+            target.clear()
+            for (row in 0 until height) {
+                source.limit(row * plane.rowStride + rowBytes)
+                source.position(row * plane.rowStride)
+                target.put(source)
+            }
+            target.flip()
+            bitmap.copyPixelsFromBuffer(target)
         }
-        return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, false)
+        return bitmap
     }
 
     private companion object {
         const val TAG = "FaceTracker"
+        const val BYTES_PER_PIXEL = 4
         const val MILLIS_PER_SECOND = 1000.0
         const val NANOS_PER_MILLI = 1_000_000f
         const val NANOS_PER_SECOND = 1_000_000_000f

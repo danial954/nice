@@ -5,7 +5,8 @@ package app.nice.face.engine
  * image ([imageWidth] × [imageHeight]) — the same orientation the user sees in the preview.
  *
  * @property points x, y, z per landmark (z uses the x scale; negative = towards the camera).
- * @property transform facial transformation matrix (4×4, column-major), or null if unavailable.
+ * @property transform facial transformation matrix (4×4, column-major) in the camera's own,
+ *   un-mirrored space, or null if unavailable. Only [points] are mirrored.
  */
 class FaceFrame(
     val points: FloatArray,
@@ -30,5 +31,7 @@ enum class EngineDelegate { GPU, CPU }
 data class EngineStats(
     val framesPerSecond: Float = 0f,
     val detectionMillis: Float = 0f,
+    /** Time to turn a camera frame into the model input (copy into the reused bitmap). */
+    val prepMillis: Float = 0f,
     val delegate: EngineDelegate? = null,
 )

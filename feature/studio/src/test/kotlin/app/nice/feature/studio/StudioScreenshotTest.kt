@@ -45,7 +45,7 @@ class StudioScreenshotTest {
             cameraError = false,
             hasFace = face != null,
             frame = { face },
-            stats = { EngineStats(framesPerSecond = 29.6f, detectionMillis = 17.8f, delegate = EngineDelegate.GPU) },
+            stats = { EngineStats(framesPerSecond = 29.6f, detectionMillis = 17.8f, prepMillis = 1.4f, delegate = EngineDelegate.GPU) },
             highlight = NOSE,
             showDebugOverlay = true,
             onBack = {},

@@ -66,6 +66,8 @@ class LiveCamera(
                     )
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    // CameraX rotates the buffer natively: frames arrive upright.
+                    .setOutputImageRotationEnabled(true)
                     .build()
                     .also { it.setAnalyzer(analysisExecutor, analyzer) }
                 cameraProvider.unbind(*listOfNotNull(preview, analysis).toTypedArray())

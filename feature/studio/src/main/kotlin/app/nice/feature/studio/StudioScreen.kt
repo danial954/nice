@@ -257,7 +257,13 @@ private fun DebugPanel(stats: () -> EngineStats, modifier: Modifier = Modifier) 
     val text = if (delegate == null) {
         stringResource(R.string.studio_debug_loading)
     } else {
-        stringResource(R.string.studio_debug_stats, current.framesPerSecond, current.detectionMillis, delegate.name)
+        stringResource(
+            R.string.studio_debug_stats,
+            current.framesPerSecond,
+            current.detectionMillis,
+            current.prepMillis,
+            delegate.name,
+        )
     }
     Text(
         text = text.withReadoutDigits(),

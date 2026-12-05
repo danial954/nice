@@ -9,6 +9,6 @@
     <string name="studio_camera_error_title">دوربین در دسترس نیست</string>
     <string name="studio_camera_error_body">دوربین جلو باز نشد. اگر برنامه‌ی دیگری از دوربین استفاده می‌کند، آن را ببندید و دوباره امتحان کنید.</string>
     <!-- Debug-only overlay (not shown in release builds). -->
-    <string name="studio_debug_stats" translatable="false">%1$.0f fps · %2$.0f ms · %3$s</string>
+    <string name="studio_debug_stats" translatable="false">%1$.0f fps · det %2$.0f ms · prep %3$.0f ms · %4$s</string>
     <string name="studio_debug_loading" translatable="false">loading model…</string>
 </resources>

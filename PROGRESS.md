@@ -188,10 +188,25 @@
   `fps · ms · GPU/CPU` in debug builds. The overlay redraws per frame without recomposition.
 - Release build checked locally (R8 with MediaPipe keep rules): 21 MB.
 
+### Owner test (Redmi Note 12 Pro 5G, Dimensity 1080 / Mali-G68)
+
+- Landmarks track **without visible jitter** → phase-2 acceptance criterion met.
+- Only **10 fps**, GPU detection 30 ms rising to 40–50 ms within ~20 s (thermal throttling of
+  the GPU delegate is the likely cause; with one detection in flight, 30–50 ms means a result
+  every 2–3 camera frames).
+- Fix (follow-up build):
+  - `DelegateSelector` benchmarks GPU and CPU (20 detections each after 5 warm-up frames),
+    keeps the faster, and switches when the active one stays 1.5× slower than the other's last
+    known time for 30 detections. A delegate that fails is dropped. 9 unit tests.
+  - Cheaper input: CameraX rotates the frame (`setOutputImageRotationEnabled`), pixels are
+    copied into one reused bitmap (no two new 1.2 MB bitmaps per frame), mirroring is applied
+    to the landmark x coordinate instead of the pixels.
+  - Debug read-out now `fps · det ms · prep ms · GPU/CPU`.
+
 ### Open
 
-- **Acceptance**: owner checks on the phone that the landmarks track the face without visible
-  jitter, and reports the fps / ms / GPU read-out (bottom of the camera screen).
+- Owner re-test of the follow-up build: fps / det / prep / delegate after a minute of use.
+  Target for phase 3 is ≥ 25 fps rendering; landmark updates should come close to that.
 - Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
 - The "scan" sweep animation over the mesh is phase 4 (studio).
 
