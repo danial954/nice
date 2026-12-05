@@ -43,13 +43,16 @@
 
 - Pure-Kotlin modules (`:core:common`, `:face:geometry`, `:procedures:api`): 31 unit tests
   pass locally.
-- The development container cannot reach Google's Maven repository (dl.google.com is
-  blocked), so Android modules could not be compiled locally: the first full build is the
-  GitHub Actions run. Any compile/lint issue found there is fixed before phase 1 is handed over.
+- Android modules cannot be compiled in the development container (Google Maven is
+  blocked there), so GitHub Actions is the build of record.
+- First CI run (#1, commit 60b587b): unit tests in all modules, lint on every Android module
+  and `:app:assembleDebug` all green on the first attempt; debug APK artifact `nice-debug-1`.
 
 ### Open
 
 - Phase 1 acceptance: owner installs the debug APK from GitHub Actions and approves both themes.
+- CI uses actions that still target Node 20 (GitHub shows a deprecation notice); bump to
+  their next major versions in a later phase.
 - Release signing secrets must be added to the GitHub repo before the first release build
   (see README → Release signing).
 - Components tied to later phases are built with those phases: BeforeAfterSlider and
