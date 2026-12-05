@@ -24,8 +24,16 @@ Working rules (from the spec):
 - Talk to the owner in Persian.
 
 Environment notes:
-- Cloud dev containers may not reach Google Maven (dl.google.com); then Android modules can't
-  be compiled locally — pure-Kotlin modules can be tested with a scratch Gradle build, and
-  GitHub Actions (`.github/workflows/android.yml`) is the build of record. Check runs with
+- Use the cloud environment **"nice"** (allows dl.google.com). Its setup script installs the
+  Android SDK at /opt/android-sdk (platform 36, build-tools 35, platform-tools), writes
+  `local.properties`, and adds a local Gradle init script that maps repo.maven.apache.org to
+  repo1.maven.org (the session proxy rate-limits the former).
+- The proxy can still answer 429 for Maven Central under load: build with `--max-workers=1`
+  and simply retry — every successful download is cached, a few attempts complete the build.
+- Local check before pushing: `./gradlew test lint :app:assembleDebug --max-workers=1`.
+- Visual checks: there is no KVM (no emulator). Add Roborazzi (Apache 2.0) + Robolectric
+  screenshot tests for every screen in dark/light, render them locally and look at the PNGs
+  before handing an APK to the owner.
+- GitHub Actions (`.github/workflows/android.yml`) remains the build of record; check runs with
   `gh run list --repo danial954/nice` / `gh run view <id> --log`.
 - Commit to `main` only when the owner asked for the work; CI builds the debug APK artifact.
