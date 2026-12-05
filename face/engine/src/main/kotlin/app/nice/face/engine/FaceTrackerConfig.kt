@@ -23,8 +23,12 @@ data class FaceTrackerConfig(
     val outputTransform: Boolean = true,
     /** Expression blendshapes; only the capture guide uses them (neutral-expression check). */
     val outputBlendshapes: Boolean = false,
-    /** What happens to a camera frame that arrives while a detection is still running. */
-    val busyFrames: BusyFramePolicy = BusyFramePolicy.DROP,
+    /**
+     * What happens to a camera frame that arrives while a detection is still running. WAIT is
+     * the default: measured on a Redmi Note 12 Pro (GPU) it gave 30 detections/s at 28 ms
+     * against 14–19/s with DROP, because the detector never idles and the GPU stays clocked up.
+     */
+    val busyFrames: BusyFramePolicy = BusyFramePolicy.WAIT,
     /** Weight of the newest sample in the fps / timing averages. */
     val statsSmoothing: Float = 0.1f,
     /** A detection that never reports back is given up after this long. */
@@ -46,7 +50,7 @@ enum class DelegatePolicy(val delegates: List<EngineDelegate>) {
 
 /** Handling of camera frames that arrive while the detector is busy. */
 enum class BusyFramePolicy {
-    /** Close the frame; the next detection starts with the next camera frame (lowest latency). */
+    /** Close the frame; the next detection starts with the next camera frame (freshest frame). */
     DROP,
 
     /**

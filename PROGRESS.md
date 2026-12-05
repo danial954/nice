@@ -252,14 +252,44 @@
   Robolectric's 151 MB runtime jar on every retry); `studio_engine_debug` and the new read-out
   are rendered by CI on the next PR / main build.
 
-### Open (owner test of this build, then phase 3)
+### Owner test of this build (Redmi Note 12 Pro, good light, GPU, 480×640, AE 30–30)
 
-1. Owner tests with the default settings and reports both read-out lines (after ~1 min and
-   after ~3 min). Then, one change at a time from the engine sheet: CPU vs GPU, 320×240,
-   camera fps "خودکار", busy frames "منتظر بماند", blendshapes on. How to read it:
-   `cam` below 25 → camera/lighting limits; large `idle` → detector waits for the camera
-   ("منتظر بماند" should help); large `det` → model cost (delegate / input size).
-2. Keep the best combination as the default; then start phase 3.
+| Setting | cam fps | det fps | det ms | idle ms |
+|---|---|---|---|---|
+| default (drop), 1 min | 30 | 14 | 42 | 30 |
+| default (drop), 3 min | 30 | 18 | 34 | 22 |
+| busy frames "wait" | 30 | **30** | **28** | 4 |
+
+- The camera now delivers 30 fps (AE pinned to 30–30). With DROP the detector sat idle 22–30 ms
+  after every result; with WAIT it never idles, detection reaches the camera rate, and det time
+  itself falls (42 → 28 ms) because the GPU stays clocked up under continuous load.
+- → **WAIT is now the default.** The live pipeline meets the spec's 30 fps target for detection.
+- Screen stays on: no complaint, considered fixed.
+
+### Landmark quality in full profile (owner screenshot)
+
+- Front view: good. Full profile (~90° yaw): the face outline points (dorsum, tip, columella,
+  lips, chin) lie 30–40 px **inside** the real silhouette; eye/brow points are roughly right.
+  This is a known limit of Face Landmarker: it is trained for frontal to ~3/4 views and in full
+  profile infers the outline instead of seeing it.
+- Consequences (design decisions for the next phases):
+  1. **Live mode (phase 3–4)**: deformation is reliable from front to about 3/4. Beyond a yaw
+     limit (from the transformation matrix, config value, start at ~45–50°) the studio shows a
+     hint ("کمی به سمت دوربین بچرخید") and fades the effect out instead of warping a wrong outline.
+  2. **Profile photo (phase 5–6)**: the profile line is refined from the photo itself before
+     measuring or warping: search along the normal of each outline landmark (radix → tip →
+     subnasale → upper lip → chin) for the skin/background edge in the full-resolution photo and
+     snap to it (the capture guide asks for a plain background). If the edge is ambiguous, an
+     on-device segmentation mask (MediaPipe Image Segmenter, Apache 2.0) is the fallback. The
+     profile measurements (nasolabial, nasofrontal angles) use the refined line, with the
+     confidence flag set when the snap fails.
+  3. The 3D face frame for consistency across angles still comes from the matrix; only the
+     2D silhouette points get refined.
+
+### Open
+
+1. Owner installs this build (WAIT default) and confirms; then phase 3 (deformation engine).
+2. Screenshot tests to be rendered (locally when Maven Central stops answering 429, or in CI).
 - Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
 - The "scan" sweep animation over the mesh is phase 4 (studio).
 

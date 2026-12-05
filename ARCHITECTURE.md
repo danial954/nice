@@ -123,8 +123,8 @@ Implemented so far (phase 2):
   (`OneEuroFilterBank`, image pixels) → `frames: StateFlow<FaceFrame?>`, `stats: StateFlow<EngineStats>`.
   - Optional outputs: transformation matrix on (phase 3 face frame), blendshapes off (only the
     capture guide needs them; it turns them on in its own config).
-  - `BusyFramePolicy`: a frame arriving while the detector is busy is dropped (default, lowest
-    latency) or held until the detector is free (`WAIT`, the detector never idles).
+  - `BusyFramePolicy`: a frame arriving while the detector is busy is held until the detector
+    is free (`WAIT`, default: the detector never idles) or dropped (`DROP`).
   - `reconfigure(config)` applies new settings on the analysis thread between detections.
   - Tunables in `FaceTrackerConfig`; the model is `assets/face_landmarker.task` (SHA-256 pinned).
 - `EngineStats` / debug read-out: `cam fps · det fps · delegate · frame size` and
