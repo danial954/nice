@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="home_title">Choose the procedure you are considering</string>
+    <string name="home_subtitle">Before any decision, see a realistic result on your own face.</string>
+    <string name="home_section_procedures">Procedures</string>
+    <string name="home_rhinoplasty_title">Rhinoplasty</string>
+    <string name="home_rhinoplasty_body">Live preview on your own face — only the nose region changes.</string>
+    <string name="home_status_coming_soon">Coming soon</string>
+    <string name="home_section_looks">My looks</string>
+    <string name="home_looks_empty">Looks you save in the studio will appear here.</string>
+    <string name="home_clinics_title">Clinics</string>
+    <string name="home_clinics_body">Licensed centres</string>
+    <string name="home_settings_title">Settings</string>
+    <string name="home_settings_body">Appearance and privacy</string>
+    <string name="home_privacy_note">Your face photos are processed only on this phone and never leave it.</string>
+    <string name="home_cd_settings">Settings</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_privacy_promise">Nice has no analytics, ads or crash reporting, and your face photo never leaves your phone without your explicit consent.</string>
+    <string name="settings_section_developer">Developer</string>
+    <string name="settings_design_gallery">Design system gallery</string>
+    <string name="settings_design_gallery_body">Shown in debug builds only.</string>
+    <string name="gallery_title">Design system</string>
+    <string name="gallery_section_colors">Colours</string>
+    <string name="gallery_section_type">Typography</string>
+    <string name="gallery_section_components">Components</string>
+    <string name="gallery_type_display">Display 32</string>
+    <string name="gallery_type_title">Title 22</string>
+    <string name="gallery_type_body">Body 16 — only the operated region changes; skin and lighting stay untouched.</string>
+    <string name="gallery_type_label">Label 14</string>
+    <string name="gallery_type_caption">Caption 12</string>
+    <string name="gallery_button_primary">Continue</string>
+    <string name="gallery_button_secondary">Fine-tune</string>
+    <string name="gallery_button_ghost">Cancel</string>
+    <string name="gallery_slider_label">Dorsal hump reduction</string>
+    <string name="gallery_preset_natural">Natural</string>
+    <string name="gallery_preset_moderate">Moderate</string>
+    <string name="gallery_preset_pronounced">Pronounced</string>
+    <string name="gallery_disclaimer">This image is a simulation, not a guarantee and not medical advice.</string>
+    <string name="gallery_pill_licensed">Licensed</string>
+    <string name="gallery_pill_soon">Coming soon</string>
+    <string name="gallery_open_sheet">Open bottom sheet</string>
+    <string name="gallery_sheet_title">Fine-tune</string>
+</resources>

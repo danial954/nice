@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand. The Latin wordmark is never translated. -->
+    <string name="brand_wordmark" translatable="false">Nice</string>
+    <!-- Placeholder tagline shown under the wordmark (spec). -->
+    <string name="brand_tagline">قبل از تصمیم، ببین</string>
+
+    <!-- Accessibility -->
+    <string name="ds_cd_back">بازگشت</string>
+    <string name="ds_cd_info">اطلاعات</string>
+    <string name="ds_cd_close">بستن</string>
+    <string name="ds_slider_state">%1$s: %2$s</string>
+
+    <!-- Preview-only sample text (used by @Preview functions of the design system). -->
+    <string name="ds_preview_button_primary">ادامه</string>
+    <string name="ds_preview_button_secondary">بعداً</string>
+    <string name="ds_preview_button_ghost">انصراف</string>
+    <string name="ds_preview_card_title">جراحی بینی</string>
+    <string name="ds_preview_card_body">پیش‌نمایش زنده روی چهره‌ی خودتان</string>
+    <string name="ds_preview_slider_label">کاهش قوز بینی</string>
+    <string name="ds_preview_slider_value">2.0 mm</string>
+    <string name="ds_preview_preset_natural">طبیعی</string>
+    <string name="ds_preview_preset_moderate">متوسط</string>
+    <string name="ds_preview_preset_pronounced">چشمگیر</string>
+    <string name="ds_preview_disclaimer">این تصویر یک شبیه‌سازی است، نه تضمین نتیجه و نه توصیه‌ی پزشکی.</string>
+    <string name="ds_preview_section">روش‌ها</string>
+    <string name="ds_preview_chip">به‌زودی</string>
+</resources>

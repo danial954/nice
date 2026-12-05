@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="brand_tagline">See it before you decide</string>
+    <string name="ds_cd_back">Back</string>
+    <string name="ds_cd_info">Info</string>
+    <string name="ds_cd_close">Close</string>
+    <string name="ds_slider_state">%1$s: %2$s</string>
+    <string name="ds_preview_button_primary">Continue</string>
+    <string name="ds_preview_button_secondary">Later</string>
+    <string name="ds_preview_button_ghost">Cancel</string>
+    <string name="ds_preview_card_title">Rhinoplasty</string>
+    <string name="ds_preview_card_body">Live preview on your own face</string>
+    <string name="ds_preview_slider_label">Dorsal hump reduction</string>
+    <string name="ds_preview_slider_value">2.0 mm</string>
+    <string name="ds_preview_preset_natural">Natural</string>
+    <string name="ds_preview_preset_moderate">Moderate</string>
+    <string name="ds_preview_preset_pronounced">Pronounced</string>
+    <string name="ds_preview_disclaimer">This image is a simulation, not a guarantee and not medical advice.</string>
+    <string name="ds_preview_section">Procedures</string>
+    <string name="ds_preview_chip">Coming soon</string>
+</resources>

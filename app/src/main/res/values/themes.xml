@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Platform theme only paints the window; all UI styling lives in the Compose NiceTheme. -->
+    <style name="Theme.Nice" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/nice_window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

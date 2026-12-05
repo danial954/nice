@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_section_appearance">ظاهر</string>
+    <string name="settings_theme_system">مطابق سیستم</string>
+    <string name="settings_theme_dark">تیره</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_section_about">درباره</string>
+    <string name="settings_version">نسخه‌ی %1$s</string>
+    <string name="settings_privacy_promise">Nice هیچ ابزار تحلیل، تبلیغات یا گزارش خطا ندارد و عکس چهره‌ی شما بدون اجازه‌ی صریح‌تان از گوشی خارج نمی‌شود.</string>
+    <string name="settings_section_developer">توسعه‌دهنده</string>
+    <string name="settings_design_gallery">گالری سیستم طراحی</string>
+    <string name="settings_design_gallery_body">فقط در نسخه‌ی آزمایشی نمایش داده می‌شود.</string>
+
+    <string name="gallery_title">سیستم طراحی</string>
+    <string name="gallery_section_colors">رنگ‌ها</string>
+    <string name="gallery_section_type">تایپوگرافی</string>
+    <string name="gallery_section_components">اجزا</string>
+    <string name="gallery_type_display">نمایش ۳۲</string>
+    <string name="gallery_type_title">عنوان ۲۲</string>
+    <string name="gallery_type_body">متن اصلی ۱۶ — فقط ناحیه‌ی عمل تغییر می‌کند؛ پوست و نور دست‌نخورده می‌مانند.</string>
+    <string name="gallery_type_label">برچسب ۱۴</string>
+    <string name="gallery_type_caption">زیرنویس ۱۲</string>
+    <string name="gallery_type_readout" translatable="false">104.5° · 2.0 mm · 12%</string>
+    <string name="gallery_button_primary">ادامه</string>
+    <string name="gallery_button_secondary">تنظیم دقیق</string>
+    <string name="gallery_button_ghost">انصراف</string>
+    <string name="gallery_slider_label">کاهش قوز بینی</string>
+    <string name="gallery_slider_value" translatable="false">%1$s mm</string>
+    <string name="gallery_preset_natural">طبیعی</string>
+    <string name="gallery_preset_moderate">متوسط</string>
+    <string name="gallery_preset_pronounced">چشمگیر</string>
+    <string name="gallery_disclaimer">این تصویر یک شبیه‌سازی است، نه تضمین نتیجه و نه توصیه‌ی پزشکی.</string>
+    <string name="gallery_pill_licensed">دارای مجوز</string>
+    <string name="gallery_pill_soon">به‌زودی</string>
+    <string name="gallery_open_sheet">باز کردن برگه‌ی پایینی</string>
+    <string name="gallery_sheet_title">تنظیم دقیق</string>
+</resources>
