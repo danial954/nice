@@ -36,6 +36,9 @@ import app.nice.feature.home.navigation.homeScreen
 import app.nice.feature.info.navigation.moreScreen
 import app.nice.feature.settings.navigation.navigateToDesignGallery
 import app.nice.feature.settings.navigation.settingsScreens
+import app.nice.feature.studio.navigation.navigateToStudio
+import app.nice.feature.studio.navigation.studioScreen
+import app.nice.procedures.rhinoplasty.RhinoplastyLandmarks
 
 /**
  * Root composable: one NavHost wiring every feature module together, with the bottom
@@ -45,6 +48,7 @@ import app.nice.feature.settings.navigation.settingsScreens
 fun NiceApp(
     appVersion: String,
     showDesignGallery: Boolean,
+    showEngineDebug: Boolean = false,
     navController: NavHostController = rememberNavController(),
 ) {
     val motion = NiceTheme.motion
@@ -71,7 +75,16 @@ fun NiceApp(
                 popEnterTransition = { fadeIn(motion.standardTween(motion.screenTransitionMillis)) },
                 popExitTransition = { if (isTabSwitch()) fadeOut(motion.standardTween(motion.fadeMillis)) else popExit(motion) },
             ) {
-                homeScreen(onOpenClinics = { navController.navigateToTopLevel(TopLevelDestination.Clinics) })
+                homeScreen(
+                    onOpenClinics = { navController.navigateToTopLevel(TopLevelDestination.Clinics) },
+                    onOpenStudio = navController::navigateToStudio,
+                )
+                // Phase 2 highlights the nose; from phase 3 the region comes from the active procedure.
+                studioScreen(
+                    onBack = { navController.popBackStack() },
+                    highlight = RhinoplastyLandmarks.ALL,
+                    showDebugOverlay = showEngineDebug,
+                )
                 clinicsScreen()
                 settingsScreens(
                     appVersion = appVersion,

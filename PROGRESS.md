@@ -108,7 +108,6 @@
 
 ### Open
 
-- Phase 1 acceptance: owner installs the debug APK from GitHub Actions and approves both themes.
 - CI uses actions that still target Node 20 (GitHub shows a deprecation notice); bump to
   their next major versions in a later phase.
 - Release signing secrets must be added to the GitHub repo before the first release build
@@ -152,3 +151,57 @@
 13. **Screenshot SDK 34**: Robolectric needs JDK 21 for API 35+, CI uses JDK 17; the UI renders
     the same on 34. Screenshots are not committed as goldens (no verify step yet); they are
     rendered locally and in CI for review.
+
+**Phase 1 approved by the owner** (after the revision APK, CI run #6).
+
+## Phase 2 — Camera and landmarks
+
+### Plan
+
+1. `:face:geometry`: One Euro filter bank and the fill-centre image→view mapping, unit-tested.
+2. `:face:engine`: CameraX front camera (4:3 preview + ~640×480 RGBA analysis, latest frame
+   only) and MediaPipe Face Landmarker in LIVE_STREAM mode (GPU delegate, CPU fallback), with
+   landmarks, transformation matrix and blendshapes; One Euro smoothing per coordinate.
+3. `:feature:studio`: camera-permission screen, immersive live camera, the full 478-point dot
+   field with the nose highlighted, a hint when no face is visible, debug fps overlay.
+4. Home CTA opens the studio; screenshot tests for every studio state.
+
+### Done
+
+- `OneEuroFilterBank` (in-place, allocation-free, reset on face loss) and `FillCenterTransform`,
+  with tests (still-head jitter RMS cut by > 4×, < 10 px lag at 300 px/s, mapping maths).
+- `FaceTracker` (ImageAnalysis.Analyzer): frames → upright + mirrored bitmap → `detectAsync`;
+  one detection in flight, newer frames dropped; model loaded lazily off the main thread; GPU
+  first, CPU on creation failure or on a GPU runtime error; never crashes on a missing delegate.
+  Publishes `StateFlow<FaceFrame?>` (smoothed points in image pixels + matrix) and
+  `StateFlow<EngineStats>` (fps, detection ms, delegate).
+- `LiveCamera` binds preview + analysis to the screen lifecycle; same 4:3 aspect, so the
+  overlay maps exactly onto the FILL_CENTER preview.
+- Model `face_landmarker.task` (float16 v1, Apache 2.0, 3.6 MB) committed in
+  `face/engine/src/main/assets`, stored uncompressed; a unit test pins its SHA-256.
+- `RhinoplastyLandmarks`: named, commented nose index sets (radix, dorsum, tip, columella,
+  alae) from the MediaPipe FACEMESH_NOSE contour, with tests.
+- Studio: rationale screen before the system dialog ("open settings" after a permanent
+  denial, re-checked on resume), camera-error state, immersive mode (`ImmersiveMode`),
+  always-dark camera UI, dense dot field (`measure` at 45 % alpha) + nose points brighter
+  (owner request), "صورت خود را در کادر قرار دهید" pill when no face, debug read-out
+  `fps · ms · GPU/CPU` in debug builds. The overlay redraws per frame without recomposition.
+- Release build checked locally (R8 with MediaPipe keep rules): 21 MB.
+
+### Open
+
+- **Acceptance**: owner checks on the phone that the landmarks track the face without visible
+  jitter, and reports the fps / ms / GPU read-out (bottom of the camera screen).
+- Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
+- The "scan" sweep animation over the mesh is phase 4 (studio).
+
+### Assumptions
+
+14. **Model committed** instead of downloaded at build time (the spec allows either): builds
+    need no network for it and the checksum is verified by a unit test.
+15. **ABIs**: only `arm64-v8a` and `armeabi-v7a` are packaged (MediaPipe native code); x86
+    emulators and ChromeOS x86 are not supported.
+16. Phase 2 highlights the nose via `RhinoplastyLandmarks` passed from `:app`; from phase 3 the
+    region comes from the active procedure in `ProcedureRegistry`.
+17. Smoothing runs in analysis-image pixels (spec defaults minCutoff 1.0, beta 0.01), so the
+    filter behaves the same on every screen size. Tunables live in `FaceTrackerConfig`.

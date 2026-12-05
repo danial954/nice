@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="studio_hint_face">Place your face inside the frame</string>
+    <string name="studio_permission_title">Camera access</string>
+    <string name="studio_permission_body">For a live preview on your own face, Nice needs the front camera. The image is processed only on this phone; it is never saved or sent anywhere.</string>
+    <string name="studio_permission_allow">Allow access</string>
+    <string name="studio_permission_denied_body">Camera access was not granted. If you like, you can turn it on for Nice in your phone settings.</string>
+    <string name="studio_permission_settings">Open settings</string>
+    <string name="studio_camera_error_title">Camera unavailable</string>
+    <string name="studio_camera_error_body">The front camera could not be opened. If another app is using it, close that app and try again.</string>
+</resources>

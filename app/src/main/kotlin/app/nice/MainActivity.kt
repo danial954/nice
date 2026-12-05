@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
                 NiceApp(
                     appVersion = BuildConfig.VERSION_NAME,
                     showDesignGallery = BuildConfig.DEBUG,
+                    showEngineDebug = BuildConfig.DEBUG,
                 )
             }
         }

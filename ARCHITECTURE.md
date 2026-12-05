@@ -108,6 +108,19 @@ CameraX frame ─► MediaPipe Face Landmarker (478 landmarks, transform matrix,
 
 All of it runs natively in `:face:engine`; the render thread is never blocked by detection.
 
+Implemented so far (phase 2):
+
+- `LiveCamera` — binds the front camera: 4:3 `Preview` into a `PreviewView` (FILL_CENTER) and
+  4:3 ~640×480 RGBA `ImageAnalysis` (latest only) on its own thread.
+- `FaceTracker` (`ImageAnalysis.Analyzer`, `AutoCloseable`) — upright + mirrored bitmap →
+  Face Landmarker LIVE_STREAM (GPU → CPU fallback, one detection in flight) → One Euro
+  (`OneEuroFilterBank`, image pixels) → `frames: StateFlow<FaceFrame?>`, `stats: StateFlow<EngineStats>`.
+  Tunables in `FaceTrackerConfig`; the model is `assets/face_landmarker.task` (SHA-256 pinned).
+- `:feature:studio` owns the tracker in `StudioViewModel`, hosts the `PreviewView` through
+  `AndroidView`, and draws landmarks with `LandmarkOverlay` (Compose Canvas that reads the
+  frame only in the draw phase; mapping via `FillCenterTransform`). Phase 3 replaces the
+  `PreviewView` with the GL renderer.
+
 ## The Procedure contract (`:procedures:api`)
 
 ```kotlin

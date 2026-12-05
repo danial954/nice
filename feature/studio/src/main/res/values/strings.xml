@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="studio_hint_face">صورت خود را در کادر قرار دهید</string>
+    <string name="studio_permission_title">دسترسی به دوربین</string>
+    <string name="studio_permission_body">برای پیش‌نمایش زنده روی چهره‌ی شما، Nice به دوربین جلو نیاز دارد. تصویر فقط روی همین گوشی پردازش می‌شود؛ نه ذخیره می‌شود و نه جایی فرستاده می‌شود.</string>
+    <string name="studio_permission_allow">اجازه‌ی دسترسی</string>
+    <string name="studio_permission_denied_body">دسترسی به دوربین داده نشده است. اگر بخواهید، می‌توانید آن را در تنظیمات گوشی برای Nice فعال کنید.</string>
+    <string name="studio_permission_settings">باز کردن تنظیمات</string>
+    <string name="studio_camera_error_title">دوربین در دسترس نیست</string>
+    <string name="studio_camera_error_body">دوربین جلو باز نشد. اگر برنامه‌ی دیگری از دوربین استفاده می‌کند، آن را ببندید و دوباره امتحان کنید.</string>
+    <!-- Debug-only overlay (not shown in release builds). -->
+    <string name="studio_debug_stats" translatable="false">%1$.0f fps · %2$.0f ms · %3$s</string>
+    <string name="studio_debug_loading" translatable="false">loading model…</string>
+</resources>

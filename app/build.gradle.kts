@@ -13,6 +13,13 @@ android {
         // Base versionName lives in gradle.properties; CI overrides both for releases.
         versionCode = providers.gradleProperty("nice.versionCode").orNull?.toInt() ?: 1
         versionName = providers.gradleProperty("nice.versionName").get()
+        // MediaPipe ships native code; phones only (no x86 emulators) keeps the APK small.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+    }
+
+    // The Face Landmarker model is memory-mapped from the APK, so it must stay uncompressed.
+    androidResources {
+        noCompress += "task"
     }
 
     buildFeatures {

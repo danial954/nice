@@ -48,6 +48,9 @@ data class NiceSpacing(
     /** Dash and gap of dashed outlines (empty slots). */
     val dashLength: Dp = 6.dp,
     val dashGap: Dp = 5.dp,
+    /** Live landmark dot field: every mesh point, and the procedure region's points. */
+    val landmarkDot: Dp = 1.25.dp,
+    val landmarkDotHighlight: Dp = 2.25.dp,
 )
 
 /** Corner radii: 20dp cards, 28dp bottom sheets, full pill for primary buttons. */
@@ -66,6 +69,8 @@ data class NiceShapes(
 data class NiceAlpha(
     val disabled: Float = 0.38f,
     val pressedScale: Float = 0.97f,
+    /** The dense landmark field stays subtle; the procedure region is drawn fully opaque. */
+    val landmarkField: Float = 0.45f,
 )
 
 val LocalNiceSpacing = staticCompositionLocalOf { NiceSpacing() }

@@ -14,6 +14,6 @@ import org.robolectric.annotation.GraphicsMode
 class HomeScreenScreenshotTest {
     @Test
     fun home() = captureNiceScreen("home") {
-        HomeScreen(onOpenClinics = {})
+        HomeScreen(onOpenClinics = {}, onOpenStudio = {})
     }
 }

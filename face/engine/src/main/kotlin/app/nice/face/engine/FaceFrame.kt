@@ -1,0 +1,34 @@
+package app.nice.face.engine
+
+/**
+ * One smoothed face detection. Coordinates are in pixels of the upright, mirrored analysis
+ * image ([imageWidth] × [imageHeight]) — the same orientation the user sees in the preview.
+ *
+ * @property points x, y, z per landmark (z uses the x scale; negative = towards the camera).
+ * @property transform facial transformation matrix (4×4, column-major), or null if unavailable.
+ */
+class FaceFrame(
+    val points: FloatArray,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    val transform: FloatArray?,
+    val timestampMillis: Long,
+) {
+    val landmarkCount: Int get() = points.size / 3
+
+    fun x(index: Int): Float = points[index * 3]
+
+    fun y(index: Int): Float = points[index * 3 + 1]
+
+    fun z(index: Int): Float = points[index * 3 + 2]
+}
+
+/** Which MediaPipe delegate runs the model. */
+enum class EngineDelegate { GPU, CPU }
+
+/** Live numbers for the debug overlay. */
+data class EngineStats(
+    val framesPerSecond: Float = 0f,
+    val detectionMillis: Float = 0f,
+    val delegate: EngineDelegate? = null,
+)

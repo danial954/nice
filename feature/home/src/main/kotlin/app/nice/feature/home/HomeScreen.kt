@@ -58,13 +58,13 @@ import app.nice.core.designsystem.R as DsR
 /**
  * Home: hero procedure card, "My looks", and entries to clinics and procedure info.
  *
- * Phase 1: the hero card is static rhinoplasty and its call to action explains that the
- * simulation arrives in the next version. From phase 3 the catalogue is built from
+ * The hero card is static rhinoplasty; its call to action opens the live studio. From phase 3 the catalogue is built from
  * ProcedureRegistry and remote config; nothing lists procedures by hand.
  */
 @Composable
 internal fun HomeScreen(
     onOpenClinics: () -> Unit,
+    onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = NiceTheme.spacing
@@ -104,7 +104,7 @@ internal fun HomeScreen(
             ) {
                 item {
                     HeroCard(
-                        onCta = { showMessage(comingSoon) },
+                        onCta = onOpenStudio,
                         modifier = Modifier.staggeredEntrance(0),
                     )
                 }
@@ -328,6 +328,6 @@ private const val SLOT_ART_FRACTION = 0.7f
 @Composable
 private fun HomeScreenPreview() {
     NiceTheme(darkTheme = isSystemInDarkTheme()) {
-        HomeScreen(onOpenClinics = {})
+        HomeScreen(onOpenClinics = {}, onOpenStudio = {})
     }
 }

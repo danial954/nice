@@ -10,8 +10,9 @@ data object HomeDestination
 
 fun NavGraphBuilder.homeScreen(
     onOpenClinics: () -> Unit,
+    onOpenStudio: () -> Unit,
 ) {
     composable<HomeDestination> {
-        HomeScreen(onOpenClinics = onOpenClinics)
+        HomeScreen(onOpenClinics = onOpenClinics, onOpenStudio = onOpenStudio)
     }
 }

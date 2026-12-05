@@ -1,0 +1,91 @@
+package app.nice.feature.studio
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import app.nice.core.testing.NiceScreenshot
+import app.nice.core.testing.captureNiceScreen
+import app.nice.face.engine.EngineDelegate
+import app.nice.face.engine.EngineStats
+import app.nice.face.engine.FaceFrame
+import kotlin.math.cos
+import kotlin.math.sin
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Studio states with a stand-in camera image and a synthetic face (no camera in tests). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [NiceScreenshot.SDK], qualifiers = NiceScreenshot.PHONE_RTL)
+class StudioScreenshotTest {
+    private val dark = listOf(true) // The camera screen is always dark.
+
+    @Test
+    fun permission() = captureNiceScreen("studio_permission", dark) { Studio(CameraPermission.NotRequested) }
+
+    @Test
+    fun permissionDenied() = captureNiceScreen("studio_permission_denied", dark) { Studio(CameraPermission.PermanentlyDenied) }
+
+    @Test
+    fun liveWithFace() = captureNiceScreen("studio_live_face", dark) { Studio(CameraPermission.Granted, face = syntheticFace()) }
+
+    @Test
+    fun liveNoFace() = captureNiceScreen("studio_live_no_face", dark) { Studio(CameraPermission.Granted) }
+
+    @androidx.compose.runtime.Composable
+    private fun Studio(permission: CameraPermission, face: FaceFrame? = null) {
+        StudioScreen(
+            permission = permission,
+            cameraError = false,
+            hasFace = face != null,
+            frame = { face },
+            stats = { EngineStats(framesPerSecond = 29.6f, detectionMillis = 17.8f, delegate = EngineDelegate.GPU) },
+            highlight = NOSE,
+            showDebugOverlay = true,
+            onBack = {},
+            onRequestPermission = {},
+            onOpenSettings = {},
+            cameraContent = {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(Color(0xFF3A3130), Color(0xFF15161A)))),
+                )
+            },
+        )
+    }
+
+    /** Concentric ovals of points plus a vertical nose line, on a 480×640 frame. */
+    private fun syntheticFace(): FaceFrame {
+        val points = FloatArray(MESH * 3)
+        var i = 0
+        val rings = 14
+        val perRing = (MESH - NOSE.size) / rings
+        for (ring in 1..rings) {
+            val r = ring / rings.toFloat()
+            repeat(perRing) { k ->
+                if (i in NOSE) i++
+                val a = 2 * Math.PI * k / perRing
+                points[i * 3] = 240f + (130f * r * cos(a)).toFloat()
+                points[i * 3 + 1] = 330f + (175f * r * sin(a)).toFloat()
+                i++
+            }
+        }
+        NOSE.sorted().forEachIndexed { n, index ->
+            points[index * 3] = 240f + ((n % 5) - 2) * 9f
+            points[index * 3 + 1] = 250f + n * 5f
+        }
+        return FaceFrame(points, 480, 640, null, 0L)
+    }
+
+    private companion object {
+        const val MESH = 478
+        val NOSE = setOf(168, 6, 197, 195, 5, 4, 1, 19, 94, 2, 98, 97, 64, 48, 115, 220, 45, 326, 327, 294, 278, 344, 440, 275)
+    }
+}
