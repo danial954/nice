@@ -203,10 +203,30 @@
     to the landmark x coordinate instead of the pixels.
   - Debug read-out now `fps · det ms · prep ms · GPU/CPU`.
 
-### Open
+### Owner re-test of the follow-up build (same phone, run 47558796176)
 
-- Owner re-test of the follow-up build: fps / det / prep / delegate after a minute of use.
-  Target for phase 3 is ≥ 25 fps rendering; landmark updates should come close to that.
+- Benchmark picked **GPU**: ~1 min steady at **10 fps, det ≈ 50 ms**; then det jumped to
+  ~70 ms and the selector switched to **CPU**: **11 fps, det ≈ 40 ms**, steady for 40–50 s.
+  Delegate switching works, but throughput is still far from the target.
+- The screen was **not kept awake** in the studio (it started to dim) — bug.
+- Reading: det 40–50 ms alone would allow ~20 fps, so ~10 fps means a further serial cost per
+  result (detection is not overlapped with camera delivery, or the camera itself delivers
+  slowly). 40–50 ms is also slow for Face Landmarker on a Dimensity 1080, which points at the
+  extra outputs and the input size.
+
+### Open (next session — performance, before phase 3)
+
+1. Keep the screen on while the studio is visible (`keepScreenOn` on the studio view).
+2. Turn off `setOutputFaceBlendshapes` / `setOutputFacialTransformationMatrixes` in
+   `FaceTracker` unless phase 3 needs them (pose can come from landmarks); re-measure det.
+3. Measure the camera's own delivered frame rate separately from detection results in the
+   debug read-out (`cam fps · det fps · det ms · prep ms · delegate`) to find the serial cost.
+4. Try a smaller analysis size (e.g. 480×360 → model input is 256×256 anyway) and pin the
+   camera to a 30 fps target range.
+5. Phase-3 design consequence: render the camera preview and the warped nose at camera rate
+   (≥ 25 fps) and treat landmarks as an asynchronous input (latest smoothed result, optionally
+   extrapolated by the One Euro derivative), so rendering fps does not depend on det fps.
+6. Owner re-tests again; then start phase 3.
 - Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
 - The "scan" sweep animation over the mesh is phase 4 (studio).
 
