@@ -61,6 +61,10 @@ class MainActivity : ComponentActivity() {
     /**
      * On Android 12+ the app-level night mode is persisted by the system, so the window
      * background and system splash already match the user's theme on the next cold start.
+     *
+     * The manifest declares `configChanges="uiMode"`: applying the night mode updates the
+     * configuration in place instead of recreating the activity. Recreation caused a visible
+     * flicker (new theme -> old theme for one frame -> new theme) when switching themes.
      */
     private fun applyApplicationNightMode(mode: ThemeMode) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return

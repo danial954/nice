@@ -48,6 +48,20 @@
 - First CI run (#1, commit 60b587b): unit tests in all modules, lint on every Android module
   and `:app:assembleDebug` all green on the first attempt; debug APK artifact `nice-debug-1`.
 
+### Owner feedback on the first APK (phase 1 review)
+
+- **Fixed**: switching theme flickered (new → old → new). Cause: applying the per-app night mode
+  recreated the activity. MainActivity now handles `uiMode` config changes in place.
+- **New design direction**: owner mockup saved in `docs/design/` with notes in
+  `DESIGN_DIRECTION.md`. Phase-1 items to apply before approval: wordmark in primary colour,
+  home layout per mockup (hero card + CTA, "کارهای من" row, tiles), bottom navigation bar,
+  new app icon (line profile with hair). Later screens follow the mockup in their phases.
+- **Camera mode**: owner wants a denser landmark dot field in live mode (phase 2/4, see notes).
+- **B2B expansion**: barbershops and beauty salons as future customers — see
+  `docs/B2B_PROVIDERS.md`; not in MVP phases yet, architecture kept ready.
+- The original spec should be stored verbatim as `docs/SPEC.md` (owner to paste it in the
+  next session).
+
 ### Open
 
 - Phase 1 acceptance: owner installs the debug APK from GitHub Actions and approves both themes.
