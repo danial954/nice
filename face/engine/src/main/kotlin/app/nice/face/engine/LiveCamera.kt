@@ -20,14 +20,14 @@ import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
- * Binds the front camera: a 4:3 preview into a [PreviewView] and 4:3 analysis frames
+ * Binds the front camera: a 4:3 preview into a [Preview.SurfaceProvider] (the GL `LiveFaceView`,
+ * or a plain `PreviewView`) and 4:3 analysis frames
  * ([FaceTrackerConfig.analysisSize], RGBA, latest-only) into an [ImageAnalysis.Analyzer] on its
  * own thread. Preview and analysis share the aspect ratio, so landmarks map onto the preview
  * exactly.
@@ -50,7 +50,7 @@ class LiveCamera(
     @OptIn(ExperimentalCamera2Interop::class)
     fun bind(
         owner: LifecycleOwner,
-        previewView: PreviewView,
+        surfaceProvider: Preview.SurfaceProvider,
         analyzer: ImageAnalysis.Analyzer,
         frameListener: CameraFrameListener?,
         onError: (Throwable) -> Unit,
@@ -78,7 +78,7 @@ class LiveCamera(
                     }
                     if (frameListener != null) setSessionCaptureCallback(FrameTimer(frameListener))
                 }
-                val newPreview = previewBuilder.build().also { it.surfaceProvider = previewView.surfaceProvider }
+                val newPreview = previewBuilder.build().also { it.surfaceProvider = surfaceProvider }
                 val size = config.analysisSize
                 val newAnalysis = ImageAnalysis.Builder()
                     .setResolutionSelector(

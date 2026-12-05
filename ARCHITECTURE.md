@@ -108,7 +108,7 @@ CameraX frame ─► MediaPipe Face Landmarker (478 landmarks, transform matrix,
 
 All of it runs natively in `:face:engine`; the render thread is never blocked by detection.
 
-Implemented so far (phase 2):
+Phase 2 — camera and landmarks:
 
 - `LiveCamera` — binds the front camera: 4:3 `Preview` into a `PreviewView` (FILL_CENTER) and
   4:3 RGBA `ImageAnalysis` (`FaceTrackerConfig.analysisSize`, default 640×480, latest only) on
@@ -133,15 +133,49 @@ Implemented so far (phase 2):
   Tapping the read-out (debug builds) opens an engine sheet that switches delegate, analysis
   size, camera fps target, busy-frame policy and the optional outputs at run time, so one APK
   can compare them on a phone.
-- `:feature:studio` owns the tracker in `StudioViewModel`, hosts the `PreviewView` through
-  `AndroidView` (with `keepScreenOn`), and draws landmarks with `LandmarkOverlay` (Compose
-  Canvas that reads the frame only in the draw phase; mapping via `FillCenterTransform`).
-  Phase 3 replaces the `PreviewView` with the GL renderer.
+- `:feature:studio` owns the tracker in `StudioViewModel`; landmark dots (`LandmarkOverlay`,
+  Compose Canvas, `FillCenterTransform`) are a debug option.
 
-Rendering rule for phase 3 (from the phase-2 measurements): the GL renderer draws every camera
-frame (≥ 25 fps) and treats landmarks as an asynchronous input — the latest smoothed result,
-optionally extrapolated with the One Euro derivative — so the rendered frame rate never depends
-on the detection rate.
+Phase 3 — deformation and rendering:
+
+- `:face:geometry`
+  - `CanonicalFaceMesh` — MediaPipe's canonical face mesh (468 vertices in cm, 898 triangles,
+    33-point weighted Procrustes basis), extracted from the model bundle we ship and stored as
+    `resources/app/nice/face/geometry/canonical_face_mesh.txt` (Apache 2.0 header).
+  - `RigidFit` — weighted similarity fit (Horn's quaternion method, Jacobi eigen-solver).
+  - `FacePose` — fits the canonical basis onto the live landmarks (un-mirrored image pixels:
+    x right, y down, z away) → face-local frame: origin between the inner canthi (133/362),
+    X subject's left, Y up, Z out of the face, unit = face-mm (inter-canthal distance = 32 mm).
+    Gives yaw/pitch, `toLocal`, `toObserved`, `localDeltaToObserved`.
+  - `FaceMeshTopology` — canonical triangles + midpoint subdivision (default 2 levels) of the
+    triangles inside the procedures' region zones. Every mesh point is a fixed barycentric
+    combination of landmarks (`composition`), so `evaluate(landmarks)` moves it with the face.
+- `:face:engine/deform`
+  - `DeformationEngine` (pure Kotlin, tested) — frame → mesh points → `FacePose` → every
+    selected procedure's displacements in face-mm → region safety falloff (smoothstep from
+    0.8·R to R around the region centre) → yaw fade (full up to 40°, gone at 50°) → back to
+    the mirrored display image. Output `MeshFrame`: per point displaced (x, y) and original
+    (u, v), normalised display-image coordinates, plus the shared triangle list.
+    Tunables in `DeformationConfig`.
+  - `LiveDeformer` — combines `FaceTracker.frames` with the selections, conflated, on
+    `Dispatchers.Default`; publishes the latest `MeshFrame` (volatile) and `turnedAway`.
+- `:face:engine/render`
+  - `ImageMapping` (pure, tested) — column-major `mat3` maps: display image → NDC (fill-centre,
+    identical to `FillCenterTransform`) and display image → raw camera buffer from CameraX's
+    `rotationDegrees` + front-camera mirroring, with a debug override (extra rotation / flip).
+    The SurfaceTexture matrix is not used.
+  - `FaceGlRenderer` — GL ES 3.0, camera as an OES texture. Per camera frame: 1) the whole
+    camera image as a quad, 2) the face mesh on top: vertex = displaced point, texture
+    coordinate = original point. Outside the edited region the mesh maps the image onto itself,
+    so there are no seams and nothing outside the face can move. Optional wireframe (debug).
+  - `LiveFaceView` — `GLSurfaceView` + `Preview.SurfaceProvider` (`RENDERMODE_WHEN_DIRTY`, one
+    draw per camera frame), so rendering never waits for detection: the mesh is the latest
+    asynchronous result.
+- `:feature:studio` — `CameraContent` hosts `LiveFaceView` (or the plain `PreviewView` from the
+  debug sheet); `ParameterPanel` shows raw sliders (limits and preset detents from the
+  procedure JSON); a hint asks the user to turn towards the camera beyond the yaw limit. The
+  debug sheet (tap the read-out) adds renderer, wireframe, landmark dots and the
+  rotation/flip override; the read-out's third line is `draw fps · mesh pts · def ms · yaw`.
 
 ## The Procedure contract (`:procedures:api`)
 
@@ -154,12 +188,20 @@ interface Procedure {
     val presets: Map<PresetLevel, ParameterValues>
     val requiredViews: Set<CaptureView>      // FRONT, PROFILE, THREE_QUARTER
     val measurements: List<MeasurementSpec>
+    val nameKey: String                      // string resource name of the procedure
     fun displacements(face: FaceGeometry, values: ParameterValues): Displacements
 }
 ```
 
 - `ProcedureRegistry` is injected with the Hilt multibound `Set<Procedure>`; the UI discovers
   procedures from it — nothing lists procedures by hand.
+- `FaceGeometry` gives every mesh point (`point(i)`, `pointCount`: landmarks first, then
+  subdivided points) in the face-local frame, in face-mm; `Displacements` are per mesh point in
+  the same frame. Procedures never see pixels.
+- `ProcedureConfig.parse(json, id)` loads and validates `assets/procedures/<id>.json`
+  (`schemaVersion` 1, id, category, `nameKey`, required views, `falloffRadiusMm`, parameters
+  with unit/min/max/default/`labelKey`, presets for every level within the limits,
+  measurements, free-form `tuning` constants). Limits and tuning live only there.
 - Several procedures can be active at once: `ProcedureRegistry.displacements(face, selections)`
   sums displacements per landmark. Saved simulations store `List<ProcedureSelection>`.
 
@@ -167,10 +209,17 @@ interface Procedure {
 
 1. Create `:procedures:<id>` (copy `procedures/rhinoplasty/build.gradle.kts`), add it to
    `settings.gradle.kts` and as a dependency of `:app`.
-2. Implement `Procedure`; keep landmark index sets as named, commented constants.
-3. Bind it: `@Binds @IntoSet abstract fun bind(impl: MyProcedure): Procedure` in a Hilt module.
-4. Add `assets/procedures/<id>.json` (schemaVersion, parameters, presets, localisation keys).
-5. Add the localisation keys to string resources. No change to the engine, studio or compare.
+2. Add `src/main/assets/procedures/<id>.json` (copy `rhinoplasty.json`): parameters, limits,
+   presets, region radius, measurements, tuning, localisation keys.
+3. Implement `Procedure` from a `ProcedureConfig`: displacement fields in face-local mm over
+   `face.pointCount` points; landmark index sets as named, commented constants. Unit-test
+   every field (see `RhinoplastyTest`: no-op at zero, direction, symmetry, locality,
+   continuity, pose invariance).
+4. Bind it: `@Provides @IntoSet @Singleton` in a Hilt module that reads the asset and calls
+   `ProcedureConfig.parse` (see `RhinoplastyModule`).
+5. Add the localisation keys to string resources (Persian + English placeholder) and keep them
+   with a `res/raw/<id>_keep.xml` (`tools:keep`), because they are resolved by name.
+   No change to the engine, studio or compare.
 6. Optionally gate it behind a remote-config feature flag.
 
 ## Privacy by construction

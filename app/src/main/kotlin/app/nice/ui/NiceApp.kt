@@ -38,7 +38,6 @@ import app.nice.feature.settings.navigation.navigateToDesignGallery
 import app.nice.feature.settings.navigation.settingsScreens
 import app.nice.feature.studio.navigation.navigateToStudio
 import app.nice.feature.studio.navigation.studioScreen
-import app.nice.procedures.rhinoplasty.RhinoplastyLandmarks
 
 /**
  * Root composable: one NavHost wiring every feature module together, with the bottom
@@ -79,10 +78,8 @@ fun NiceApp(
                     onOpenClinics = { navController.navigateToTopLevel(TopLevelDestination.Clinics) },
                     onOpenStudio = navController::navigateToStudio,
                 )
-                // Phase 2 highlights the nose; from phase 3 the region comes from the active procedure.
                 studioScreen(
                     onBack = { navController.popBackStack() },
-                    highlight = RhinoplastyLandmarks.ALL,
                     showDebugOverlay = showEngineDebug,
                 )
                 clinicsScreen()

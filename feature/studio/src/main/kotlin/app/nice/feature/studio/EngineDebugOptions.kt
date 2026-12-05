@@ -25,6 +25,8 @@ import app.nice.face.engine.FaceTrackerConfig
 internal fun EngineDebugOptions(
     config: FaceTrackerConfig,
     onChange: (FaceTrackerConfig) -> Unit,
+    viewOptions: StudioDebugOptions,
+    onViewOptionsChange: (StudioDebugOptions) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val auto = stringResource(R.string.studio_debug_auto)
@@ -36,6 +38,40 @@ internal fun EngineDebugOptions(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(NiceTheme.spacing.s),
     ) {
+        SectionHeader(stringResource(R.string.studio_debug_view_section), emphasized = true)
+        Choice(
+            label = R.string.studio_debug_renderer,
+            options = RendererMode.entries,
+            selected = viewOptions.renderer,
+            text = {
+                stringResource(if (it == RendererMode.GL) R.string.studio_debug_renderer_gl else R.string.studio_debug_renderer_preview)
+            },
+        ) { onViewOptionsChange(viewOptions.copy(renderer = it)) }
+        Choice(
+            label = R.string.studio_debug_wireframe,
+            options = listOf(false, true),
+            selected = viewOptions.wireframe,
+            text = { if (it) on else off },
+        ) { onViewOptionsChange(viewOptions.copy(wireframe = it)) }
+        Choice(
+            label = R.string.studio_debug_landmarks,
+            options = listOf(false, true),
+            selected = viewOptions.landmarks,
+            text = { if (it) on else off },
+        ) { onViewOptionsChange(viewOptions.copy(landmarks = it)) }
+        Choice(
+            label = R.string.studio_debug_rotation,
+            options = ROTATIONS,
+            selected = viewOptions.extraRotationDegrees,
+            text = { stringResource(R.string.studio_debug_yaw, it.toFloat()) },
+        ) { onViewOptionsChange(viewOptions.copy(extraRotationDegrees = it)) }
+        Choice(
+            label = R.string.studio_debug_flip,
+            options = listOf(false, true),
+            selected = viewOptions.extraFlip,
+            text = { if (it) on else off },
+        ) { onViewOptionsChange(viewOptions.copy(extraFlip = it)) }
+        SectionHeader(stringResource(R.string.studio_debug_engine_section), emphasized = true)
         Choice(
             label = R.string.studio_debug_delegate,
             options = DelegatePolicy.entries,
@@ -97,3 +133,6 @@ private fun <T> Choice(
 
 /** The camera frame-rate target offered besides the camera's default. */
 private const val CAMERA_FPS = 30
+
+/** Extra image rotations offered for phones that report their orientation oddly. */
+private val ROTATIONS = listOf(0, 90, 180, 270)

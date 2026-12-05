@@ -14,6 +14,9 @@ import app.nice.face.engine.EngineDelegate
 import app.nice.face.engine.EngineStats
 import app.nice.face.engine.FaceFrame
 import app.nice.face.engine.FaceTrackerConfig
+import app.nice.procedures.api.PresetLevel
+import app.nice.procedures.api.ProcedureConfig
+import app.nice.procedures.rhinoplasty.Rhinoplasty
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Test
@@ -41,6 +44,16 @@ class StudioScreenshotTest {
     @Test
     fun liveNoFace() = captureNiceScreen("studio_live_no_face", dark) { Studio(CameraPermission.Granted) }
 
+    @Test
+    fun liveTurnedAway() = captureNiceScreen("studio_live_turned_away", dark) {
+        Studio(CameraPermission.Granted, face = syntheticFace(), turnedAway = true)
+    }
+
+    @Test
+    fun liveWithSliders() = captureNiceScreen("studio_live_sliders", dark) {
+        Studio(CameraPermission.Granted, face = syntheticFace(), panelExpanded = true, landmarks = false)
+    }
+
     /** The debug engine sheet's content (the modal sheet itself needs a window). */
     @Test
     fun engineDebugOptions() = captureNiceScreen("studio_engine_debug", dark) {
@@ -50,22 +63,45 @@ class StudioScreenshotTest {
                 .background(NiceTheme.colors.surface)
                 .padding(NiceTheme.spacing.screenPadding),
         ) {
-            EngineDebugOptions(FaceTrackerConfig(), onChange = {})
+            EngineDebugOptions(FaceTrackerConfig(), onChange = {}, StudioDebugOptions(), onViewOptionsChange = {})
         }
     }
 
     @androidx.compose.runtime.Composable
-    private fun Studio(permission: CameraPermission, face: FaceFrame? = null) {
+    private fun Studio(
+        permission: CameraPermission,
+        face: FaceFrame? = null,
+        turnedAway: Boolean = false,
+        panelExpanded: Boolean = false,
+        landmarks: Boolean = true,
+    ) {
         StudioScreen(
             permission = permission,
             cameraError = false,
             hasFace = face != null,
+            turnedAway = turnedAway,
             frame = { face },
             stats = { STATS },
+            renderStats = { RenderStats(renderFps = 30f, meshPoints = 2913, deformMillis = 2.4f, yawDegrees = 12f) },
             highlight = NOSE,
             showDebugOverlay = true,
             engineConfig = FaceTrackerConfig(),
             onEngineConfigChange = {},
+            debugOptions = StudioDebugOptions(landmarks = landmarks),
+            onDebugOptionsChange = {},
+            panel = { modifier ->
+                ParameterPanel(
+                    title = procedureText(rhinoplasty.nameKey),
+                    parameters = rhinoplasty.parameters,
+                    presets = rhinoplasty.presets,
+                    values = rhinoplasty.presets.getValue(PresetLevel.MODERATE),
+                    expanded = panelExpanded,
+                    onExpandedChange = {},
+                    onValueChange = { _, _ -> },
+                    onReset = {},
+                    modifier = modifier,
+                )
+            },
             onBack = {},
             onRequestPermission = {},
             onOpenSettings = {},
@@ -103,6 +139,14 @@ class StudioScreenshotTest {
     }
 
     private companion object {
+        /** The real rhinoplasty configuration, read from its module's assets. */
+        val rhinoplasty = Rhinoplasty(
+            ProcedureConfig.parse(
+                java.io.File("../../procedures/rhinoplasty/src/main/assets/${Rhinoplasty.CONFIG_ASSET}").readText(),
+                Rhinoplasty.ID,
+            ),
+        )
+
         val STATS = EngineStats(
             cameraFps = 30.0f,
             cameraFpsRange = 24..30,

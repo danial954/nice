@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="rhinoplasty_name">Rhinoplasty</string>
+    <string name="rhinoplasty_param_dorsal_hump_reduction">Dorsal hump reduction</string>
+    <string name="rhinoplasty_param_tip_rotation">Tip rotation (upwards)</string>
+    <string name="rhinoplasty_param_tip_projection">Tip projection</string>
+    <string name="rhinoplasty_param_alar_width_reduction">Narrower nostrils (alar width)</string>
+    <string name="rhinoplasty_param_dorsal_width_reduction">Narrower bridge (dorsal width)</string>
+    <string name="rhinoplasty_param_tip_refinement">Tip refinement</string>
+    <string name="rhinoplasty_measure_nasolabial_angle">Nasolabial angle</string>
+    <string name="rhinoplasty_measure_nasofrontal_angle">Nasofrontal angle</string>
+    <string name="rhinoplasty_measure_alar_ratio">Alar width to inter-canthal distance</string>
+    <string name="rhinoplasty_measure_facial_thirds">Facial thirds</string>
+</resources>

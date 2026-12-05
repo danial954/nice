@@ -9,6 +9,9 @@ package app.nice.procedures.api
  */
 interface Procedure {
     val id: ProcedureId
+
+    /** Localisation key of the procedure's display name. */
+    val nameKey: String
     val category: ProcedureCategory
     val region: FaceRegion
     val parameters: List<ParameterSpec>

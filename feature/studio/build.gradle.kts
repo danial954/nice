@@ -11,4 +11,6 @@ dependencies {
     implementation(projects.face.engine)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+    // Screenshot tests show the real rhinoplasty sliders (config + labels).
+    testImplementation(projects.procedures.rhinoplasty)
 }

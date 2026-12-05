@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Localisation keys used by assets/procedures/rhinoplasty.json (resolved by name at run time). -->
+<resources>
+    <string name="rhinoplasty_name">جراحی بینی</string>
+    <string name="rhinoplasty_param_dorsal_hump_reduction">کاهش قوز بینی</string>
+    <string name="rhinoplasty_param_tip_rotation">چرخش نوک بینی به بالا</string>
+    <string name="rhinoplasty_param_tip_projection">برجستگی نوک بینی</string>
+    <string name="rhinoplasty_param_alar_width_reduction">باریک‌تر شدن پره‌های بینی</string>
+    <string name="rhinoplasty_param_dorsal_width_reduction">باریک‌تر شدن تیغه‌ی بینی</string>
+    <string name="rhinoplasty_param_tip_refinement">ظریف‌تر شدن نوک بینی</string>
+    <string name="rhinoplasty_measure_nasolabial_angle">زاویه‌ی بینی و لب</string>
+    <string name="rhinoplasty_measure_nasofrontal_angle">زاویه‌ی پیشانی و بینی</string>
+    <string name="rhinoplasty_measure_alar_ratio">نسبت پهنای بینی به فاصله‌ی چشم‌ها</string>
+    <string name="rhinoplasty_measure_facial_thirds">سه‌بخش صورت</string>
+</resources>

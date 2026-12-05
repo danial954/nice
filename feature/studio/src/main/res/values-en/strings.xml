@@ -9,4 +9,7 @@
     <string name="studio_permission_settings">Open settings</string>
     <string name="studio_camera_error_title">Camera unavailable</string>
     <string name="studio_camera_error_body">The front camera could not be opened. If another app is using it, close that app and try again.</string>
+    <string name="studio_hint_turn">Turn a little towards the camera</string>
+    <string name="studio_adjust">Adjust</string>
+    <string name="studio_reset">No change</string>
 </resources>

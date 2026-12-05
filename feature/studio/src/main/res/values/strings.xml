@@ -8,12 +8,30 @@
     <string name="studio_permission_settings">باز کردن تنظیمات</string>
     <string name="studio_camera_error_title">دوربین در دسترس نیست</string>
     <string name="studio_camera_error_body">دوربین جلو باز نشد. اگر برنامه‌ی دیگری از دوربین استفاده می‌کند، آن را ببندید و دوباره امتحان کنید.</string>
+    <string name="studio_hint_turn">کمی به سمت دوربین بچرخید</string>
+    <string name="studio_adjust">تنظیم</string>
+    <string name="studio_reset">بدون تغییر</string>
+    <string name="studio_value_mm" translatable="false">%1$.1f mm</string>
+    <string name="studio_value_degree" translatable="false">%1$.0f°</string>
+    <string name="studio_value_percent" translatable="false">%1$.0f%%</string>
     <!-- Debug-only overlay and engine sheet (not shown in release builds). -->
     <string name="studio_debug_rates" translatable="false">cam %1$.0f fps · det %2$.0f fps · %3$s · %4$d×%5$d</string>
     <string name="studio_debug_times" translatable="false">det %1$.0f ms · idle %2$.0f ms · prep %3$.1f ms · AE %4$s</string>
     <string name="studio_debug_range" translatable="false">%1$d–%2$d</string>
     <string name="studio_debug_size" translatable="false">%1$d×%2$d</string>
+    <string name="studio_debug_render" translatable="false">draw %1$.0f fps · mesh %2$d pts · def %3$.1f ms · yaw %4$s</string>
+    <string name="studio_debug_yaw" translatable="false">%1$.0f°</string>
+    <string name="studio_debug_none" translatable="false">–</string>
     <string name="studio_debug_loading" translatable="false">loading model…</string>
+    <string name="studio_debug_view_section" translatable="false">نمایش</string>
+    <string name="studio_debug_renderer" translatable="false">نمایش تصویر</string>
+    <string name="studio_debug_renderer_gl" translatable="false">با تغییر (GL)</string>
+    <string name="studio_debug_renderer_preview" translatable="false">دوربین ساده</string>
+    <string name="studio_debug_wireframe" translatable="false">شبکه‌ی مثلث‌ها</string>
+    <string name="studio_debug_landmarks" translatable="false">نقطه‌های چهره</string>
+    <string name="studio_debug_rotation" translatable="false">چرخش اضافه‌ی تصویر</string>
+    <string name="studio_debug_flip" translatable="false">آینه‌ی اضافه</string>
+    <string name="studio_debug_engine_section" translatable="false">موتور تشخیص</string>
     <string name="studio_debug_sheet_title" translatable="false">تنظیمات موتور (فقط نسخه‌ی دیباگ)</string>
     <string name="studio_debug_delegate" translatable="false">پردازنده‌ی مدل</string>
     <string name="studio_debug_analysis" translatable="false">اندازه‌ی فریم تحلیل</string>

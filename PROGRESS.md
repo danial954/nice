@@ -288,7 +288,8 @@
 
 ### Open
 
-1. Owner installs this build (WAIT default) and confirms; then phase 3 (deformation engine).
+1. ~~Owner installs this build (WAIT default) and confirms~~ — confirmed 29–31 fps; owner
+   agreed to the profile-view proposals. **Phase 2 approved.**
 2. Screenshot tests to be rendered (locally when Maven Central stops answering 429, or in CI).
 - Thermal fallback (lower analysis resolution on sustained fps drop) — phase 9 performance.
 - The "scan" sweep animation over the mesh is phase 4 (studio).
@@ -310,3 +311,88 @@
 19. **Camera pinned towards 30 fps**: in dim light the image gets darker or noisier instead of
     the frame rate dropping; live smoothness has priority. Switchable in the debug sheet.
 20. The debug engine sheet's settings last while the studio is open (not persisted).
+
+## Phase 3 — Deformation engine
+
+### Plan
+
+1. **Canonical mesh**: MediaPipe's canonical face mesh (468 vertices, 898 triangles, Apache 2.0)
+   is taken from the model bundle we already ship (`geometry_pipeline_metadata_landmarks`) and
+   stored as a text resource in `:face:geometry`; the 33-point weighted Procrustes basis too.
+2. **Face frame** (`:face:geometry`, tested): weighted rigid fit (rotation + scale +
+   translation, Horn's quaternion method) of the canonical basis onto the live landmarks →
+   face-local axes (X subject's left, Y up, Z out of the face), yaw/pitch, and the face-mm scale
+   from the inter-canthal distance (32 mm, configurable).
+3. **Mesh**: canonical triangles + midpoint subdivision (2 levels) of the triangles near the
+   active procedures' regions; subdivided points are fixed barycentric combinations of
+   landmarks, so they move with the face. The camera image is drawn full-screen first and the
+   deformed face mesh on top: outside the region the mesh maps the image onto itself, so
+   nothing outside the face (or outside the region) can move and there are no seams.
+4. **Procedure contract**: `FaceGeometry` exposes mesh points (landmarks + subdivided points) in
+   face-local mm; `assets/procedures/<id>.json` (schemaVersion, parameters, limits, presets,
+   region, localisation keys) loaded and validated in `:procedures:api`.
+5. **Rhinoplasty**: the six spec parameters as smooth displacement fields in face-local mm
+   (hump, tip rotation, tip projection, alar width, dorsal width, tip refinement); a global
+   region falloff in the engine as a safety net. Unit tests for every field.
+6. **Renderer** (`:face:engine`): GLSurfaceView, GL ES 3.0, camera as OES texture (CameraX
+   surface provider), one shader: vertex = displaced point, texture coordinate = original
+   point. Draws every camera frame; landmarks are the latest asynchronous result. Image-to-
+   screen and image-to-texture mappings are pure functions with tests.
+7. **Studio**: raw debug sliders for the six parameters (limits from the JSON), yaw limit with
+   fade-out and hint (agreed in phase 2), debug options: renderer GL / plain preview, mesh
+   wireframe, landmark dots.
+
+### Done
+
+- `:face:geometry` — `CanonicalFaceMesh` (from the bundled model, Apache 2.0), `RigidFit`
+  (Horn), `FacePose` (face-local frame, face-mm, yaw/pitch), `FaceMeshTopology` (midpoint
+  subdivision near the procedure regions). Tests:
+  `CanonicalFaceMeshTest`, `RigidFitTest`, `FacePoseTest`, `FaceMeshTopologyTest`.
+- `:procedures:api` — `ProcedureConfig` (JSON schema v1, validated: limits, presets within
+  limits, every preset level, duplicates); `FaceGeometry.point(i)/pointCount`;
+  `Procedure.nameKey`. Tests: `ProcedureConfigTest`, `ProcedureContractTest`.
+- `:procedures:rhinoplasty` — `assets/procedures/rhinoplasty.json` (spec parameters, limits,
+  presets, measurements, tuning constants); six smooth displacement fields (hump, tip
+  rotation, tip projection, alar width, dorsal width, tip refinement); Hilt `@IntoSet`
+  registration; Persian (+ English placeholder) strings. `RhinoplastyTest` (10): no-op at zero,
+  direction of every field, alar symmetry, nothing outside the nose moves, continuity, pose
+  invariance.
+- `:face:engine` — `DeformationEngine` (region safety falloff, yaw fade 40°→50°),
+  `LiveDeformer` (off the main thread, conflated), `ImageMapping` (tested), `FaceGlRenderer`
+  (camera quad + deformed mesh, optional wireframe), `LiveFaceView` (CameraX surface provider,
+  one draw per camera frame). `LiveCamera` now takes any `Preview.SurfaceProvider`.
+  Tests: `DeformationEngineTest`, `ImageMappingTest`.
+- Studio — GL view by default; raw sliders for the six parameters (limits and preset detents
+  from the JSON, "بدون تغییر" resets to zero); hint "کمی به سمت دوربین بچرخید" beyond the yaw
+  limit; debug sheet: renderer GL / plain camera, wireframe, landmark dots, rotation / flip
+  override; read-out line 3 `draw fps · mesh pts · def ms · yaw`. Screenshot tests for the
+  sliders, the turned-away hint and the extended debug sheet (reviewed).
+- `./gradlew test lint :app:assembleDebug` green locally.
+
+### Open
+
+- **Not yet verified on a phone** (no emulator here): GL orientation and mirroring, ≥ 25 fps
+  drawn, no visible seams, the new nose staying consistent while the head turns. If the image
+  is rotated or flipped on the owner's phone, the debug sheet's rotation / flip override shows
+  which correction is needed; it is then fixed in `ImageMapping`.
+- The strength of each field is a first guess (tuning in the JSON); it will be tuned from the
+  owner's feedback with the sliders.
+- Landmarks lag the image by roughly one detection (~30 ms); extrapolation with the One Euro
+  derivative is prepared in the plan but not switched on — only if the owner sees the nose
+  "swim" on fast head movement.
+- Measurements (nasolabial angle etc.) are declared in the JSON but computed in phase 5/6.
+
+### Assumptions
+
+- Canonical mesh and Procrustes basis are taken from the model bundle we already ship (same
+  licence, no new download).
+- Pose comes from our own weighted fit to the landmarks rather than MediaPipe's
+  transformation matrix: same method, but it also works on frames and photos without the
+  matrix (phase 5), and it is unit-testable.
+- No border anchors: the full camera image is drawn underneath and the face mesh on top, which
+  makes seams impossible by construction.
+- The camera texture is sampled in raw buffer coordinates with CameraX's `rotationDegrees`
+  and mirroring (not the SurfaceTexture matrix); a debug override covers phones that differ.
+- The studio starts at the MODERATE preset so the effect is visible at once (presets UI comes
+  in phase 4); only the first registered procedure is shown.
+- Landmark dots are off by default (debug option), since the edited image is the product.

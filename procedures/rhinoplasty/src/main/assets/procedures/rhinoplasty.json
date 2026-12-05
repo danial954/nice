@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "rhinoplasty",
+  "category": "SURGICAL",
+  "nameKey": "rhinoplasty_name",
+  "requiredViews": ["FRONT", "PROFILE", "THREE_QUARTER"],
+  "falloffRadiusMm": 35,
+  "parameters": [
+    { "id": "dorsal_hump_reduction", "labelKey": "rhinoplasty_param_dorsal_hump_reduction", "unit": "MILLIMETER", "min": 0, "max": 4, "default": 0 },
+    { "id": "tip_rotation", "labelKey": "rhinoplasty_param_tip_rotation", "unit": "DEGREE", "min": -5, "max": 15, "default": 0 },
+    { "id": "tip_projection", "labelKey": "rhinoplasty_param_tip_projection", "unit": "MILLIMETER", "min": -3, "max": 2, "default": 0 },
+    { "id": "alar_width_reduction", "labelKey": "rhinoplasty_param_alar_width_reduction", "unit": "PERCENT", "min": 0, "max": 20, "default": 0 },
+    { "id": "dorsal_width_reduction", "labelKey": "rhinoplasty_param_dorsal_width_reduction", "unit": "PERCENT", "min": 0, "max": 25, "default": 0 },
+    { "id": "tip_refinement", "labelKey": "rhinoplasty_param_tip_refinement", "unit": "PERCENT", "min": 0, "max": 30, "default": 0 }
+  ],
+  "presets": {
+    "NATURAL": { "dorsal_hump_reduction": 1, "tip_rotation": 3, "tip_projection": -0.5, "alar_width_reduction": 5, "dorsal_width_reduction": 5, "tip_refinement": 8 },
+    "MODERATE": { "dorsal_hump_reduction": 2, "tip_rotation": 7, "tip_projection": -1, "alar_width_reduction": 10, "dorsal_width_reduction": 12, "tip_refinement": 15 },
+    "PRONOUNCED": { "dorsal_hump_reduction": 3.5, "tip_rotation": 12, "tip_projection": -2, "alar_width_reduction": 16, "dorsal_width_reduction": 20, "tip_refinement": 25 }
+  },
+  "measurements": [
+    { "id": "nasolabial_angle", "labelKey": "rhinoplasty_measure_nasolabial_angle", "views": ["PROFILE"] },
+    { "id": "nasofrontal_angle", "labelKey": "rhinoplasty_measure_nasofrontal_angle", "views": ["PROFILE"] },
+    { "id": "alar_to_intercanthal_ratio", "labelKey": "rhinoplasty_measure_alar_ratio", "views": ["FRONT"] },
+    { "id": "facial_thirds", "labelKey": "rhinoplasty_measure_facial_thirds", "views": ["FRONT"] }
+  ],
+  "tuning": {
+    "hump_rise_start": 0.10,
+    "hump_rise_end": 0.30,
+    "hump_fall_start": 0.62,
+    "hump_fall_end": 0.85,
+    "hump_core_half_width_mm": 4,
+    "hump_edge_half_width_mm": 9,
+    "dorsum_start": 0.05,
+    "dorsum_full": 0.20,
+    "dorsum_fade": 0.70,
+    "dorsum_end": 0.90,
+    "dorsum_core_half_width_mm": 7,
+    "dorsum_edge_half_width_mm": 12,
+    "tip_sigma_mm": 7,
+    "tip_refine_sigma_mm": 6,
+    "alar_core_height_mm": 4,
+    "alar_edge_height_mm": 9,
+    "alar_outer_margin_mm": 6
+  }
+}

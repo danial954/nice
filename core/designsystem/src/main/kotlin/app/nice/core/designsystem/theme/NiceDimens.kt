@@ -51,6 +51,8 @@ data class NiceSpacing(
     /** Live landmark dot field: every mesh point, and the procedure region's points. */
     val landmarkDot: Dp = 1.25.dp,
     val landmarkDotHighlight: Dp = 2.25.dp,
+    /** Tallest the studio's parameter panel may grow over the camera. */
+    val studioPanelMaxHeight: Dp = 360.dp,
 )
 
 /** Corner radii: 20dp cards, 28dp bottom sheets, full pill for primary buttons. */
@@ -71,6 +73,8 @@ data class NiceAlpha(
     val pressedScale: Float = 0.97f,
     /** The dense landmark field stays subtle; the procedure region is drawn fully opaque. */
     val landmarkField: Float = 0.45f,
+    /** Panels over the live camera: mostly opaque so text stays legible, the face shows through a little. */
+    val overlayPanel: Float = 0.88f,
 )
 
 val LocalNiceSpacing = staticCompositionLocalOf { NiceSpacing() }

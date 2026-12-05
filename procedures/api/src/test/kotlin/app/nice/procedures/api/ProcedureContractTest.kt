@@ -68,10 +68,13 @@ class ProcedureContractTest {
     private object FakeFace : FaceGeometry {
         override val landmarkCount = 478
         override fun landmark(index: Int) = Vec3.ZERO
+        override val pointCount = 478
+        override fun point(index: Int) = Vec3.ZERO
     }
 
     private class FakeProcedure(id: String, private val offsets: Map<Int, Vec3>) : Procedure {
         override val id = ProcedureId(id)
+        override val nameKey = "${id}_name"
         override val category = ProcedureCategory.SURGICAL
         override val region = FaceRegion(setOf(1, 2, 3), setOf(1), falloffRadiusMm = 10f)
         override val parameters = emptyList<ParameterSpec>()
