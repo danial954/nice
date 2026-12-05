@@ -31,9 +31,16 @@ Environment notes:
 - The proxy can still answer 429 for Maven Central under load: build with `--max-workers=1`
   and simply retry — every successful download is cached, a few attempts complete the build.
 - Local check before pushing: `./gradlew test lint :app:assembleDebug --max-workers=1`.
-- Visual checks: there is no KVM (no emulator). Add Roborazzi (Apache 2.0) + Robolectric
-  screenshot tests for every screen in dark/light, render them locally and look at the PNGs
-  before handing an APK to the owner.
+- Visual checks: there is no KVM (no emulator). Every screen has a Roborazzi + Robolectric
+  screenshot test (see ARCHITECTURE.md → Screenshot tests). Render with
+  `./gradlew recordRoborazziDebug --max-workers=1` and look at `*/build/outputs/roborazzi/*.png`
+  (dark + light) before handing an APK to the owner.
+- Robolectric downloads its Android runtime jar itself (not through Gradle) and the proxy often
+  answers 429. Pre-fetch it with a curl retry loop into
+  `~/.m2/repository/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/`
+  (`.pom`, `.jar` and their `.sha512`); Robolectric then uses the local copy.
+- Robolectric pitfalls already solved in `:core:testing`: the RTL qualifier needs `ldrtl`, and
+  library test manifests need `supportsRtl="true"`, otherwise screens silently render LTR.
 - GitHub Actions (`.github/workflows/android.yml`) remains the build of record; check runs with
   `gh run list --repo danial954/nice` / `gh run view <id> --log`.
 - Commit to `main` only when the owner asked for the work; CI builds the debug APK artifact.

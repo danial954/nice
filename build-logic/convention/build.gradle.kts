@@ -48,6 +48,10 @@ gradlePlugin {
             id = "nice.android.hilt"
             implementationClass = "AndroidHiltConventionPlugin"
         }
+        register("androidScreenshot") {
+            id = "nice.android.screenshot"
+            implementationClass = "AndroidScreenshotConventionPlugin"
+        }
         register("jvmLibrary") {
             id = "nice.jvm.library"
             implementationClass = "JvmLibraryConventionPlugin"

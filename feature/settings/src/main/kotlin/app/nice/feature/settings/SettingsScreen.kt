@@ -1,11 +1,12 @@
 package app.nice.feature.settings
 
-import androidx.compose.foundation.background
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -27,16 +28,16 @@ import app.nice.core.designsystem.component.NiceCard
 import app.nice.core.designsystem.component.NiceTopBar
 import app.nice.core.designsystem.component.PresetSegmentedControl
 import app.nice.core.designsystem.component.SectionHeader
+import app.nice.core.designsystem.component.niceBackdrop
 import app.nice.core.designsystem.preview.NicePreviews
 import app.nice.core.designsystem.theme.NiceTheme
-import app.nice.core.designsystem.theme.withUiDigits
+import app.nice.core.designsystem.theme.withReadoutDigits
 import app.nice.core.designsystem.R as DsR
 
 @Composable
 internal fun SettingsRoute(
     appVersion: String,
     showDesignGallery: Boolean,
-    onBack: () -> Unit,
     onOpenDesignGallery: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -45,7 +46,6 @@ internal fun SettingsRoute(
         uiState = uiState,
         appVersion = appVersion,
         showDesignGallery = showDesignGallery,
-        onBack = onBack,
         onThemeModeSelected = viewModel::onThemeModeSelected,
         onOpenDesignGallery = onOpenDesignGallery,
     )
@@ -56,19 +56,18 @@ internal fun SettingsScreen(
     uiState: SettingsUiState,
     appVersion: String,
     showDesignGallery: Boolean,
-    onBack: () -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onOpenDesignGallery: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = NiceTheme.spacing
-    val colors = NiceTheme.colors
     Column(
         modifier
             .fillMaxSize()
-            .background(colors.background),
+            .niceBackdrop(),
     ) {
-        NiceTopBar(title = stringResource(R.string.settings_title), onBack = onBack)
+        // Settings is a top-level tab: centred title, no back button.
+        NiceTopBar(title = stringResource(R.string.settings_title), onBack = null)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -77,71 +76,112 @@ internal fun SettingsScreen(
                 top = spacing.s,
                 bottom = spacing.xl,
             ),
-            verticalArrangement = Arrangement.spacedBy(spacing.s),
+            verticalArrangement = Arrangement.spacedBy(spacing.s + spacing.xs),
         ) {
-            item { SectionHeader(stringResource(R.string.settings_section_appearance)) }
-            item {
-                val labels = ThemeOptions.map { stringResource(it.labelRes()) }
-                PresetSegmentedControl(
-                    options = labels,
-                    selectedIndex = ThemeOptions.indexOf(uiState.themeMode),
-                    onSelect = { onThemeModeSelected(ThemeOptions[it]) },
-                )
-            }
-            item { SectionHeader(stringResource(R.string.settings_section_about), Modifier.padding(top = spacing.m)) }
             item {
                 NiceCard(Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.settings_version, appVersion).withUiDigits(),
-                        style = NiceTheme.typography.bodyStrong,
-                        color = colors.textPrimary,
+                    SettingsRow(
+                        icon = DsR.drawable.ic_nice_palette,
+                        title = stringResource(R.string.settings_appearance_title),
+                        body = stringResource(R.string.settings_appearance_body),
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.s),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Icon(
-                            painter = painterResource(DsR.drawable.ic_nice_lock),
-                            contentDescription = null,
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(spacing.iconSizeSmall),
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_privacy_promise),
-                            style = NiceTheme.typography.caption,
-                            color = colors.textSecondary,
-                        )
-                    }
+                    val labels = ThemeOptions.map { stringResource(it.labelRes()) }
+                    PresetSegmentedControl(
+                        options = labels,
+                        selectedIndex = ThemeOptions.indexOf(uiState.themeMode),
+                        onSelect = { onThemeModeSelected(ThemeOptions[it]) },
+                        modifier = Modifier.padding(top = spacing.s),
+                    )
+                }
+            }
+            item {
+                NiceCard(Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = DsR.drawable.ic_nice_lock,
+                        title = stringResource(R.string.settings_privacy_title),
+                        body = stringResource(R.string.settings_privacy_promise),
+                    )
                 }
             }
             if (showDesignGallery) {
-                item { SectionHeader(stringResource(R.string.settings_section_developer), Modifier.padding(top = spacing.m)) }
+                item {
+                    SectionHeader(
+                        stringResource(R.string.settings_section_developer),
+                        Modifier.padding(top = spacing.s),
+                    )
+                }
                 item {
                     NiceCard(Modifier.fillMaxWidth(), onClick = onOpenDesignGallery) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                                Text(
-                                    stringResource(R.string.settings_design_gallery),
-                                    style = NiceTheme.typography.bodyStrong,
-                                    color = colors.textPrimary,
-                                )
-                                Text(
-                                    stringResource(R.string.settings_design_gallery_body),
-                                    style = NiceTheme.typography.caption,
-                                    color = colors.textSecondary,
-                                )
-                            }
-                            Icon(
-                                painter = painterResource(DsR.drawable.ic_nice_chevron),
-                                contentDescription = null,
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(spacing.iconSize),
-                            )
-                        }
+                        SettingsRow(
+                            icon = DsR.drawable.ic_nice_tune,
+                            title = stringResource(R.string.settings_design_gallery),
+                            body = stringResource(R.string.settings_design_gallery_body),
+                            showChevron = true,
+                        )
                     }
                 }
             }
-            item { androidx.compose.foundation.layout.Spacer(Modifier.navigationBarsPadding()) }
+            item { VersionCard(appVersion, Modifier.padding(top = spacing.s)) }
+            item { Spacer(Modifier.navigationBarsPadding()) }
+        }
+    }
+}
+
+/** Settings list row: outline icon at the start, title + description, optional chevron. */
+@Composable
+private fun SettingsRow(
+    @DrawableRes icon: Int,
+    title: String,
+    body: String,
+    showChevron: Boolean = false,
+) {
+    val spacing = NiceTheme.spacing
+    val colors = NiceTheme.colors
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(spacing.m),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(spacing.iconSize),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+            Text(title, style = NiceTheme.typography.bodyStrong, color = colors.textPrimary)
+            Text(body, style = NiceTheme.typography.caption, color = colors.textSecondary)
+        }
+        if (showChevron) {
+            Icon(
+                painter = painterResource(DsR.drawable.ic_nice_chevron),
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(spacing.iconSize),
+            )
+        }
+    }
+}
+
+/** Version card at the bottom, as in the design: label, then the version as a Latin read-out. */
+@Composable
+private fun VersionCard(appVersion: String, modifier: Modifier = Modifier) {
+    val colors = NiceTheme.colors
+    NiceCard(modifier.fillMaxWidth(), elevated = true) {
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(NiceTheme.spacing.xxs),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_version_label),
+                style = NiceTheme.typography.caption,
+                color = colors.textSecondary,
+            )
+            Text(
+                text = appVersion.withReadoutDigits(),
+                style = NiceTheme.typography.readout,
+                color = colors.textPrimary,
+            )
         }
     }
 }
@@ -160,7 +200,6 @@ private fun SettingsScreenPreview() {
             uiState = SettingsUiState(),
             appVersion = "0.1.0",
             showDesignGallery = true,
-            onBack = {},
             onThemeModeSelected = {},
             onOpenDesignGallery = {},
         )

@@ -1,17 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_title">روشی را که به آن فکر می‌کنید انتخاب کنید</string>
-    <string name="home_subtitle">پیش از هر تصمیمی، نتیجه‌ای واقع‌گرایانه را روی چهره‌ی خودتان ببینید.</string>
-    <string name="home_section_procedures">روش‌ها</string>
-    <string name="home_rhinoplasty_title">جراحی بینی</string>
-    <string name="home_rhinoplasty_body">پیش‌نمایش زنده روی چهره‌ی خودتان؛ فقط ناحیه‌ی بینی تغییر می‌کند.</string>
-    <string name="home_status_coming_soon">به‌زودی</string>
-    <string name="home_section_looks">نماهای من</string>
-    <string name="home_looks_empty">نماهایی که در استودیو ذخیره می‌کنید اینجا نمایش داده می‌شوند.</string>
-    <string name="home_clinics_title">کلینیک‌ها</string>
-    <string name="home_clinics_body">مراکز دارای مجوز</string>
-    <string name="home_settings_title">تنظیمات</string>
-    <string name="home_settings_body">ظاهر و حریم خصوصی</string>
+    <string name="home_cd_notifications">اعلان‌ها</string>
+    <string name="home_no_notifications">فعلاً اعلانی ندارید.</string>
+    <string name="home_hero_title">شبیه‌سازی\nجراحی بینی</string>
+    <string name="home_hero_subtitle">با جزئیات واقعی</string>
+    <string name="home_hero_cta">مشاهده شبیه‌سازی</string>
+    <string name="home_section_looks">کارهای من</string>
+    <string name="home_looks_empty">نتیجه‌هایی که ذخیره می‌کنید اینجا نمایش داده می‌شوند.</string>
+    <string name="home_tile_clinics">کلینیک‌ها</string>
+    <string name="home_tile_info">اطلاعات جراحی</string>
+    <string name="home_coming_soon">این بخش در نسخه‌ی بعدی فعال می‌شود.</string>
     <string name="home_privacy_note">عکس‌های چهره‌ی شما فقط روی همین گوشی پردازش می‌شوند و از آن خارج نمی‌شوند.</string>
-    <string name="home_cd_settings">تنظیمات</string>
 </resources>

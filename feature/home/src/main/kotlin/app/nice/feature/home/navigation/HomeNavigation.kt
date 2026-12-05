@@ -9,9 +9,9 @@ import kotlinx.serialization.Serializable
 data object HomeDestination
 
 fun NavGraphBuilder.homeScreen(
-    onOpenSettings: () -> Unit,
+    onOpenClinics: () -> Unit,
 ) {
     composable<HomeDestination> {
-        HomeScreen(onOpenSettings = onOpenSettings)
+        HomeScreen(onOpenClinics = onOpenClinics)
     }
 }

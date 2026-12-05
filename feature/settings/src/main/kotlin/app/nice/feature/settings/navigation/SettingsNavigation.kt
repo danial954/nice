@@ -13,8 +13,6 @@ data object SettingsDestination
 @Serializable
 data object DesignGalleryDestination
 
-fun NavController.navigateToSettings() = navigate(SettingsDestination) { launchSingleTop = true }
-
 fun NavController.navigateToDesignGallery() = navigate(DesignGalleryDestination) { launchSingleTop = true }
 
 fun NavGraphBuilder.settingsScreens(
@@ -27,7 +25,6 @@ fun NavGraphBuilder.settingsScreens(
         SettingsRoute(
             appVersion = appVersion,
             showDesignGallery = showDesignGallery,
-            onBack = onBack,
             onOpenDesignGallery = onOpenDesignGallery,
         )
     }

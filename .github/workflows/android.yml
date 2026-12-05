@@ -33,8 +33,9 @@ jobs:
       - name: Set up Gradle (with cache and wrapper validation)
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Unit tests
-        run: ./gradlew test --stacktrace
+      # Unit tests include the Roborazzi screenshot tests; record=true also writes their PNGs.
+      - name: Unit tests (with screenshots)
+        run: ./gradlew test -Proborazzi.test.record=true --stacktrace
 
       - name: Lint
         run: ./gradlew lint --stacktrace
@@ -48,6 +49,14 @@ jobs:
           name: nice-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.run_number }}
+          path: '**/build/outputs/roborazzi/*.png'
+          if-no-files-found: warn
 
       - name: Upload test and lint reports
         if: always()

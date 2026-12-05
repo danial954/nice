@@ -43,8 +43,9 @@
 
 - Pure-Kotlin modules (`:core:common`, `:face:geometry`, `:procedures:api`): 31 unit tests
   pass locally.
-- Android modules cannot be compiled in the development container (Google Maven is
-  blocked there), so GitHub Actions is the build of record.
+- Since the "nice" cloud environment (Android SDK, dl.google.com allowed) the full build runs
+  locally too: `./gradlew test lint :app:assembleDebug` green for the phase-1 revision, all
+  screenshots reviewed in dark and light. GitHub Actions remains the build of record.
 - First CI run (#1, commit 60b587b): unit tests in all modules, lint on every Android module
   and `:app:assembleDebug` all green on the first attempt; debug APK artifact `nice-debug-1`.
 
@@ -61,6 +62,49 @@
   `docs/B2B_PROVIDERS.md`; not in MVP phases yet, architecture kept ready.
 - The original spec should be stored verbatim as `docs/SPEC.md` (owner to paste it in the
   next session).
+
+### Phase 1 revision — plan (design direction + screenshot tests)
+
+1. Screenshot tests: Roborazzi + Robolectric (native graphics), a `nice.android.screenshot`
+   convention plugin and a small `:core:testing` helper that renders a screen in dark and
+   light (Persian, RTL, phone size). One test per screen; PNGs reviewed before every APK.
+2. Wordmark in the primary colour, light weight, larger; tagline "قبل از تصمیم ببین".
+3. Home per mockup: header wordmark + bell; hero card (rhinoplasty, line-art portrait,
+   pill CTA with arrow); "کارهای من" row of square thumbnails; tiles کلینیک‌ها / اطلاعات
+   جراحی; soft rose light sweep behind the content.
+4. Bottom navigation bar (خانه · کلینیک‌ها · تنظیمات · بیشتر) on top-level screens;
+   clinics and "more" are designed "coming soon" placeholders until their phases.
+5. New launcher icon: single-line portrait of a woman's profile with flowing hair
+   (adaptive + monochrome), rendered and checked as PNG.
+
+### Phase 1 revision — done
+
+- **Screenshot tests**: Roborazzi 1.46.1 + Robolectric 4.16 (native graphics), convention plugin
+  `nice.android.screenshot`, helper module `:core:testing` (`captureNiceScreen` renders dark +
+  light, Persian RTL, 411×891 dp phone, animations off). Tests for every screen: home, clinics,
+  more, settings, design gallery, component sheet (RTL + LTR), the whole app shell with the
+  bottom bar (home / clinics / more tabs) and the launcher icon (circle, rounded square,
+  themed). `./gradlew recordRoborazziDebug` → `*/build/outputs/roborazzi/*.png`; CI records them
+  in the unit-test step and uploads them as the `screenshots-<run>` artifact.
+- Rendering the screens surfaced two real bugs, both fixed: Latin read-outs (`104.5° · 2.0 mm`)
+  and the version string were scrambled by bidi in RTL → read-out/wordmark styles now always
+  lay out LTR; the version is shown as a Latin read-out in its own card.
+- Wordmark in primary, Inter Regular 30sp; tagline "قبل از تصمیم ببین".
+- Home per mockup: wordmark left + bell right (both directions, as in the mockup); hero card
+  "شبیه‌سازی / جراحی بینی" with the brand line-art portrait (faces the text in both
+  directions) + measure-coloured landmark dots and pill CTA with a mirrored forward arrow;
+  "کارهای من" with three dashed empty slots; tiles کلینیک‌ها / اطلاعات جراحی; privacy note;
+  soft rose light sweeps (`niceBackdrop`, new `glow` colour token).
+- Bottom navigation (`NiceBottomBar`): خانه · کلینیک‌ها · تنظیمات · بیشتر, one saved back
+  stack per tab, cross-fade between tabs, hidden on inner screens (design gallery).
+- Settings is a tab (centred title, no back): grouped cards with outline icons (appearance with
+  the theme switch, privacy), developer gallery row with chevron, version card at the bottom.
+- New components: `NiceBottomBar`, `NiceEmptyState`, `NiceSnackbarHost`, `niceBackdrop`,
+  `dashedOutline`; `NiceButton` gained `trailingIcon` + `compact`; `NiceTopBar` centres the title
+  when there is no back action; `SectionHeader(emphasized)`; new icons (home, clinic, settings,
+  more, bell, forward arrow).
+- New launcher icon: single-line woman's profile with flowing hair (adaptive + monochrome);
+  the same artwork is the in-app brand illustration `ill_nice_portrait`.
 
 ### Open
 
@@ -98,3 +142,13 @@
 9. Library versions are pinned to known-stable releases (AGP 8.10.1, Kotlin 2.1.21,
    Compose BOM 2025.05.00, Hilt 2.56.2) rather than the newest, to minimise risk while
    builds can only be verified in CI. They can be bumped in one place later.
+10. **Phase-1 behaviour of not-yet-built destinations**: the hero CTA, the "اطلاعات جراحی"
+    tile and the bell show a short snackbar ("این بخش در نسخه‌ی بعدی فعال می‌شود" /
+    "فعلاً اعلانی ندارید"); the clinics tile opens the Clinics tab.
+11. **"بیشتر" tab** lives in `:feature:info` (procedure info, FAQ and similar content are
+    expected there); until phase 7 it is a "coming soon" state, like the Clinics tab (phase 8).
+12. **Brand imagery**: the mockup's photographs are replaced by the brand line-art portrait
+    until licensed photos exist (DESIGN_DIRECTION → Imagery).
+13. **Screenshot SDK 34**: Robolectric needs JDK 21 for API 35+, CI uses JDK 17; the UI renders
+    the same on 34. Screenshots are not committed as goldens (no verify step yet); they are
+    rendered locally and in CI for review.

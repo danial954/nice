@@ -2,12 +2,13 @@
 <!-- English placeholder: Persian is the only shipped language in the MVP. -->
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="settings_appearance_body">Dark, light or follow the system</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_light">Light</string>
-    <string name="settings_section_about">About</string>
-    <string name="settings_version">Version %1$s</string>
+    <string name="settings_privacy_title">Privacy</string>
+    <string name="settings_version_label">App version</string>
     <string name="settings_privacy_promise">Nice has no analytics, ads or crash reporting, and your face photo never leaves your phone without your explicit consent.</string>
     <string name="settings_section_developer">Developer</string>
     <string name="settings_design_gallery">Design system gallery</string>

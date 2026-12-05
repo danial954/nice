@@ -12,6 +12,7 @@ iOS or cross-platform shell.
                           bundled fonts, Nice* components, @NicePreviews
 :core:common              pure Kotlin: Outcome, dispatchers qualifier, DigitShaper, ThemeMode
 :core:data                repositories, DataStore (settings); Room + network from later phases
+:core:testing             test-only: Roborazzi/Robolectric screenshot helpers (captureNiceScreen)
 :core:config              remote config + feature flags (phase 7)
 :face:geometry            pure Kotlin: Vec2/Vec3/Mat4, falloff, angles (+ measurements later)
 :face:engine              camera, MediaPipe, smoothing, mesh, shaders, export (no Compose!)
@@ -19,6 +20,8 @@ iOS or cross-platform shell.
 :procedures:rhinoplasty   the only MVP procedure (phase 3)
 :feature:home             procedure catalogue, "My looks", entries
 :feature:settings         theme, about, (debug) design-system gallery
+:feature:clinics          Clinics tab (placeholder until phase 8)
+:feature:info             "More" tab (placeholder) and procedure info (phase 7)
 :feature:onboarding|capture|studio|compare|info|clinics   placeholders, filled in phases 3–8
 ```
 
@@ -41,6 +44,7 @@ Dependency rules:
 | `nice.android.library.compose` | + Compose |
 | `nice.android.feature` | library + Compose + Hilt + type-safe navigation + design system |
 | `nice.android.hilt` | KSP + Hilt |
+| `nice.android.screenshot` | Roborazzi + Robolectric screenshot tests (debug unit tests only) |
 | `nice.jvm.library` | pure Kotlin/JVM module |
 
 All versions live in `gradle/libs.versions.toml`. SDK levels: minSdk 26, compile/target 36.
@@ -54,6 +58,29 @@ into a stateful `XxxRoute` (gets the ViewModel) and a stateless `XxxScreen` (pre
 Navigation uses Navigation Compose with `@Serializable` type-safe destinations. Each feature
 exposes `NavGraphBuilder.xxxScreen(...)` and `NavController.navigateToXxx()`.
 
+The app shell (`:app` → `NiceApp`) is a NavHost above a `NiceBottomBar`. The tabs are listed
+once in `TopLevelDestination` (home, clinics, settings, more); the bar shows only on those
+destinations, each tab keeps its own saved back stack, tab switches cross-fade and inner screens
+slide in by 1/8 of the width. Top-level screens use `NiceTopBar(onBack = null)` (centred title).
+
+### Screenshot tests
+
+Every screen has a Roborazzi test on Robolectric (no emulator). Apply
+`id("nice.android.screenshot")`, then in `src/test`:
+
+```kotlin
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [NiceScreenshot.SDK], qualifiers = NiceScreenshot.PHONE_RTL)
+class MyScreenScreenshotTest {
+    @Test fun myScreen() = captureNiceScreen("my_screen") { MyScreen(/* fake state */) }
+}
+```
+
+`captureNiceScreen` renders dark and light with animations off. `./gradlew test` runs them as
+smoke tests; `./gradlew recordRoborazziDebug` writes `build/outputs/roborazzi/*.png`.
+Screens needing a ViewModel are tested through their stateless `XxxScreen`.
+
 ### Theme
 
 `NiceTheme { }` provides: `colors` (`NiceColors`, dark default), `typography`
@@ -62,6 +89,10 @@ padding, 48dp touch target), `shapes` (20dp cards, 28dp sheets, pill buttons), `
 (no-overshoot springs, collapses to snaps when system animations are off) and `numerals`
 (Persian digits for UI text, Latin for measurement read-outs). It also maps everything onto
 `MaterialTheme` so any Material component is on-brand.
+
+Read-out and wordmark text styles force `TextDirection.Ltr`, so Latin values such as
+`104.5° · 2.0 mm` keep their order inside RTL screens. The brand line art
+(`ill_nice_portrait`, same artwork as the launcher icon) stands in for photography.
 
 The UI is forced to Persian/RTL in `AppLocale` regardless of the device language
 (the only shipped language in the MVP).

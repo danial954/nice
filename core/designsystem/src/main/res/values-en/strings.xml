@@ -19,4 +19,11 @@
     <string name="ds_preview_disclaimer">This image is a simulation, not a guarantee and not medical advice.</string>
     <string name="ds_preview_section">Procedures</string>
     <string name="ds_preview_chip">Coming soon</string>
+    <string name="ds_preview_button_cta">View simulation</string>
+    <string name="ds_preview_nav_home">Home</string>
+    <string name="ds_preview_nav_clinics">Clinics</string>
+    <string name="ds_preview_nav_settings">Settings</string>
+    <string name="ds_preview_nav_more">More</string>
+    <string name="ds_preview_empty_title">Coming soon</string>
+    <string name="ds_preview_empty_body">This section arrives in a later version.</string>
 </resources>

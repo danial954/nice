@@ -29,6 +29,8 @@ data class NiceColors(
     val warning: Color,
     val error: Color,
     val scrim: Color,
+    /** Soft rose light sweep drawn behind content (primary at low alpha). Never behind text alone. */
+    val glow: Color,
     val isDark: Boolean,
 )
 
@@ -47,6 +49,7 @@ val DarkNiceColors = NiceColors(
     warning = Color(0xFFF2C94C),
     error = Color(0xFFEB5757),
     scrim = Color(0x99000000),
+    glow = Color(0x2EF2B8A2),
     isDark = true,
 )
 
@@ -70,6 +73,7 @@ val LightNiceColors = NiceColors(
     warning = Color(0xFFA67B0C),
     error = Color(0xFFC93C3C),
     scrim = Color(0x66000000),
+    glow = Color(0x24C9785F),
     isDark = false,
 )
 

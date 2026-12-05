@@ -1,6 +1,7 @@
 plugins {
     id("nice.android.application.compose")
     id("nice.android.hilt")
+    id("nice.android.screenshot")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 

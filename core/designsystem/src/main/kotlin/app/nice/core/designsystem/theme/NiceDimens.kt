@@ -24,9 +24,15 @@ data class NiceSpacing(
     /** Minimum touch target for anything tappable. */
     val minTouchTarget: Dp = 48.dp,
     val buttonHeight: Dp = 56.dp,
+    /** Compact pill buttons inside cards; still a full 48dp touch target. */
+    val buttonHeightCompact: Dp = 48.dp,
+    val bottomBarHeight: Dp = 64.dp,
     val topBarHeight: Dp = 64.dp,
     val iconSize: Dp = 24.dp,
     val iconSizeSmall: Dp = 18.dp,
+    val iconSizeLarge: Dp = 28.dp,
+    /** Round container behind the icon of an empty state. */
+    val emptyStateBadge: Dp = 88.dp,
     val hairline: Dp = 1.dp,
     val sliderTrackHeight: Dp = 4.dp,
     val sliderThumbSize: Dp = 22.dp,
@@ -35,6 +41,13 @@ data class NiceSpacing(
     val sheetHandleWidth: Dp = 36.dp,
     val sheetHandleHeight: Dp = 4.dp,
     val illustrationHeight: Dp = 148.dp,
+    /** Home hero card (procedure + call to action). */
+    val heroCardHeight: Dp = 216.dp,
+    /** Radius of the soft light sweep behind screen content. */
+    val glowRadius: Dp = 420.dp,
+    /** Dash and gap of dashed outlines (empty slots). */
+    val dashLength: Dp = 6.dp,
+    val dashGap: Dp = 5.dp,
 )
 
 /** Corner radii: 20dp cards, 28dp bottom sheets, full pill for primary buttons. */
@@ -43,6 +56,8 @@ data class NiceShapes(
     val card: Shape = RoundedCornerShape(20.dp),
     val sheet: Shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     val small: Shape = RoundedCornerShape(12.dp),
+    /** Thumbnails and tiles inside cards. */
+    val medium: Shape = RoundedCornerShape(16.dp),
     val pill: Shape = CircleShape,
 )
 

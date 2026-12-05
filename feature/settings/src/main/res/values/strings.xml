@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">تنظیمات</string>
-    <string name="settings_section_appearance">ظاهر</string>
+    <string name="settings_appearance_title">ظاهر برنامه</string>
+    <string name="settings_appearance_body">تیره، روشن یا مطابق سیستم</string>
     <string name="settings_theme_system">مطابق سیستم</string>
     <string name="settings_theme_dark">تیره</string>
     <string name="settings_theme_light">روشن</string>
-    <string name="settings_section_about">درباره</string>
-    <string name="settings_version">نسخه‌ی %1$s</string>
+    <string name="settings_privacy_title">حریم خصوصی</string>
+    <string name="settings_version_label">نسخه‌ی برنامه</string>
     <string name="settings_privacy_promise">Nice هیچ ابزار تحلیل، تبلیغات یا گزارش خطا ندارد و عکس چهره‌ی شما بدون اجازه‌ی صریح‌تان از گوشی خارج نمی‌شود.</string>
     <string name="settings_section_developer">توسعه‌دهنده</string>
     <string name="settings_design_gallery">گالری سیستم طراحی</string>

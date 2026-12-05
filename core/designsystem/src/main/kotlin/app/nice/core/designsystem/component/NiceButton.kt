@@ -41,6 +41,9 @@ enum class NiceButtonStyle { Primary, Secondary, Ghost }
 /**
  * Pill-shaped button. Primary is the single main action of a screen; Secondary for
  * alternatives; Ghost for low-emphasis actions. Presses scale down slightly on a spring.
+ *
+ * [compact] buttons sit inside cards (smaller padding, still a 48dp touch target).
+ * Icons are auto-mirrored drawables where direction matters (e.g. the forward arrow).
  */
 @Composable
 fun NiceButton(
@@ -50,6 +53,8 @@ fun NiceButton(
     style: NiceButtonStyle = NiceButtonStyle.Primary,
     enabled: Boolean = true,
     @DrawableRes leadingIcon: Int? = null,
+    @DrawableRes trailingIcon: Int? = null,
+    compact: Boolean = false,
 ) {
     val colors = NiceTheme.colors
     val spacing = NiceTheme.spacing
@@ -86,7 +91,7 @@ fun NiceButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else niceAlpha.disabled
             }
-            .heightIn(min = spacing.buttonHeight)
+            .heightIn(min = if (compact) spacing.buttonHeightCompact else spacing.buttonHeight)
             .clip(shapes.pill)
             .background(container)
             .then(borderModifier)
@@ -97,7 +102,7 @@ fun NiceButton(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = spacing.l),
+            .padding(horizontal = if (compact) spacing.m + spacing.xs else spacing.l),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -112,10 +117,19 @@ fun NiceButton(
         }
         Text(
             text = text,
-            style = NiceTheme.typography.button,
+            style = if (compact) NiceTheme.typography.label else NiceTheme.typography.button,
             color = content,
             textAlign = TextAlign.Center,
         )
+        if (trailingIcon != null) {
+            Spacer(Modifier.width(spacing.s))
+            Icon(
+                painter = painterResource(trailingIcon),
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(spacing.iconSizeSmall),
+            )
+        }
     }
 }
 
@@ -133,6 +147,12 @@ private fun NiceButtonPreview() {
                 leadingIcon = R.drawable.ic_nice_tune,
             )
             NiceButton(stringResource(R.string.ds_preview_button_ghost), {}, Modifier.fillMaxWidth(), style = NiceButtonStyle.Ghost)
+            NiceButton(
+                stringResource(R.string.ds_preview_button_cta),
+                {},
+                compact = true,
+                trailingIcon = R.drawable.ic_nice_arrow_forward,
+            )
             NiceButton(stringResource(R.string.ds_preview_button_primary), {}, Modifier.fillMaxWidth(), enabled = false)
         }
     }

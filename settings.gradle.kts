@@ -30,6 +30,7 @@ include(":core:common")
 include(":core:config")
 include(":core:data")
 include(":core:designsystem")
+include(":core:testing")
 
 include(":face:engine")
 include(":face:geometry")

@@ -1,5 +1,6 @@
 plugins {
     id("nice.android.feature")
+    id("nice.android.screenshot")
 }
 
 android {

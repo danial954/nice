@@ -20,11 +20,15 @@ import app.nice.core.designsystem.preview.NicePreviewSurface
 import app.nice.core.designsystem.preview.NicePreviews
 import app.nice.core.designsystem.theme.NiceTheme
 
-/** Section title used to group content on a screen. */
+/**
+ * Section title used to group content on a screen. [emphasized] headers (e.g. "My looks" on
+ * Home) use stronger, primary text; plain ones are quiet group labels.
+ */
 @Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -32,8 +36,8 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = NiceTheme.typography.label,
-            color = NiceTheme.colors.textSecondary,
+            style = if (emphasized) NiceTheme.typography.bodyStrong else NiceTheme.typography.label,
+            color = if (emphasized) NiceTheme.colors.textPrimary else NiceTheme.colors.textSecondary,
             modifier = Modifier.semantics { heading() },
         )
     }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="clinics_title">Clinics</string>
+    <string name="clinics_coming_soon_title">Coming soon</string>
+    <string name="clinics_coming_soon_body">Licensed clinics, with price ranges and call requests, arrive in a later version.</string>
+</resources>

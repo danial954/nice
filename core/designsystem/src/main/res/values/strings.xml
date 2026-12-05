@@ -3,7 +3,7 @@
     <!-- Brand. The Latin wordmark is never translated. -->
     <string name="brand_wordmark" translatable="false">Nice</string>
     <!-- Placeholder tagline shown under the wordmark (spec). -->
-    <string name="brand_tagline">قبل از تصمیم، ببین</string>
+    <string name="brand_tagline">قبل از تصمیم ببین</string>
 
     <!-- Accessibility -->
     <string name="ds_cd_back">بازگشت</string>
@@ -14,6 +14,7 @@
     <!-- Preview-only sample text (used by @Preview functions of the design system). -->
     <string name="ds_preview_button_primary">ادامه</string>
     <string name="ds_preview_button_secondary">بعداً</string>
+    <string name="ds_preview_button_cta">مشاهده شبیه‌سازی</string>
     <string name="ds_preview_button_ghost">انصراف</string>
     <string name="ds_preview_card_title">جراحی بینی</string>
     <string name="ds_preview_card_body">پیش‌نمایش زنده روی چهره‌ی خودتان</string>
@@ -25,4 +26,10 @@
     <string name="ds_preview_disclaimer">این تصویر یک شبیه‌سازی است، نه تضمین نتیجه و نه توصیه‌ی پزشکی.</string>
     <string name="ds_preview_section">روش‌ها</string>
     <string name="ds_preview_chip">به‌زودی</string>
+    <string name="ds_preview_nav_home">خانه</string>
+    <string name="ds_preview_nav_clinics">کلینیک‌ها</string>
+    <string name="ds_preview_nav_settings">تنظیمات</string>
+    <string name="ds_preview_nav_more">بیشتر</string>
+    <string name="ds_preview_empty_title">به‌زودی</string>
+    <string name="ds_preview_empty_body">این بخش در نسخه‌های بعدی اضافه می‌شود.</string>
 </resources>

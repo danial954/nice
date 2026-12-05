@@ -1,6 +1,7 @@
 // Nice design system: theme tokens (colours, type, spacing, motion), fonts and components.
 plugins {
     id("nice.android.library.compose")
+    id("nice.android.screenshot")
 }
 
 android {

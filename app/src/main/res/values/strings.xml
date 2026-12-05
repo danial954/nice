@@ -2,4 +2,10 @@
 <resources>
     <!-- Launcher label: the brand name, never translated. -->
     <string name="app_name" translatable="false">Nice</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_clinics">کلینیک‌ها</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="nav_more">بیشتر</string>
 </resources>
