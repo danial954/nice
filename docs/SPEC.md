@@ -5,6 +5,9 @@ Dec 5, 2026 · @Danial
 > Stored verbatim from the owner's spec (tables converted to Markdown). Owner decisions made
 > after the spec are recorded in PROGRESS.md, docs/design/DESIGN_DIRECTION.md and
 > docs/B2B_PROVIDERS.md.
+>
+> **Dec 6, 2026: docs/REVISION_V2.md overrides this spec where they conflict** (no live
+> simulation; capture → photo studio; on-device distilled realism refiner; new roadmap).
 
 Nice is an Android app for the Iranian market that shows a realistic, live preview of a cosmetic procedure on the user's own face and connects them with licensed clinics. The MVP covers rhinoplasty only, but every layer is built so new procedures and features can be added without rewriting the core.
 

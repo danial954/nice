@@ -456,3 +456,36 @@
 - Pronounced is allowed to look clearly operated; the owner can tune each slider.
 - Physical honesty over effect: changes a front camera cannot see (hump, projection) are not
   faked in the front view.
+
+### Owner verdict on the rework build
+
+- "Not bad, but not acceptable as a real app" — clearly behind generative image AI. This led to
+  the v2 architecture revision below. Phase 3 is **closed without approval**; its code (grid warp,
+  rigid fit, procedure JSON, rhinoplasty fields, lab) is reused on still images.
+
+## Architecture revision v2 (Dec 6, 2026) — current state
+
+All decisions, cost analysis, Ferdowsi Cloud facts, budget and the new roadmap are in
+**`docs/REVISION_V2.md`** (overrides SPEC.md where they conflict). In short: no live simulation;
+guided video-sweep capture → photo studio; our geometry decides the nose shape, a realism
+refiner (method B) repaints only inside the nose mask; the refiner is a model distilled from an
+open teacher on Ferdowsi Cloud and runs on the phone (gate: ≤ 5 s on the Redmi Note 12 Pro,
+≤ 60 MB, blind test), with the Ferdowsi server as fallback. Styles طبیعی / نیمه‌فانتزی / فانتزی.
+App < 100 MB. ML budget cap 30 M Toman.
+
+### Current phase: **A — teacher selection (ML track)**
+
+Next session (owner's laptop, with Chrome + Blender MCP and SSH to the GPU server):
+1. Owner starts the Ferdowsi Cloud free test (RTX 4090, 16 cores / 32 GB RAM / 150 GB) and runs
+   the checks in REVISION_V2 §6 (GPU, Hugging Face + PyPI reachable, disk billing when stopped).
+2. Write the phase-A package under `tools/lab/` (one command, resumable, writes a report):
+   install teacher candidates, landmarks + nose mask + geometry warp on sample photos, method A
+   vs B, throughput and VRAM measurements, comparison page for a blind test.
+3. Owner supplies sample photos (front / ¾ / profile) and the AI reference images.
+4. Owner judges the blind test → decide teacher → Distill 1.
+App track starts in parallel with **phase B (guided capture)** once phase A shows the teacher is
+acceptable.
+
+Branch note: the phase-3 work lived only on branch `ccr-f7ef6c08-x7h31p`; it was fast-forwarded
+into `ccr-12928d77-u6qr9z` together with this revision. `main` is still at phase 2 until the owner
+approves merging.

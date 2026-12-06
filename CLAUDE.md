@@ -3,7 +3,10 @@
 You are the senior Android engineer on Nice (Android, Kotlin, Jetpack Compose, Persian-first).
 
 Read before doing anything:
-1. `docs/SPEC.md` — the full product & technical spec (source of truth). If it is missing,
+0. `docs/REVISION_V2.md` — owner decisions of Dec 6, 2026 (no live simulation, capture →
+   photo studio, on-device distilled realism model, ML track on Ferdowsi Cloud, new roadmap).
+   **Overrides SPEC.md where they conflict.**
+1. `docs/SPEC.md` — the original product & technical spec (verbatim). If it is missing,
    ask the owner to paste the spec and save it there verbatim before continuing.
 2. `PROGRESS.md` — what is done, open items, assumptions, current phase.
 3. `ARCHITECTURE.md` — modules, interfaces, how to add a procedure.
@@ -42,3 +45,16 @@ Environment notes:
 - GitHub Actions (`.github/workflows/android.yml`) remains the build of record; check runs with
   `gh run list --repo danial954/nice` / `gh run view <id> --log`.
 - Commit to `main` only when the owner asked for the work; CI builds the debug APK artifact.
+
+Sessions on the owner's laptop (ML track):
+- The laptop session may have Chrome and Blender MCP tools and an SSH key for the GPU server
+  (Ferdowsi Cloud, RTX 4090). Training and teacher runs happen on that server, never on the
+  laptop. Stop the server when idle (hourly billing); keep a running cost log in PROGRESS.md
+  against the 30 M Toman cap and the stop rules in REVISION_V2 §4.
+- Lab code lives in `tools/lab/` (Python; run scripts with `python -I`). Generated data, model
+  weights and checkpoints stay on the server or out of git (`.gitignore`); commit only code,
+  small reports and comparison images.
+- Model licences: only Apache-2.0 / MIT / BSD weights for anything that ships or produces
+  training data (see REVISION_V2 §4 for allowed / forbidden models).
+- The owner's desktop (RX 580 8 GB, Pentium G5420, 8 GB RAM) is not suitable for training; at
+  most small preprocessing or Blender renders.

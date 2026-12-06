@@ -97,7 +97,28 @@ Read-out and wordmark text styles force `TextDirection.Ltr`, so Latin values suc
 The UI is forced to Persian/RTL in `AppLocale` regardless of the device language
 (the only shipped language in the MVP).
 
-## Face pipeline (phases 2–3)
+## Target architecture v2 (decided Dec 6, 2026 — see docs/REVISION_V2.md)
+
+The live pipeline below is being replaced as the product path. Target flow:
+
+```
+Guided capture (live camera, landmarks for checks only)
+  ─► best frames: front / ¾ / profile (full resolution)
+  ─► Layer 1, geometry (on device): landmarks on the full-res crop, profile silhouette snap,
+     style template + sliders ─► target nose shape ─► grid warp (instant preview)
+  ─► Layer 2, RealismEngine: refine only inside the nose mask, conditioned on the warp
+       • OnDeviceRealismEngine  — distilled LiteRT model (≤ 5 s, ≤ 60 MB)   [default]
+       • ServerRealismEngine    — open teacher model on Ferdowsi Cloud GPU  [fallback]
+  ─► composite inside the mask only ─► landmark check against the target shape
+  ─► studio (styles, intensity, fine-tune, before/after) ─► looks / export / morph clip
+```
+
+Reused from phases 2–3: `FaceTracker` (capture checks), `RigidFit` / `FacePose`, the grid warp
+and fold guard of `DeformationEngine`, procedure JSON and the rhinoplasty fields, `tools/lab`.
+Module changes (planned, not yet made): `:feature:capture` (video sweep), studio works on stills,
+a `RealismEngine` interface in `:face:engine` with on-device and server implementations.
+
+## Face pipeline (phases 2–3, live — superseded as the product path)
 
 ```
 CameraX frame ─► MediaPipe Face Landmarker (478 landmarks, transform matrix, blendshapes)
