@@ -1,0 +1,16 @@
+{
+  "_comment": "Phase-A style templates. Values are fractions of the inter-ocular distance (iod) unless noted. Positive = the change named by the key. Placeholders until the consulting surgeon defines the real styles (REVISION_V2 D6).",
+  "styles": {
+    "natural":      {"bridge_narrow": 0.05, "alar_narrow": 0.06, "tip_lift": 0.03, "tip_refine": 0.04, "hump_reduce": 0.06, "tip_up_profile": 0.05},
+    "semi_fantasy": {"bridge_narrow": 0.09, "alar_narrow": 0.10, "tip_lift": 0.06, "tip_refine": 0.08, "hump_reduce": 0.10, "tip_up_profile": 0.09},
+    "fantasy":      {"bridge_narrow": 0.13, "alar_narrow": 0.14, "tip_lift": 0.09, "tip_refine": 0.12, "hump_reduce": 0.14, "tip_up_profile": 0.13}
+  },
+  "prompts": {
+    "natural":      "a subtle, natural-looking rhinoplasty result: slightly narrower nasal bridge, slightly refined and lifted tip",
+    "semi_fantasy": "a clearly refined rhinoplasty result: narrow straight bridge, slim alar base, defined and slightly upturned tip",
+    "fantasy":      "an idealised, very refined small nose: slim straight bridge, narrow alar base, delicate upturned tip"
+  },
+  "prompt_a": "Edit this photo of a person: change ONLY the nose to show {style}. Keep the identity, skin texture, skin tone, lighting, hair, eyes, lips, background and everything outside the nose exactly identical. Photorealistic, natural skin pores, no smoothing.",
+  "prompt_b": "This photo already contains the intended new nose shape (slightly distorted by an image warp). Repaint ONLY the nose so it looks like a real photograph of that exact shape: correct shading, highlights, nostril shadows and skin texture. Do not change the shape, the identity, or anything outside the nose.",
+  "negative": "smooth plastic skin, beauty filter, blur, different person, changed eyes, changed lips, extra nostrils"
+}

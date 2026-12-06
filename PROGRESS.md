@@ -486,6 +486,24 @@ Next session (owner's laptop, with Chrome + Blender MCP and SSH to the GPU serve
 App track starts in parallel with **phase B (guided capture)** once phase A shows the teacher is
 acceptable.
 
+### Phase A — status (Dec 6, 2026, laptop session)
+
+- **Ferdowsi Cloud account** exists (gift credit 100 k Toman; per the panel it must be used within
+  24 h of sign-up). **No GPU in stock** in any data centre: Mashhad (2080Ti, 3090, 4090, 5090,
+  A100, V100, H200, PRO 6000), Tehran (3080Ti) and Shahroud (3090, A100, 3080Ti, PRO 6000) all
+  "capacity full". A notify-by-SMS request for the **RTX 4090 in Mashhad** is registered (valid
+  one week). Shahroud 3090 prices: 63,700–74,350 T/h (16c/32 GB/150 GB = 72,850 T/h).
+- A 3090 (24 GB) is an acceptable fallback for phase A: the teachers load in nf4 (bitsandbytes),
+  which runs on Ampere; only slower than a 4090.
+- **Phase-A package reviewed and fixed** (`tools/lab/phase_a/`): FLUX download skips the duplicate
+  root single-file weights (~24 GB less on the 150 GB disk); setup installs MediaPipe's GL libs
+  after `apt-get update` and fails loudly; a teacher that fails to load is recorded and the
+  others still run; VRAM is measured per render; blind test gets a "warp only" control (no AI);
+  report shows Toman per render (`--toman-per-hour`); sample upload works with Windows scp;
+  `checks_last.txt` git-ignored. Python files compile; not yet run on a server.
+- Server cost log: **0 Toman spent** so far.
+- Waiting on: GPU stock (SMS), sample photos in `Documents\Nice-samples` (folder is empty).
+
 Branch note: the phase-3 work lived only on branch `ccr-f7ef6c08-x7h31p`; it was fast-forwarded
 into `ccr-12928d77-u6qr9z` together with this revision. `main` is still at phase 2 until the owner
 approves merging.

@@ -11,3 +11,6 @@ build/
 *.jks
 *.keystore
 keystore.properties
+__pycache__/
+# ML lab: server details and generated output stay out of git
+tools/lab/phase_a/checks_last.txt
