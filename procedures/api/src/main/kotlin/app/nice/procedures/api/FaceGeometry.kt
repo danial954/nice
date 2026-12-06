@@ -9,10 +9,11 @@ import app.nice.face.geometry.Vec3
  *
  * Working in this frame — not in image pixels — keeps a change consistent from every angle.
  *
- * Procedures move **mesh points**: the first [landmarkCount] points are the face landmarks
- * (same indices as MediaPipe's mesh); the engine adds further points between them where a
- * region needs a finer mesh. A procedure should evaluate its displacement field at every point
- * ([pointCount]), not only at landmarks.
+ * Procedures move **points**: the first [landmarkCount] points are the face landmarks (same
+ * indices as MediaPipe's mesh); after them come samples of the visible face surface, one under
+ * every node of the engine's image-space warp grid. The engine draws only the surface samples,
+ * so a procedure must evaluate its displacement field — a smooth function of position — at
+ * every point ([pointCount]), not only at landmarks.
  */
 interface FaceGeometry {
     val landmarkCount: Int
@@ -20,10 +21,10 @@ interface FaceGeometry {
     /** Landmark [index] in face-local millimetres. */
     fun landmark(index: Int): Vec3
 
-    /** Number of mesh points (>= [landmarkCount]). */
+    /** Number of points (>= [landmarkCount]). */
     val pointCount: Int
 
-    /** Mesh point [index] in face-local millimetres; equals [landmark] for a landmark index. */
+    /** Point [index] in face-local millimetres; equals [landmark] for a landmark index. */
     fun point(index: Int): Vec3
 }
 

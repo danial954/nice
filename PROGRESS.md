@@ -346,8 +346,8 @@
 
 - `:face:geometry` — `CanonicalFaceMesh` (from the bundled model, Apache 2.0), `RigidFit`
   (Horn), `FacePose` (face-local frame, face-mm, yaw/pitch), `FaceMeshTopology` (midpoint
-  subdivision near the procedure regions). Tests:
-  `CanonicalFaceMeshTest`, `RigidFitTest`, `FacePoseTest`, `FaceMeshTopologyTest`.
+  subdivision near the procedure regions; removed in the rework below). Tests:
+  `CanonicalFaceMeshTest`, `RigidFitTest`, `FacePoseTest`.
 - `:procedures:api` — `ProcedureConfig` (JSON schema v1, validated: limits, presets within
   limits, every preset level, duplicates); `FaceGeometry.point(i)/pointCount`;
   `Procedure.nameKey`. Tests: `ProcedureConfigTest`, `ProcedureContractTest`.
@@ -396,3 +396,63 @@
 - The studio starts at the MODERATE preset so the effect is visible at once (presets UI comes
   in phase 4); only the first registered procedure is shown.
 - Landmark dots are off by default (debug option), since the edited image is the product.
+
+### Owner test of the first phase-3 build (Redmi Note 12 Pro, 8 screenshots)
+
+- Orientation and mirroring correct; draw 29–31 fps, det 26–32 fps, def 10–22 ms on the phone.
+- Verdict: "many flaws, unnatural, and it does not change the nose the way it should — it is not
+  supposed to just make the nose smaller, it should show a result like an operation".
+- Visible: tearing / notches at the alar base, smearing on the bridge and between the brows,
+  a lighter, larger-looking tip, kinks at the alar rim.
+
+### Diagnosis (off-device lab on the owner's unfiltered screenshot)
+
+- New lab: landmarks extracted from the owner's screenshots with the same model (MediaPipe
+  Python, off the repository), the real engine run on them in a JVM test, the result rendered
+  by a script. It reproduced the phone's artefacts exactly.
+- Measured: up to 64 flipped triangles and 20–200× stretch per triangle. Cause 1: the warp drew
+  the displaced 3D face triangles directly; triangles seen edge-on or overlapping in the image
+  (alar crease, nose sidewall, everything in three-quarter view) fold and smear. Cause 2: the
+  fields had steep, local falloffs (e.g. the alar edge fell from 1.7 mm to 0 within 5 mm) and
+  depended on depth, which jumps at the alar crease. Cause 3: the tip rotation weighted the
+  lobule but not the nostrils, so the tip was stretched instead of turned (the "larger tip").
+
+### Rework — done
+
+- **Engine**: image-space grid warp (72² nodes over the region). Each node samples the visible
+  surface under it (depth-tested rasterisation of the canonical triangles), procedures
+  evaluate their fields there, the 2D field is smoothed and a fold guard keeps every grid
+  triangle ≥ 30 % of its area — the warp is always a bijection, so it cannot tear or smear.
+  Subdivided face mesh removed.
+- **Rhinoplasty fields, modelled on the operation** (values mean what they say, tested):
+  hump reduction takes the ridge straight back (−Z, peak where the dorsum stands highest);
+  tip rotation turns the whole tip complex (lobule, columella, alar rims) about the level of
+  the alar creases, the supratip takes up the shortening; alar base −x % narrows the alar
+  width by exactly x %; dorsal width −x % narrows the nasal pyramid (radix to supratip) by x %
+  with the cheek following; tip refinement narrows the lobule by about x % without touching
+  the alar base. Fields depend on face height, not depth.
+- Lab on the owner's photo: 0 flipped triangles for every preset and every parameter limit in
+  front, up-tilted, 16° and 31° views; presets never need the fold guard. The MODERATE preset
+  now reads as a nose job (narrower bridge and base, refined, slightly lifted tip).
+- Tests: `RhinoplastyTest` (meaning of every value, symmetry, locality, continuity, pose
+  invariance), `RhinoplastyWarpQualityTest` (real fields through the real engine in 15 head
+  poses: no flips, bounded stretch, presets without guard), `DeformationEngineTest` (grid,
+  mirroring, border pinned, fold guard, yaw fade).
+
+### Open (after the rework)
+
+- Owner test on the phone: naturalness of each slider and of the presets; head movement.
+- From the front, hump reduction and tip projection hardly change the image — correct for a
+  camera in front of the face; they show from three-quarter view (and in profile photos,
+  phase 5–6).
+- Landmarks lag the camera image by about one detection; with fast head movement the edit may
+  trail the nose for a moment. If the owner sees it, the renderer will hold camera frames until
+  their landmarks arrive (frame-exact sync, ~1 frame more latency).
+- `def ms` on the phone to be re-measured (the grid adds surface sampling, the fields are
+  evaluated at ~3–5 k points).
+
+### Assumptions (rework)
+
+- Pronounced is allowed to look clearly operated; the owner can tune each slider.
+- Physical honesty over effect: changes a front camera cannot see (hump, projection) are not
+  faked in the front view.

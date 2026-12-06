@@ -40,6 +40,33 @@ object RhinoplastyLandmarks {
     const val ALA_LATERAL_RIGHT = 64
     const val ALA_LATERAL_LEFT = 294
 
+    /** Radix on the dorsal line, just below the nasion: start of the nasal axis. */
+    const val RADIX_POINT = 6
+
+    /** Infra-tip lobule, just above the columella. */
+    const val INFRATIP = 19
+
+    /** Alar creases (alar–facial grooves), right and left; the tip rotates about their level. */
+    const val ALAR_CREASE_RIGHT = 129
+    const val ALAR_CREASE_LEFT = 358
+
+    /** Lateral edges of the tip lobule (domes), right and left: tip width. */
+    const val LOBULE_RIGHT = 220
+    const val LOBULE_LEFT = 440
+
+    /** Points on the dorsal ridge between radix and tip, top to bottom: where a hump sits. */
+    val DORSAL_RIDGE = listOf(197, 195, 5)
+
+    /**
+     * Nasofacial line (where the nasal sidewall meets the cheek), top to bottom, as
+     * (right, left) pairs: the half-width of the nasal pyramid at each height.
+     */
+    val NASOFACIAL = listOf(245 to 465, 114 to 343, 217 to 437, 198 to 420, 209 to 429, 129 to 358)
+
+    /** Mid-dorsum sidewall points, right and left: dorsal width. */
+    const val SIDEWALL_RIGHT = 174
+    const val SIDEWALL_LEFT = 399
+
     /** Size of the Face Landmarker mesh. */
     const val MESH_SIZE = 478
 }

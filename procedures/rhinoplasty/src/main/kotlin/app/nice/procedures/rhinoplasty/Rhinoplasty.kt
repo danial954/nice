@@ -16,17 +16,30 @@ import app.nice.procedures.api.ProcedureConfig
 import app.nice.procedures.api.ProcedureId
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * Rhinoplasty: six parameters, each a smooth displacement field over the face-local frame
- * (+X subject's left, +Y up, +Z out of the face; millimetres). Every field is zero far from the
- * nose and continuous everywhere, so the mesh never tears.
+ * Rhinoplasty as six smooth displacement fields over the face-local frame (+X subject's left,
+ * +Y up, +Z out of the face; millimetres), each modelled on what the operation changes:
  *
- * The nasal axis runs from nasion to pronasale; `t` is a point's position along it (0 at the
- * nasion, 1 at the tip). Limits, presets and every shape constant come from
- * `assets/procedures/rhinoplasty.json` ([config]).
+ * - **Dorsal hump reduction** (mm): the dorsal ridge is taken down (straight back, −Z) by the
+ *   value at the hump, tapering towards radix and tip and towards the sidewalls. Seen from the
+ *   side and three-quarter view; from the front it barely changes the image, as in reality.
+ * - **Tip rotation** (°): the tip complex (lobule, columella, alar rims) turns about the level
+ *   of the alar creases; positive turns the tip up (shorter nose, more nostril show). The
+ *   supratip takes up the movement; the lip below the subnasale follows only slightly.
+ * - **Tip projection** (mm): the tip complex moves out of (+) or into (−) the face.
+ * - **Alar base reduction** (%): the alae move towards the midline so the alar width shrinks by
+ *   the given share; the cheek next to them follows and fades out.
+ * - **Dorsal width reduction** (%): the nasal pyramid between radix and supratip narrows by the
+ *   given share (as after osteotomies); the cheek next to it follows and fades out.
+ * - **Tip refinement** (%): the tip lobule narrows by the given share (and slightly in height).
+ *
+ * Every value means what it says on the canonical face (the tests check: alar width −20 % is
+ * −20 % between the alae). Shapes adapt to the user's nose through its landmarks. Every field
+ * is zero far from the nose and continuous; the engine evaluates them on the visible surface.
+ * Limits, presets and every shape constant come from `assets/procedures/rhinoplasty.json`.
  */
 class Rhinoplasty(private val config: ProcedureConfig) : Procedure {
     init {
@@ -61,9 +74,9 @@ class Rhinoplasty(private val config: ProcedureConfig) : Procedure {
             return Displacements.NONE
         }
 
-        val nose = Nose(face)
-        // Tip rotation about the subnasale, around the face's X axis; positive turns the tip up.
-        val angle = Math.toRadians(-rotation.toDouble())
+        val nose = Nose(face, tune)
+        // Tip rotation in the face's Y-Z plane; positive turns the tip up.
+        val angle = Math.toRadians(rotation.toDouble())
         val cosA = cos(angle).toFloat()
         val sinA = sin(angle).toFloat()
 
@@ -71,40 +84,51 @@ class Rhinoplasty(private val config: ProcedureConfig) : Procedure {
         for (i in 0 until face.pointCount) {
             val p = face.point(i)
             if (p.distanceTo(nose.centre) > config.falloffRadiusMm) continue
-            val t = nose.along(p)
-            val lateral = p.x - nose.midlineX(t)
+            val t = nose.height(p)
+            val lateral = p.x - nose.midlineX(p.y)
+            val side = abs(lateral)
             var dx = 0f
             var dy = 0f
             var dz = 0f
 
             if (hump != 0f) {
-                val w = window(t, tune.humpRiseStart, tune.humpRiseEnd, tune.humpFallStart, tune.humpFallEnd) *
-                    edge(abs(lateral), tune.humpCore, tune.humpEdge)
-                // Lower the bridge perpendicular to the nasal axis (into the face).
-                dx -= nose.dorsalNormal.x * hump * w
-                dy -= nose.dorsalNormal.y * hump * w
-                dz -= nose.dorsalNormal.z * hump * w
+                val halfWidth = nose.halfWidth(p.y)
+                val w = bump(t, tune.humpStart, nose.humpPeak, tune.humpEnd) *
+                    (1f - smoothstep(tune.humpRidgeHalfWidth, halfWidth * tune.humpSideFraction, side))
+                dz -= hump * w
             }
             if (dorsalWidth != 0f) {
-                val w = window(t, tune.dorsumStart, tune.dorsumFull, tune.dorsumFade, tune.dorsumEnd) *
-                    edge(abs(lateral), tune.dorsumCore, tune.dorsumEdge)
+                val halfWidth = nose.halfWidth(p.y)
+                val w = window(t, tune.dorsumRiseStart, tune.dorsumRiseEnd, tune.dorsumFallStart, tune.dorsumFallEnd) *
+                    (1f - smoothstep(halfWidth, halfWidth + tune.dorsumCheekFalloff, side))
                 dx -= lateral * dorsalWidth * w
             }
-            val tipWeight = gaussian(p.distanceTo(nose.tip), tune.tipSigma)
-            if (rotation != 0f && tipWeight > 0f) {
-                val ry = p.y - nose.pivot.y
-                val rz = p.z - nose.pivot.z
-                dy += (ry * cosA - rz * sinA - ry) * tipWeight
-                dz += (ry * sinA + rz * cosA - rz) * tipWeight
-            }
-            if (projection != 0f) dz += projection * tipWeight
-            if (refinement != 0f) {
-                dx -= (p.x - nose.tip.x) * refinement * gaussian(p.distanceTo(nose.tip), tune.refineSigma)
+            if (rotation != 0f || projection != 0f) {
+                val w = smoothstep(tune.tipAxisStart, tune.tipAxisFull, t) *
+                    smoothstep(nose.subnasale.y - tune.tipLipFalloff, nose.subnasale.y + tune.tipLipOverlap, p.y) *
+                    (1f - smoothstep(nose.alarHalfWidth * tune.tipLateralCore, nose.alarHalfWidth + tune.tipLateralMargin, side))
+                if (w > 0f) {
+                    if (rotation != 0f) {
+                        val ry = p.y - nose.pivot.y
+                        val rz = p.z - nose.pivot.z
+                        dy += (ry * cosA + rz * sinA - ry) * w
+                        dz += (rz * cosA - ry * sinA - rz) * w
+                    }
+                    dz += projection * w
+                }
             }
             if (alar != 0f) {
-                val w = edge(abs(p.y - nose.alarBaseY), tune.alarCoreHeight, tune.alarEdgeHeight) *
-                    edge(abs(lateral), nose.alarHalfWidth, nose.alarHalfWidth + tune.alarOuterMargin)
+                val w = (1f - smoothstep(nose.alarHalfWidth + tune.alarCheekMargin, nose.alarHalfWidth + tune.alarCheekFalloff, side)) *
+                    smoothstep(nose.subnasale.y - tune.alarLipFalloff, nose.subnasale.y, p.y) *
+                    (1f - smoothstep(nose.tip.y, nose.tip.y + tune.alarUpperFalloff, p.y))
                 dx -= lateral * alar * w
+            }
+            if (refinement != 0f) {
+                val ex = (p.x - nose.tip.x) / nose.lobuleHalfWidth
+                val ey = (p.y - nose.lobuleCentreY) / tune.refineHeight
+                val w = 1f - smoothstep(tune.refineCore, tune.refineEdge, sqrt(ex * ex + ey * ey))
+                dx -= (p.x - nose.tip.x) * refinement * w
+                dy -= (p.y - nose.lobuleCentreY) * refinement * tune.refineVerticalRatio * w
             }
             if (dx != 0f || dy != 0f || dz != 0f) out[i] = Vec3(dx, dy, dz)
         }
@@ -112,47 +136,107 @@ class Rhinoplasty(private val config: ProcedureConfig) : Procedure {
     }
 
     /** Key nose geometry of the current face (face-local mm). */
-    private class Nose(face: FaceGeometry) {
-        val nasion = face.landmark(RhinoplastyLandmarks.NASION)
+    private class Nose(face: FaceGeometry, tune: Tuning) {
+        private val radix = face.landmark(RhinoplastyLandmarks.RADIX_POINT)
         val tip = face.landmark(RhinoplastyLandmarks.PRONASALE)
-        val pivot = face.landmark(RhinoplastyLandmarks.SUBNASALE)
+        val subnasale = face.landmark(RhinoplastyLandmarks.SUBNASALE)
         private val alaRight = face.landmark(RhinoplastyLandmarks.ALA_LATERAL_RIGHT)
         private val alaLeft = face.landmark(RhinoplastyLandmarks.ALA_LATERAL_LEFT)
         val alarHalfWidth = abs(alaLeft.x - alaRight.x) / 2f
-        val alarBaseY = (alaLeft.y + alaRight.y) / 2f
-        private val axis = tip - nasion
-        private val lengthSq = axis.lengthSquared.coerceAtLeast(1e-6f)
-        val centre = (nasion + tip + pivot) / 3f
+        val lobuleHalfWidth = (
+            abs(face.landmark(RhinoplastyLandmarks.LOBULE_LEFT).x - face.landmark(RhinoplastyLandmarks.LOBULE_RIGHT).x) / 2f
+            ).coerceAtLeast(MIN_SIZE_MM)
+        val lobuleCentreY = (tip.y + face.landmark(RhinoplastyLandmarks.INFRATIP).y) / 2f
 
-        /** Unit vector perpendicular to the nasal axis, pointing out of the face. */
-        val dorsalNormal: Vec3 = run {
-            val a = axis.normalized()
-            (Vec3.UNIT_Z - a * (Vec3.UNIT_Z dot a)).normalized()
+        /** Tip rotation pivot: on the midline at the level and depth of the alar creases. */
+        val pivot: Vec3 = run {
+            val r = face.landmark(RhinoplastyLandmarks.ALAR_CREASE_RIGHT)
+            val l = face.landmark(RhinoplastyLandmarks.ALAR_CREASE_LEFT)
+            Vec3(subnasale.x, (r.y + l.y) / 2f, (r.z + l.z) / 2f)
+        }
+        private val axis = tip - radix
+        private val lengthSq = axis.lengthSquared.coerceAtLeast(MIN_SIZE_MM)
+        val centre = (radix + tip + subnasale) / 3f
+
+        /** Nasofacial half-width samples, top to bottom: (y, half-width). */
+        private val widths: List<Pair<Float, Float>> = RhinoplastyLandmarks.NASOFACIAL.map { (r, l) ->
+            val a = face.landmark(r)
+            val b = face.landmark(l)
+            (a.y + b.y) / 2f to abs(b.x - a.x) / 2f
+        }.sortedByDescending { it.first }
+
+        /** Where along the axis the dorsal ridge stands highest above the radix–tip line. */
+        val humpPeak: Float = run {
+            val normal = (Vec3.UNIT_Z - axis.normalized() * (Vec3.UNIT_Z dot axis.normalized())).normalized()
+            val best = RhinoplastyLandmarks.DORSAL_RIDGE.map { face.landmark(it) }
+                .maxByOrNull { ((it - radix) dot normal) - along(it) * ((tip - radix) dot normal) }
+            val excess = best?.let { ((it - radix) dot normal) - along(it) * ((tip - radix) dot normal) } ?: 0f
+            if (best != null && excess > tune.humpMinExcess) {
+                height(best).coerceIn(tune.humpPeakMin, tune.humpPeakMax)
+            } else {
+                tune.humpPeakDefault
+            }
         }
 
-        fun along(p: Vec3): Float = ((p - nasion) dot axis) / lengthSq
+        /** Position along the nasal axis: 0 at the radix, 1 at the tip (3D projection). */
+        fun along(p: Vec3): Float = ((p - radix) dot axis) / lengthSq
 
-        fun midlineX(t: Float): Float = nasion.x + (tip.x - nasion.x) * t.coerceIn(0f, 1f)
+        /**
+         * Height on the nose: 0 at the radix, 1 at the tip, by face-local Y only. Unlike [along]
+         * it does not depend on depth, so it varies smoothly across the image even where the
+         * surface depth jumps (alar crease, sidewall), which keeps the warp smooth.
+         */
+        fun height(p: Vec3): Float = (radix.y - p.y) / (radix.y - tip.y).coerceAtLeast(MIN_SIZE_MM)
+
+        /** X of the nasal midline at height [y] (radix → tip → subnasale). */
+        fun midlineX(y: Float): Float = if (y >= tip.y) {
+            lerp(radix.x, tip.x, ((radix.y - y) / (radix.y - tip.y).coerceAtLeast(MIN_SIZE_MM)).coerceIn(0f, 1f))
+        } else {
+            lerp(tip.x, subnasale.x, ((tip.y - y) / (tip.y - subnasale.y).coerceAtLeast(MIN_SIZE_MM)).coerceIn(0f, 1f))
+        }
+
+        /** Half-width of the nasal pyramid (to the nasofacial line) at height [y]. */
+        fun halfWidth(y: Float): Float {
+            if (y >= widths.first().first) return widths.first().second
+            for (k in 1 until widths.size) {
+                val (y1, w1) = widths[k]
+                if (y >= y1) {
+                    val (y0, w0) = widths[k - 1]
+                    return lerp(w0, w1, (y0 - y) / (y0 - y1).coerceAtLeast(MIN_SIZE_MM))
+                }
+            }
+            return widths.last().second
+        }
     }
 
     private class Tuning(c: ProcedureConfig) {
-        val humpRiseStart = c.tuning("hump_rise_start")
-        val humpRiseEnd = c.tuning("hump_rise_end")
-        val humpFallStart = c.tuning("hump_fall_start")
-        val humpFallEnd = c.tuning("hump_fall_end")
-        val humpCore = c.tuning("hump_core_half_width_mm")
-        val humpEdge = c.tuning("hump_edge_half_width_mm")
-        val dorsumStart = c.tuning("dorsum_start")
-        val dorsumFull = c.tuning("dorsum_full")
-        val dorsumFade = c.tuning("dorsum_fade")
-        val dorsumEnd = c.tuning("dorsum_end")
-        val dorsumCore = c.tuning("dorsum_core_half_width_mm")
-        val dorsumEdge = c.tuning("dorsum_edge_half_width_mm")
-        val tipSigma = c.tuning("tip_sigma_mm")
-        val refineSigma = c.tuning("tip_refine_sigma_mm")
-        val alarCoreHeight = c.tuning("alar_core_height_mm")
-        val alarEdgeHeight = c.tuning("alar_edge_height_mm")
-        val alarOuterMargin = c.tuning("alar_outer_margin_mm")
+        val humpStart = c.tuning("hump_start")
+        val humpEnd = c.tuning("hump_end")
+        val humpPeakMin = c.tuning("hump_peak_min")
+        val humpPeakMax = c.tuning("hump_peak_max")
+        val humpPeakDefault = c.tuning("hump_peak_default")
+        val humpMinExcess = c.tuning("hump_min_excess_mm")
+        val humpRidgeHalfWidth = c.tuning("hump_ridge_half_width_mm")
+        val humpSideFraction = c.tuning("hump_side_fraction")
+        val dorsumRiseStart = c.tuning("dorsum_rise_start")
+        val dorsumRiseEnd = c.tuning("dorsum_rise_end")
+        val dorsumFallStart = c.tuning("dorsum_fall_start")
+        val dorsumFallEnd = c.tuning("dorsum_fall_end")
+        val dorsumCheekFalloff = c.tuning("dorsum_cheek_falloff_mm")
+        val tipAxisStart = c.tuning("tip_axis_start")
+        val tipAxisFull = c.tuning("tip_axis_full")
+        val tipLipFalloff = c.tuning("tip_lip_falloff_mm")
+        val tipLipOverlap = c.tuning("tip_lip_overlap_mm")
+        val tipLateralCore = c.tuning("tip_lateral_core_fraction")
+        val tipLateralMargin = c.tuning("tip_lateral_margin_mm")
+        val alarCheekMargin = c.tuning("alar_cheek_margin_mm")
+        val alarCheekFalloff = c.tuning("alar_cheek_falloff_mm")
+        val alarLipFalloff = c.tuning("alar_lip_falloff_mm")
+        val alarUpperFalloff = c.tuning("alar_upper_falloff_mm")
+        val refineCore = c.tuning("refine_core")
+        val refineEdge = c.tuning("refine_edge")
+        val refineHeight = c.tuning("refine_height_mm")
+        val refineVerticalRatio = c.tuning("refine_vertical_ratio")
     }
 
     companion object {
@@ -169,21 +253,16 @@ class Rhinoplasty(private val config: ProcedureConfig) : Procedure {
         const val TIP_REFINEMENT = "tip_refinement"
         private val PARAMETER_IDS = listOf(DORSAL_HUMP, TIP_ROTATION, TIP_PROJECTION, ALAR_WIDTH, DORSAL_WIDTH, TIP_REFINEMENT)
         private const val PERCENT = 100f
-        private const val GAUSSIAN_FADE_SIGMAS = 2f
-        private const val GAUSSIAN_CUTOFF_SIGMAS = 3f
+        private const val MIN_SIZE_MM = 1e-3f
 
         /** 0 before [a], rising to 1 at [b], 1 until [c], falling to 0 at [d] (smoothstep edges). */
         internal fun window(t: Float, a: Float, b: Float, c: Float, d: Float): Float =
             smoothstep(a, b, t) * (1f - smoothstep(c, d, t))
 
-        /** 1 within [core], falling smoothly to 0 at [edge]. */
-        internal fun edge(distance: Float, core: Float, edge: Float): Float = 1f - smoothstep(core, edge, distance)
+        /** 0 at [a], 1 at [peak], 0 at [b], smooth on both sides. */
+        internal fun bump(t: Float, a: Float, peak: Float, b: Float): Float =
+            if (t <= peak) smoothstep(a, peak, t) else 1f - smoothstep(peak, b, t)
 
-        /** Gaussian of [distance], faded smoothly to exactly 0 between two and three sigma. */
-        internal fun gaussian(distance: Float, sigma: Float): Float {
-            if (distance >= sigma * GAUSSIAN_CUTOFF_SIGMAS) return 0f
-            val fade = 1f - smoothstep(sigma * GAUSSIAN_FADE_SIGMAS, sigma * GAUSSIAN_CUTOFF_SIGMAS, distance)
-            return exp(-(distance * distance) / (2f * sigma * sigma)) * fade
-        }
+        private fun lerp(a: Float, b: Float, t: Float): Float = a + (b - a) * t
     }
 }

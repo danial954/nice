@@ -10,6 +10,7 @@ import app.nice.procedures.api.PresetLevel
 import app.nice.procedures.api.ProcedureConfig
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -39,20 +40,31 @@ class RhinoplastyTest {
     }
 
     @Test
-    fun humpReductionLowersTheBridgeOnly() {
-        val bridge = move(195, Rhinoplasty.DORSAL_HUMP to 3f)
-        assertTrue(bridge.z < -1.5f, "bridge moves into the face: $bridge")
-        assertTrue(bridge.length in 2.5f..3.01f, "about the full 3 mm at the hump: $bridge")
+    fun humpReductionTakesTheBridgeStraightBack() {
+        // The canonical dorsum stands highest at landmark 5, where the field peaks.
+        val bridge = move(5, Rhinoplasty.DORSAL_HUMP to 3f)
+        assertEquals(0f, bridge.x, 1e-4f)
+        assertEquals(0f, bridge.y, 1e-4f)
+        assertTrue(bridge.z in -3.01f..-2.9f, "the full 3 mm at the hump: $bridge")
+        assertTrue(move(195, Rhinoplasty.DORSAL_HUMP to 3f).z in -2.9f..-1f, "less above the hump")
         assertEquals(Vec3.ZERO, move(RhinoplastyLandmarks.NASION, Rhinoplasty.DORSAL_HUMP to 3f))
         assertEquals(Vec3.ZERO, move(RhinoplastyLandmarks.PRONASALE, Rhinoplasty.DORSAL_HUMP to 3f))
     }
 
     @Test
-    fun tipRotationTurnsTheTipUpOrDown() {
+    fun tipRotationTurnsTheTipByTheAngleAboutTheAlarCreases() {
+        val tip = face.landmark(RhinoplastyLandmarks.PRONASALE)
+        val creases = (face.landmark(RhinoplastyLandmarks.ALAR_CREASE_RIGHT) + face.landmark(RhinoplastyLandmarks.ALAR_CREASE_LEFT)) / 2f
+        fun angle(p: Vec3) = Math.toDegrees(atan2((p.y - creases.y).toDouble(), (p.z - creases.z).toDouble())).toFloat()
+        for (degrees in listOf(10f, -5f)) {
+            val moved = tip + move(RhinoplastyLandmarks.PRONASALE, Rhinoplasty.TIP_ROTATION to degrees)
+            assertEquals(degrees, angle(moved) - angle(tip), 0.05f)
+            assertEquals((tip - creases).length, (moved - creases).length, 0.01f)
+        }
         val up = move(RhinoplastyLandmarks.PRONASALE, Rhinoplasty.TIP_ROTATION to 10f)
-        val down = move(RhinoplastyLandmarks.PRONASALE, Rhinoplasty.TIP_ROTATION to -5f)
-        assertTrue(up.y > 1f && up.z < 0f, "up and slightly back: $up")
-        assertTrue(down.y < 0f, "down: $down")
+        assertTrue(up.y > 3f && up.z < 0f, "mostly up: $up")
+        // The upper lip stays where it is.
+        assertEquals(Vec3.ZERO, move(0, Rhinoplasty.TIP_ROTATION to 15f))
     }
 
     @Test
@@ -61,22 +73,50 @@ class RhinoplastyTest {
         assertEquals(1.5f, move(RhinoplastyLandmarks.PRONASALE, Rhinoplasty.TIP_PROJECTION to 1.5f).z, 1e-4f)
     }
 
+    /** Share by which the x distance between landmarks [right] and [left] shrinks. */
+    private fun narrowing(right: Int, left: Int, vararg pairs: Pair<String, Float>): Float {
+        val d = rhinoplasty.displacements(face, values(*pairs))
+        val before = face.landmark(left).x - face.landmark(right).x
+        val after = (face.landmark(left).x + d[left].x) - (face.landmark(right).x + d[right].x)
+        return 1f - after / before
+    }
+
     @Test
-    fun alarReductionNarrowsBothWingsSymmetrically() {
-        val right = move(RhinoplastyLandmarks.ALA_LATERAL_RIGHT, Rhinoplasty.ALAR_WIDTH to 10f)
-        val left = move(RhinoplastyLandmarks.ALA_LATERAL_LEFT, Rhinoplasty.ALAR_WIDTH to 10f)
-        val halfWidth = abs(face.landmark(RhinoplastyLandmarks.ALA_LATERAL_LEFT).x)
-        assertEquals(halfWidth * 0.1f, right.x, 0.05f) // subject's right is −x: moves towards +x
-        assertEquals(-right.x, left.x, 1e-4f)
+    fun alarReductionNarrowsTheAlarWidthByTheGivenShare() {
+        val r = RhinoplastyLandmarks.ALA_LATERAL_RIGHT
+        val l = RhinoplastyLandmarks.ALA_LATERAL_LEFT
+        assertEquals(0.20f, narrowing(r, l, Rhinoplasty.ALAR_WIDTH to 20f), 0.002f)
+        assertEquals(0.10f, narrowing(r, l, Rhinoplasty.ALAR_WIDTH to 10f), 0.002f)
+        val right = move(r, Rhinoplasty.ALAR_WIDTH to 10f)
+        val left = move(l, Rhinoplasty.ALAR_WIDTH to 10f)
+        assertEquals(-right.x, left.x, 1e-4f) // symmetric
+    }
+
+    @Test
+    fun dorsalWidthReductionNarrowsTheNasalPyramidByTheGivenShare() {
+        val r = RhinoplastyLandmarks.SIDEWALL_RIGHT
+        val l = RhinoplastyLandmarks.SIDEWALL_LEFT
+        assertEquals(0.25f, narrowing(r, l, Rhinoplasty.DORSAL_WIDTH to 25f), 0.002f)
+        // The eyes stay where they are.
+        assertEquals(Vec3.ZERO, move(CanonicalFaceMesh.INNER_CANTHUS_RIGHT, Rhinoplasty.DORSAL_WIDTH to 25f))
+    }
+
+    @Test
+    fun tipRefinementNarrowsTheLobuleByAboutTheGivenShare() {
+        val share = narrowing(RhinoplastyLandmarks.LOBULE_RIGHT, RhinoplastyLandmarks.LOBULE_LEFT, Rhinoplasty.TIP_REFINEMENT to 30f)
+        assertEquals(0.30f, share, 0.015f)
+        // The alar base is left to the alar parameter.
+        val alae = narrowing(RhinoplastyLandmarks.ALA_LATERAL_RIGHT, RhinoplastyLandmarks.ALA_LATERAL_LEFT, Rhinoplasty.TIP_REFINEMENT to 30f)
+        assertTrue(alae < 0.05f, "alae narrowed by $alae")
     }
 
     @Test
     fun widthChangesMoveTowardsTheMidline() {
-        for (param in listOf(Rhinoplasty.DORSAL_WIDTH, Rhinoplasty.TIP_REFINEMENT)) {
+        for (param in listOf(Rhinoplasty.DORSAL_WIDTH, Rhinoplasty.TIP_REFINEMENT, Rhinoplasty.ALAR_WIDTH)) {
             val d = rhinoplasty.displacements(face, values(param to 20f))
             for (i in d.indices) {
                 val x = face.point(i).x
-                if (abs(x) > 0.5f) assertTrue(d[i].x * x < 0f, "$param: point $i moves inwards")
+                if (abs(x) > 0.5f) assertTrue(d[i].x * x <= 0f, "$param: point $i moves inwards")
             }
         }
     }
@@ -89,7 +129,7 @@ class RhinoplastyTest {
         }
         for (i in all.indices) {
             val p = face.point(i)
-            assertTrue(abs(p.x) < 25f && p.y in -50f..15f, "moved point $i at $p is on the nose")
+            assertTrue(abs(p.x) < 28f && p.y in -50f..15f, "moved point $i at $p is on the nose")
         }
     }
 

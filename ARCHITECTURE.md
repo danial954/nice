@@ -147,27 +147,44 @@ Phase 3 — deformation and rendering:
     x right, y down, z away) → face-local frame: origin between the inner canthi (133/362),
     X subject's left, Y up, Z out of the face, unit = face-mm (inter-canthal distance = 32 mm).
     Gives yaw/pitch, `toLocal`, `toObserved`, `localDeltaToObserved`.
-  - `FaceMeshTopology` — canonical triangles + midpoint subdivision (default 2 levels) of the
-    triangles inside the procedures' region zones. Every mesh point is a fixed barycentric
-    combination of landmarks (`composition`), so `evaluate(landmarks)` moves it with the face.
 - `:face:engine/deform`
-  - `DeformationEngine` (pure Kotlin, tested) — frame → mesh points → `FacePose` → every
-    selected procedure's displacements in face-mm → region safety falloff (smoothstep from
-    0.8·R to R around the region centre) → yaw fade (full up to 40°, gone at 50°) → back to
-    the mirrored display image. Output `MeshFrame`: per point displaced (x, y) and original
-    (u, v), normalised display-image coordinates, plus the shared triangle list.
-    Tunables in `DeformationConfig`.
+  - `DeformationEngine` (pure Kotlin, tested) — an **image-space grid warp**:
+    1. `FacePose` from the landmarks; landmarks into face-local mm.
+    2. A square grid (`gridSize`², default 72²) is laid over the procedures' regions in the
+       image. Every node looks up the visible face surface under it: the canonical triangles
+       are rasterised onto the grid with a depth test, so a node gets the face-local 3D position
+       of the front-most surface (in three-quarter view the far cheek behind the nose is never
+       sampled).
+    3. Procedures evaluate their displacement fields at those surface points (`FaceGeometry`
+       points after the landmarks). Each displacement is faded by the region safety falloff
+       (smoothstep 0.8·R → R) and by yaw (full to 40°, gone at 50°), then projected into the
+       image.
+    4. The 2D field is smoothed (`smoothingPasses` × [1 2 1]; silhouettes, where the surface
+       under neighbouring nodes jumps in depth, would otherwise kink), the border ring is pinned,
+       and a **fold guard** scales the whole field down just enough that no grid triangle keeps
+       less than `minAreaRatio` of its area — so the warp is always a bijection: it can neither
+       tear nor fold, and hidden surface can never smear over visible surface.
+    Output `MeshFrame`: per grid node displaced (x, y) and original (u, v) in normalised
+    display-image coordinates, the shared grid triangle list, `effect`, `foldScale`.
   - `LiveDeformer` — combines `FaceTracker.frames` with the selections, conflated, on
     `Dispatchers.Default`; publishes the latest `MeshFrame` (volatile) and `turnedAway`.
+  - Why not a deformed face mesh? Drawing the displaced 3D face triangles directly (the first
+    phase-3 build) folds and smears wherever triangles are seen edge-on or overlap in the image
+    (alar crease, nose sidewall in three-quarter view): the owner's test showed tearing at the
+    alae and smearing on the bridge.
+- Off-device lab (`face/engine/src/test/.../lab/DeformationLab`): exports the engine's meshes
+  for landmark files extracted from real photos, so a script can render before/after sheets
+  without a phone (scripts and steps in `tools/lab/`). Skipped unless run with
+  `-PniceLab=<dir>`; photos never enter the repository.
 - `:face:engine/render`
   - `ImageMapping` (pure, tested) — column-major `mat3` maps: display image → NDC (fill-centre,
     identical to `FillCenterTransform`) and display image → raw camera buffer from CameraX's
     `rotationDegrees` + front-camera mirroring, with a debug override (extra rotation / flip).
     The SurfaceTexture matrix is not used.
   - `FaceGlRenderer` — GL ES 3.0, camera as an OES texture. Per camera frame: 1) the whole
-    camera image as a quad, 2) the face mesh on top: vertex = displaced point, texture
-    coordinate = original point. Outside the edited region the mesh maps the image onto itself,
-    so there are no seams and nothing outside the face can move. Optional wireframe (debug).
+    camera image as a quad, 2) the warp grid on top: vertex = displaced node, texture
+    coordinate = node. The grid border never moves, so there are no seams and nothing outside
+    the region can move. Optional wireframe (debug).
   - `LiveFaceView` — `GLSurfaceView` + `Preview.SurfaceProvider` (`RENDERMODE_WHEN_DIRTY`, one
     draw per camera frame), so rendering never waits for detection: the mesh is the latest
     asynchronous result.
@@ -195,9 +212,10 @@ interface Procedure {
 
 - `ProcedureRegistry` is injected with the Hilt multibound `Set<Procedure>`; the UI discovers
   procedures from it — nothing lists procedures by hand.
-- `FaceGeometry` gives every mesh point (`point(i)`, `pointCount`: landmarks first, then
-  subdivided points) in the face-local frame, in face-mm; `Displacements` are per mesh point in
-  the same frame. Procedures never see pixels.
+- `FaceGeometry` gives every point (`point(i)`, `pointCount`: landmarks first, then samples of
+  the visible surface under the engine's warp grid) in the face-local frame, in face-mm;
+  `Displacements` are per point in the same frame. A procedure is a **smooth displacement
+  field of position**, evaluated at every point; procedures never see pixels.
 - `ProcedureConfig.parse(json, id)` loads and validates `assets/procedures/<id>.json`
   (`schemaVersion` 1, id, category, `nameKey`, required views, `falloffRadiusMm`, parameters
   with unit/min/max/default/`labelKey`, presets for every level within the limits,
@@ -211,10 +229,13 @@ interface Procedure {
    `settings.gradle.kts` and as a dependency of `:app`.
 2. Add `src/main/assets/procedures/<id>.json` (copy `rhinoplasty.json`): parameters, limits,
    presets, region radius, measurements, tuning, localisation keys.
-3. Implement `Procedure` from a `ProcedureConfig`: displacement fields in face-local mm over
-   `face.pointCount` points; landmark index sets as named, commented constants. Unit-test
-   every field (see `RhinoplastyTest`: no-op at zero, direction, symmetry, locality,
-   continuity, pose invariance).
+3. Implement `Procedure` from a `ProcedureConfig`: smooth displacement fields in face-local
+   mm, evaluated at all `face.pointCount` points; landmark index sets as named, commented
+   constants. Make every value mean what it says (alar width −20 % is −20 % between the alae)
+   and unit-test it (see `RhinoplastyTest`: meaning of each value, no-op at zero, symmetry,
+   locality, continuity, pose invariance). Prefer fields that depend on face height (Y) over
+   depth, so they stay smooth where the surface depth jumps. Add the procedure to an engine
+   quality test like `RhinoplastyWarpQualityTest` and look at it on real photos with the lab.
 4. Bind it: `@Provides @IntoSet @Singleton` in a Hilt module that reads the asset and calls
    `ProcedureConfig.parse` (see `RhinoplastyModule`).
 5. Add the localisation keys to string resources (Persian + English placeholder) and keep them

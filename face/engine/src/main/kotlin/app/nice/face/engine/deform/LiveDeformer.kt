@@ -41,8 +41,8 @@ class LiveDeformer(
     @Volatile var lastMillis: Float = 0f
         private set
 
-    /** Mesh points (landmarks + subdivision), for the debug read-out. */
-    val pointCount: Int get() = engine.topology.pointCount
+    /** Warp-grid points, for the debug read-out. */
+    val pointCount: Int get() = engine.pointCount
 
     init {
         scope.launch(Dispatchers.Default) {
