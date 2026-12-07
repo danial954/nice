@@ -719,3 +719,9 @@ ice-labenv`.
    as an outline allows; the hand marks decide whether they are good enough.
 3. Selfie Segmenter (float16, 250 KB) is listed as Apache 2.0 on its MediaPipe model card; re-check
    before it ships.
+4. **Owner question (round, fleshy tip, no bony hump)** → K is marked only when the dorsum has a
+   hump; otherwise it is skipped (a fleshy tip is not a hump), so K is evaluated only on noses
+   with a hump. Prn = the point of the tip farthest in front of the glabella–pogonion line
+   (on a level head: the most forward point). SIL now uses the same tip rule (it used the most
+   forward image column, which slides along a round tip when the head is tilted). The app will
+   need a "no hump" result instead of always returning K (follow-up in step 2).

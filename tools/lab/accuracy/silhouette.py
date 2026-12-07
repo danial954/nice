@@ -233,6 +233,26 @@ def profile_points(chain, facing):
         return out
     out["Pg"] = chain[pg]
 
+    # Tip, by the same rule as the hand marks: the point of the nose farthest in front of the
+    # glabella–pogonion line (not just the most forward image column, which moves on a round tip
+    # when the head is tilted). Points whose chords used the tip are recomputed.
+    if "G" in out:
+        gp = out["Pg"] - out["G"]
+        fwd = np.array([gp[1], -gp[0]]) / (np.hypot(*gp) + 1e-9)
+        if fwd @ np.array([facing, 0.0]) < 0:
+            fwd = -fwd
+        nn = int(np.argmin(np.hypot(*(chain - out["N"]).T)))
+        prn2 = nn + int(np.argmax((chain[nn:sn + 1] - out["G"]) @ fwd))
+        if prn2 != prn:
+            prn = prn2
+            out["Prn"] = chain[prn]
+            k, _ = _depth(chain, nn, prn, -back)
+            out["K"] = chain[k]
+            sn, _ = _depth(chain, prn, ls, back)
+            out["Sn"] = chain[sn]
+            cm, _ = _depth(chain, prn, sn, -back + np.array([0.0, 1.0]))
+            out["Cm"] = chain[cm]
+
     # Menton: the chin's lower corner — first point after the pogonion where the outline has
     # turned from "down" by 60° towards the back of the head (the neck then turns down again).
     idx = np.arange(pg, min(len(chain), int(pg + 1.5 * nose)))
