@@ -876,3 +876,30 @@ user's outline (radix → dorsum → supratip → tip → columella → subnasal
 curve (limits in the procedure JSON, to be validated by a surgeon), the warp moves the outline
 onto the target with a local fold limit, and the result is re-checked with the silhouette
 analyzer. Acceptance: four clearly different noses from one profile of the owner, no distortion.
+
+## Handoff for the next session (Dec 7, 2026, evening)
+
+State: phase C1 (photo studio, geometry only) is on `main`; **build 25** (CI run 47904800344)
+was sent to the owner and is **not yet tested on the phone**.
+
+1. **Ask the owner about build 25**: is the nose change now visible (face-filling view, head
+   decoded at full resolution); is the profile framing right (`PROFILE_*_NOSES` in
+   `StillWarpBuilder.focusBox`); the debug line (size · ms · pts · fold).
+2. **C2 "target profile" is proposed, waiting for the owner's OK** (design at the end of the
+   "External review" section above). Acceptance: four clearly different noses (straight, soft
+   concave, reduced projection, defined tip) from one profile photo of the owner, no distortion,
+   result re-checked with the silhouette analyzer. Needs a local fold limit (the global fold
+   guard cut "fancy" by 5–15 % on real photos). Style cards: line art or a preview on the user's
+   own photo — never clinic patient photos.
+3. Still open: Selfie Segmenter licence (owner to check the model card in a browser); accuracy
+   thresholds (proposal 1.5 % / 4 %); photos of other people (`other-1`, `other-2`).
+
+Tools on this laptop (Android builds only in CI):
+- Lab venv: `%USERPROFILE%\nice-labenv` (mediapipe, numpy, pillow, opencv); segmenter model
+  cached in `%USERPROFILE%\nice-lab-models`. Lab outputs in `Nice-samples\phase-c\_lab\`
+  (`marks.json` = the owner's hand marks; `port\` = crops + masks for `ProfilePortLab`).
+- Pure-Kotlin checks: a scratch Gradle project (Kotlin 2.1.21) whose source sets point at
+  `face/geometry`, `procedures/api`, `procedures/rhinoplasty` (without `di/`), `face/capture` and
+  the pure files of `face/engine` (`FaceFrame`, `deform/DeformationEngine`, `still/StillWarpBuilder`,
+  `still/StillFraming`). It was in the session scratchpad: recreate it if gone. A CPU warp renderer
+  test there (`RealWarpPreview`) shows the real pipeline on the owner's crops — useful for C2.
