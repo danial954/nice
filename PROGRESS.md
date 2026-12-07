@@ -757,3 +757,43 @@ Proposed next round (needs owner OK): N as the deepest point under the forehead-
 lines, Cm from the curvature break, alar width from the ala edge in the front photo, an
 image-based alar crease (or drop Ac for now); then **validation on new photos of other people**
 (`other-1`, `other-2`), because every rule so far was adjusted on the owner's own photos.
+
+### Owner decision (Dec 7, 2026): option B
+
+Start the photo studio now: silhouette points (SIL) for profile photos, MediaPipe for front and
+oblique; measurement numbers (angles, ratios) are **not shown** until the lab meets the
+thresholds. The threshold proposal (1.5 % / 4 %) is still open.
+
+### Step 2 — photo studio C1: plan
+
+1. **Pure profile geometry** (`:face:geometry`, package `profile`, unit-tested on synthetic
+   profile images): Kotlin port of `silhouette.py` — `ProfileOutline` (mask → outer contour →
+   smoothing/resampling → edge snap on the photo → face-side chain → facing) and
+   `ProfilePoints` (N, Prn, Cm, Sn, Ls, Pg, Me with the plausibility filter; no K/G/Ac). Plus a
+   pure `GridWarp` (image-space grid, smoothing, fold guard) for 2D fields.
+2. **Profile fields** (`:procedures:api` + `:procedures:rhinoplasty`): `ProfileGeometry` (named
+   profile points, facing, px per mm) and an optional `ProfileDeformable` contract. Rhinoplasty
+   implements hump reduction (dorsum taken back towards the nasion–tip chord), tip rotation
+   (about a pivot behind the subnasale) and tip projection in the profile plane; front-only
+   parameters (alar, dorsal width, refinement) do nothing in profile. Constants in
+   `rhinoplasty.json` (`tuning`). Tests: meaning of each value, locality, no folds.
+3. **Still analysis** (`:face:engine`): `StudioAnalyzer` decodes each still (long side 2048);
+   front/oblique → Face Landmarker (IMAGE) → existing `DeformationEngine`; profile → Selfie
+   Segmenter (asset, 250 KB) on the head crop → `ProfileOutline` → profile fields → `GridWarp`.
+4. **Studio UI** (`:feature:studio`, replaces the live studio as the Home path): opens the latest
+   capture set; "analysing" scan animation; view selector (روبه‌رو / سه‌رخ / نیم‌رخ); warped photo
+   drawn with `Canvas.drawBitmapMesh` (border nodes fixed → no seams); styles طبیعی / نیمه‌فانتزی /
+   فانتزی (= NATURAL / MODERATE / PRONOUNCED presets until a surgeon defines templates) + intensity
+   slider; collapsible "fine-tune" with the six sliders; press-and-hold shows the original; no
+   measurement numbers; debug builds: point overlay + timings. Capture review "continue" opens it.
+5. Screenshot tests for every studio state (line-art test image, no real faces), unit tests,
+   CI APK for the owner's phone.
+
+Assumptions (C1):
+1. Profile scale: px per mm from an assumed soft-tissue nasion–subnasale length of 50 mm (adult
+   average); the profile photo has no other reference (no iris detection in profile).
+2. Styles are the existing presets scaled by the intensity slider (0–100 %, default 100 %).
+3. Selfie Segmenter licence: the MediaPipe model card is not reachable from Iran (403); listed as
+   Apache 2.0 for MediaPipe models generally, **to be verified before release** (phase G).
+4. The live-camera studio code is no longer reachable and is removed with this step (it lives
+   in git history); `DeformationEngine` stays and is reused on stills.

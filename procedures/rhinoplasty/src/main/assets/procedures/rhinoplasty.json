@@ -51,6 +51,19 @@
     "refine_core": 1.0,
     "refine_edge": 1.9,
     "refine_height_mm": 8,
-    "refine_vertical_ratio": 0.25
+    "refine_vertical_ratio": 0.25,
+    "profile_hump_front_core_mm": 4,
+    "profile_hump_front_edge_mm": 12,
+    "profile_hump_depth_core_mm": 2,
+    "profile_hump_depth_edge_mm": 10,
+    "profile_pivot_back": 0.3,
+    "profile_pivot_up": 0.1,
+    "profile_tip_start": 0.35,
+    "profile_tip_full": 0.85,
+    "profile_tip_back_core_mm": 2,
+    "profile_tip_back_edge_mm": 10,
+    "profile_tip_reach_core": 1.15,
+    "profile_tip_reach_edge": 1.9,
+    "profile_region_inner_fraction": 0.8
   }
 }

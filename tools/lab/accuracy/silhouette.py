@@ -85,6 +85,7 @@ def snap_to_edges(img, pts, normals, radius, prior_sigma=None, step=0.5):
         frac = np.where(np.abs(den) > 1e-9, 0.5 * (a - c) / den, 0.0)
     off = t[i] + np.clip(frac, -1, 1) * step
     strength = der[np.arange(len(i)), i]
+    off = np.where(strength < 1.0, 0.0, off)  # no edge (e.g. the crop border): stay
     return off, strength
 
 
