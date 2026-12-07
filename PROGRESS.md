@@ -797,3 +797,35 @@ Assumptions (C1):
    Apache 2.0 for MediaPipe models generally, **to be verified before release** (phase G).
 4. The live-camera studio code is no longer reachable and is removed with this step (it lives
    in git history); `DeformationEngine` stays and is reused on stills.
+
+### Step 2 — photo studio C1: done (Dec 7, 2026)
+
+- `:face:geometry` `profile` (ProfileAnalyzer, ProfileOutline, ProfilePoints, ContourTracer,
+  Raster) and `warp` (GridWarp); `:procedures:api` ProfileGeometry / ProfileDeformable;
+  rhinoplasty profile fields (hump, tip rotation, tip projection). Presets never need the fold
+  guard; the extreme corner of the limits keeps ≥ 90 % of the edit.
+- `:face:engine` `still`: `StudioAnalyzer` (decode 2048, Face Landmarker, Selfie Segmenter two
+  passes, profile points; head crops above 1280 px analysed scaled down), `StillWarpBuilder`
+  (front/oblique via `DeformationEngine` with the yaw fade moved to 50–60° for stills, profile
+  via GridWarp). Selfie Segmenter bundled (250 KB, uncompressed, checksum test).
+- `:feature:studio` rewritten as the photo studio: latest capture set, profile first, view
+  selector, style (طبیعی / نیمه‌فانتزی / فانتزی) + intensity, fine-tune (six sliders; note that
+  three only show in front view), press-and-hold original, scan animation, "no face / no profile"
+  with retake, empty state without a set, debug points + `size · ms · pts · fold`. No numbers.
+- Capture "continue" now opens the studio (capture leaves the back stack); the studio's retake
+  opens capture. The live-camera studio UI is removed (git history).
+- Tests: pure tests (profile analyzer on a synthetic head, port check, grid warp, profile fields,
+  StillWarpBuilder) pass locally in a scratch JVM build; Android modules, lint and the studio
+  screenshots (synthetic shaded face / drawn profile with the real warp) run in CI.
+- Edge-snap bug fixed in Kotlin and in the lab (no edge → no move); lab numbers unchanged.
+- Known weakness: the subnasale search can take the lip notch (stomion) if it is deeper than the
+  subnasale (seen on a synthetic face, not on the owner's photos).
+
+### Open (C1)
+
+- Owner test on the phone: does the profile get its points on real captures (app stills, not
+  phone-camera photos), analysis time, how natural the profile edit looks at each style.
+- Selfie Segmenter licence check (model card not reachable from Iran) before release.
+- Threshold proposal (1.5 % / 4 %) still open; validation on other people's photos.
+- Not in C1: before/after split slider, saving looks, style templates by a surgeon, realism
+  layer (phase D), oblique view uses the 3D fields only (no profile-outline help yet).

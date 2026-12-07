@@ -24,7 +24,7 @@ iOS or cross-platform shell.
 :feature:clinics          Clinics tab (placeholder until phase 8)
 :feature:info             "More" tab (placeholder) and procedure info (phase 7)
 :feature:capture          guided capture: intro, camera sweep, review (phase B)
-:feature:studio           live studio of phases 2–3 (replaced by the photo studio in phase C)
+:feature:studio           photo studio (phase C); the live studio of phases 2–3 is in git history
 :feature:onboarding|compare   placeholders, filled in later phases
 ```
 
@@ -162,17 +162,38 @@ trigger ─► takePicture ─► StillAnalyzer (Face Landmarker IMAGE mode on t
 - **Lab**: `tools/lab/capture_landmarks.py` + `CaptureLab` (`:face:capture`, `-PniceLab=<dir>`)
   run the real rules on photos off-device; photos and landmark files never enter git.
 
-## Photo studio landmarks (phase C — in progress)
+## Photo studio (phase C)
 
+```
+capture set (CaptureStore, latest) ─► StudioAnalyzer (per view, once; :face:engine/still)
+   decode upright, long side 2048
+   front / oblique ─► Face Landmarker IMAGE ─► 478 landmarks
+   profile ─► Selfie Segmenter (whole still) ─► head box ─► Segmenter (head crop)
+            ─► ProfileAnalyzer (:face:geometry/profile) ─► N, Prn, Cm, Sn, Ls, Pg, Me
+─► StillGeometry ─► StillWarpBuilder(values)
+   front / oblique ─► DeformationEngine (3D fields, as the live studio had)
+   profile ─► Procedure as ProfileDeformable ─► ImageField ─► GridWarp (:face:geometry/warp)
+─► WarpMesh (still pixels) ─► WarpedPhoto: still + region drawn with Canvas.drawBitmapMesh
+```
+
+- **`ProfileAnalyzer`** (pure, port of the lab's `silhouette.py`, identical on the owner's 17
+  profile photos — `ProfilePortLab`): mask contour (Moore tracing) → smoothed, resampled →
+  snapped along its normals to the strongest colour edge (no edge → no move) → the face-side
+  chain → points by contour geometry with an anatomical plausibility filter (a wrong outline
+  drops points instead of returning wrong ones).
+- **`GridWarp`** (pure): an image-space field sampled on a grid over a square region, smoothed,
+  border pinned, fold guard — always a bijection. Same rules as `DeformationEngine`'s grid.
+- **Profile fields**: `ProfileDeformable.profileField(ProfileGeometry, values)` in
+  `:procedures:api`; rhinoplasty implements hump reduction, tip rotation and projection in the
+  image plane (`RhinoplastyProfile`, constants `profile_*` in its JSON). Profile scale: the
+  soft-tissue nasion–subnasale distance is taken as 50 mm (`StillWarpConfig`).
+- **Studio UI** (`:feature:studio`): view selector, style (= preset) + intensity, collapsible
+  fine-tune sliders, press-and-hold original, scan animation while analysing, debug points and
+  timings in debug builds. No measurement numbers until the accuracy lab passes.
 - **Accuracy lab** `tools/lab/accuracy/` (Python, off-device): `mark.html` (hand marks, local
-  only) → `detect.py` (methods MP / MPC / SIL) → `evaluate.py` (report vs thresholds fixed in
-  `points.py`). Reports with numbers only go to `tools/lab/accuracy/reports/`.
-- **Silhouette refinement** (`silhouette.py`, to be ported to Kotlin if it wins): Selfie
-  Segmenter mask on the head crop → outer contour snapped to the strongest colour edge along its
-  normals → face-side chain → profile points by contour geometry (tip = most anterior point;
-  nasion / subnasale = deepest points under the chords glabella–tip / tip–upper lip; menton =
-  where the chin outline turns 60° backwards). Needed because Face Landmarker finds no face in
-  most full profiles.
+  only) → `detect.py` (MP / MPC / SIL) → `evaluate.py` (report vs thresholds fixed in
+  `points.py`; reports with numbers only in `reports/`); `export_port.py` + `ProfilePortLab`
+  check the Kotlin port against it.
 
 ## Face pipeline (phases 2–3, live — superseded as the product path)
 
@@ -210,8 +231,8 @@ Phase 2 — camera and landmarks:
   Tapping the read-out (debug builds) opens an engine sheet that switches delegate, analysis
   size, camera fps target, busy-frame policy and the optional outputs at run time, so one APK
   can compare them on a phone.
-- `:feature:studio` owns the tracker in `StudioViewModel`; landmark dots (`LandmarkOverlay`,
-  Compose Canvas, `FillCenterTransform`) are a debug option.
+- (Until phase C) `:feature:studio` owned the tracker; that UI was removed with the photo studio
+  and is in git history. `FaceTracker` now serves guided capture.
 
 Phase 3 — deformation and rendering:
 
@@ -265,11 +286,9 @@ Phase 3 — deformation and rendering:
   - `LiveFaceView` — `GLSurfaceView` + `Preview.SurfaceProvider` (`RENDERMODE_WHEN_DIRTY`, one
     draw per camera frame), so rendering never waits for detection: the mesh is the latest
     asynchronous result.
-- `:feature:studio` — `CameraContent` hosts `LiveFaceView` (or the plain `PreviewView` from the
-  debug sheet); `ParameterPanel` shows raw sliders (limits and preset detents from the
-  procedure JSON); a hint asks the user to turn towards the camera beyond the yaw limit. The
-  debug sheet (tap the read-out) adds renderer, wireframe, landmark dots and the
-  rotation/flip override; the read-out's third line is `draw fps · mesh pts · def ms · yaw`.
+- (Until phase C) the live studio hosted `LiveFaceView`; removed with the photo studio (git
+  history). `LiveFaceView` / `LiveDeformer` stay in `:face:engine` unused for now;
+  `DeformationEngine` is reused on stills by `StillWarpBuilder`.
 
 ## The Procedure contract (`:procedures:api`)
 

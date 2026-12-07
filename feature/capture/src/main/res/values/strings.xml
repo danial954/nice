@@ -80,11 +80,9 @@
     <string name="capture_badge_low_quality">کمی تار</string>
     <string name="capture_badge_unverified">زاویه تأیید نشد</string>
     <string name="capture_review_continue">ادامه</string>
-    <string name="capture_review_home">بازگشت به خانه</string>
     <string name="capture_review_restart">شروع دوباره</string>
     <string name="capture_review_missing">برای ادامه این عکس‌ها لازم است: %1$s</string>
     <string name="capture_list_separator">، </string>
-    <string name="capture_review_next_phase">عکس‌ها ذخیره شد. استودیوی عکس در نسخه‌ی بعدی به همین‌جا وصل می‌شود.</string>
     <string name="capture_review_importing">در حال بررسی عکس…</string>
     <string name="capture_review_import_mismatch">این عکس به نظر %1$s نیست؛ اگر مطمئن هستید نگهش دارید، وگرنه عکس دیگری انتخاب کنید.</string>
 </resources>

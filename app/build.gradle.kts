@@ -17,9 +17,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    // The Face Landmarker model is memory-mapped from the APK, so it must stay uncompressed.
+    // The MediaPipe models are memory-mapped from the APK, so they must stay uncompressed.
     androidResources {
-        noCompress += "task"
+        noCompress += listOf("task", "tflite")
     }
 
     buildFeatures {

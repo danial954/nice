@@ -30,6 +30,7 @@ import app.nice.core.designsystem.component.NiceBottomBar
 import app.nice.core.designsystem.component.NiceNavItem
 import app.nice.core.designsystem.theme.NiceMotion
 import app.nice.core.designsystem.theme.NiceTheme
+import app.nice.feature.capture.navigation.CaptureDestination
 import app.nice.feature.capture.navigation.captureScreen
 import app.nice.feature.capture.navigation.navigateToCapture
 import app.nice.feature.clinics.navigation.clinicsScreen
@@ -38,6 +39,8 @@ import app.nice.feature.home.navigation.homeScreen
 import app.nice.feature.info.navigation.moreScreen
 import app.nice.feature.settings.navigation.navigateToDesignGallery
 import app.nice.feature.settings.navigation.settingsScreens
+import app.nice.feature.studio.navigation.StudioDestination
+import app.nice.feature.studio.navigation.navigateToStudio
 import app.nice.feature.studio.navigation.studioScreen
 
 /**
@@ -77,17 +80,19 @@ fun NiceApp(
             ) {
                 homeScreen(
                     onOpenClinics = { navController.navigateToTopLevel(TopLevelDestination.Clinics) },
-                    // v2: the CTA starts guided capture; the photo studio (phase C) follows it.
-                    onOpenStudio = navController::navigateToCapture,
+                    // v2: the CTA starts guided capture; its "continue" opens the photo studio.
+                    onOpenStudio = { navController.navigateToCapture() },
                 )
                 captureScreen(
                     onBack = { navController.popBackStack() },
-                    onFinished = { navController.popBackStack() },
+                    // The studio replaces capture: back from the studio returns home.
+                    onFinished = { navController.navigateToStudio { popUpTo(CaptureDestination) { inclusive = true } } },
                     showDebugOverlay = showEngineDebug,
                 )
                 studioScreen(
                     onBack = { navController.popBackStack() },
-                    showDebugOverlay = showEngineDebug,
+                    onRetake = { navController.navigateToCapture { popUpTo(StudioDestination) { inclusive = true } } },
+                    showDebug = showEngineDebug,
                 )
                 clinicsScreen()
                 settingsScreens(

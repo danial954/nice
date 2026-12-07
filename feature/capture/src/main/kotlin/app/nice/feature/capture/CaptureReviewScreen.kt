@@ -100,7 +100,6 @@ internal fun CaptureReviewScreen(
             verticalArrangement = Arrangement.spacedBy(spacing.s),
         ) {
             val note = when {
-                state.saved -> stringResource(R.string.capture_review_next_phase)
                 !state.canContinue -> stringResource(
                     R.string.capture_review_missing,
                     state.missing.map { stringResource(it.label()) }.joinToString(stringResource(R.string.capture_list_separator)),
@@ -109,7 +108,7 @@ internal fun CaptureReviewScreen(
             }
             if (note != null) Text(note, style = NiceTheme.typography.caption, color = colors.textSecondary)
             NiceButton(
-                text = stringResource(if (state.saved) R.string.capture_review_home else R.string.capture_review_continue),
+                text = stringResource(R.string.capture_review_continue),
                 onClick = onContinue,
                 enabled = state.canContinue,
                 trailingIcon = DsR.drawable.ic_nice_arrow_forward,

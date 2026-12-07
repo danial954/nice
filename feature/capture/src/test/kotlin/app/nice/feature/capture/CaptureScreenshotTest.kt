@@ -98,14 +98,13 @@ class CaptureScreenshotTest {
     }
 
     @Test
-    fun reviewComplete() = captureNiceScreen("capture_review_saved") {
+    fun reviewComplete() = captureNiceScreen("capture_review_complete") {
         Review(
             CaptureUiState(
                 stage = CaptureStage.REVIEW,
                 views = spec.sequence,
                 required = spec.required,
                 shots = spec.sequence.associate { shot(it, verified = !it.isProfile) },
-                saved = true,
             ),
         )
     }

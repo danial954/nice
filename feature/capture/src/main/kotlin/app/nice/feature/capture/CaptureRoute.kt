@@ -136,7 +136,10 @@ internal fun CaptureRoute(
                 onRetake = { withCamera(retake = it) },
                 onGallery = ::pickFor,
                 onDismissMismatch = viewModel::onDismissMismatch,
-                onContinue = { if (state.saved) onFinished() else viewModel.onContinue() },
+                onContinue = {
+                    viewModel.onContinue()
+                    onFinished()
+                },
                 onRestart = viewModel::onRestart,
             )
         }

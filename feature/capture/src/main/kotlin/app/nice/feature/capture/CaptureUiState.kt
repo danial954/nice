@@ -50,8 +50,6 @@ internal data class CaptureUiState(
     val importing: Boolean = false,
     /** A gallery photo that does not look like the view it was picked for. */
     val importMismatch: CaptureView? = null,
-    /** Shown after "continue" until the studio exists (phase C). */
-    val saved: Boolean = false,
 ) {
     val missing: List<CaptureView> get() = required.filter { it !in shots }
     val canContinue: Boolean get() = missing.isEmpty()

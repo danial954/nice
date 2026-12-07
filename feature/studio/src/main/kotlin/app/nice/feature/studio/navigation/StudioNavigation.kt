@@ -2,6 +2,7 @@ package app.nice.feature.studio.navigation
 
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
 import app.nice.feature.studio.StudioRoute
 import kotlinx.serialization.Serializable
@@ -9,16 +10,23 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object StudioDestination
 
-fun NavController.navigateToStudio() = navigate(StudioDestination) { launchSingleTop = true }
+fun NavController.navigateToStudio(builder: NavOptionsBuilder.() -> Unit = {}) = navigate(StudioDestination) {
+    launchSingleTop = true
+    builder()
+}
 
 /**
- * @param showDebugOverlay fps / detection time / delegate overlay (debug builds).
+ * The photo studio (phase C): opens the latest capture set.
+ *
+ * @param onRetake opens guided capture.
+ * @param showDebug detected points and analysis numbers (debug builds).
  */
 fun NavGraphBuilder.studioScreen(
     onBack: () -> Unit,
-    showDebugOverlay: Boolean,
+    onRetake: () -> Unit,
+    showDebug: Boolean,
 ) {
     composable<StudioDestination> {
-        StudioRoute(onBack = onBack, showDebugOverlay = showDebugOverlay)
+        StudioRoute(onBack = onBack, onRetake = onRetake, showDebug = showDebug)
     }
 }

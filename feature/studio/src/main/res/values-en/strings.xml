@@ -1,15 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English placeholder: Persian is the only shipped language in the MVP. -->
 <resources>
-    <string name="studio_hint_face">Place your face inside the frame</string>
-    <string name="studio_permission_title">Camera access</string>
-    <string name="studio_permission_body">For a live preview on your own face, Nice needs the front camera. The image is processed only on this phone; it is never saved or sent anywhere.</string>
-    <string name="studio_permission_allow">Allow access</string>
-    <string name="studio_permission_denied_body">Camera access was not granted. If you like, you can turn it on for Nice in your phone settings.</string>
-    <string name="studio_permission_settings">Open settings</string>
-    <string name="studio_camera_error_title">Camera unavailable</string>
-    <string name="studio_camera_error_body">The front camera could not be opened. If another app is using it, close that app and try again.</string>
-    <string name="studio_hint_turn">Turn a little towards the camera</string>
-    <string name="studio_adjust">Adjust</string>
-    <string name="studio_reset">No change</string>
+    <string name="studio_title">Studio</string>
+    <string name="studio_view_front">Front</string>
+    <string name="studio_view_oblique">Three-quarter</string>
+    <string name="studio_view_profile">Profile</string>
+    <string name="studio_style_natural">Natural</string>
+    <string name="studio_style_semi_fancy">Semi-fancy</string>
+    <string name="studio_style_fancy">Fancy</string>
+    <string name="studio_intensity">Intensity</string>
+    <string name="studio_fine_tune">Fine-tune</string>
+    <string name="studio_fine_tune_custom">Fine-tune (custom)</string>
+    <string name="studio_reset_fine_tune">Back to style</string>
+    <string name="studio_front_only_note">Alar width, dorsal width and tip refinement do not show in profile; see them in the front view.</string>
+    <string name="studio_analysing">Analysing the face…</string>
+    <string name="studio_hold_hint">Press and hold to see the original</string>
+    <string name="studio_original">Original</string>
+    <string name="studio_retake">Retake the photo</string>
+    <string name="studio_problem_no_face">No face was found in this photo. Retake this view with light from the front, at the suggested distance.</string>
+    <string name="studio_problem_no_profile">The profile line was not found. Retake the profile against a plain wall, head level (not tilted down), chin clear of the collar.</string>
+    <string name="studio_problem_unreadable">This photo could not be opened. Please retake it.</string>
+    <string name="studio_no_set_title">No photos yet</string>
+    <string name="studio_no_set_body">To start, take photos of your face with the capture guide.</string>
+    <string name="studio_no_set_cta">Start capture</string>
+    <string name="studio_disclaimer">This is a simulation; the real result of surgery is not guaranteed.</string>
 </resources>

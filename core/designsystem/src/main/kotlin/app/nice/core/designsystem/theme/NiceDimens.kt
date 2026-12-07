@@ -51,8 +51,11 @@ data class NiceSpacing(
     /** Live landmark dot field: every mesh point, and the procedure region's points. */
     val landmarkDot: Dp = 1.25.dp,
     val landmarkDotHighlight: Dp = 2.25.dp,
-    /** Tallest the studio's parameter panel may grow over the camera. */
-    val studioPanelMaxHeight: Dp = 360.dp,
+    /** Tallest the studio's fine-tune panel may grow. */
+    val studioPanelMaxHeight: Dp = 280.dp,
+    /** The "analysing" scan over a photo: the bright line and the glow that trails it. */
+    val scanLineHeight: Dp = 2.dp,
+    val scanGlowHeight: Dp = 56.dp,
 )
 
 /** Corner radii: 20dp cards, 28dp bottom sheets, full pill for primary buttons. */
@@ -75,6 +78,10 @@ data class NiceAlpha(
     val landmarkField: Float = 0.45f,
     /** Panels over the live camera: mostly opaque so text stays legible, the face shows through a little. */
     val overlayPanel: Float = 0.88f,
+    /** Strongest point of the glow that trails the "analysing" scan line. */
+    val scanGlow: Float = 0.35f,
+    /** A photo that could not be analysed stays visible, dimmed behind the message. */
+    val dimmedPhoto: Float = 0.4f,
 )
 
 val LocalNiceSpacing = staticCompositionLocalOf { NiceSpacing() }

@@ -145,7 +145,7 @@ internal class CaptureViewModel @Inject constructor(
         _state.update {
             it.copy(
                 stage = CaptureStage.CAMERA, mode = mode, sweepViews = views, sweep = null, retry = null,
-                cameraError = false, saved = false,
+                cameraError = false,
             )
         }
         views.firstOrNull()?.let { _cues.tryEmit(CaptureCue.Step(stepInstruction(it, mode, previousSide = 0))) }
@@ -305,10 +305,9 @@ internal class CaptureViewModel @Inject constructor(
         _state.update { it.copy(importMismatch = null) }
     }
 
-    /** Keeps the set; until the photo studio exists (phase C) the review says so. */
+    /** Keeps the set; the photo studio opens it next. */
     fun onContinue() {
         persist()
-        _state.update { it.copy(saved = true) }
     }
 
     /** Discards this set and starts over. */
