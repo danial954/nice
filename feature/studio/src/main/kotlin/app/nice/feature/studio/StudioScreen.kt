@@ -316,7 +316,8 @@ private fun DebugLine(photo: PhotoUi) {
     }
     Text(
         text = text.withReadoutDigits(),
-        style = NiceTheme.typography.caption,
+        // The read-out style always lays out left-to-right (Latin units, numbers).
+        style = NiceTheme.typography.readout,
         color = NiceTheme.colors.textSecondary,
         modifier = Modifier.padding(horizontal = NiceTheme.spacing.screenPadding),
     )

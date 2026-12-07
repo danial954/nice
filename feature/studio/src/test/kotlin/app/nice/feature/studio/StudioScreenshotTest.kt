@@ -4,7 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import app.nice.core.testing.NiceScreenshot
 import app.nice.core.testing.captureNiceScreen
 import app.nice.face.engine.still.StillGeometry
@@ -62,6 +66,27 @@ class StudioScreenshotTest {
     @Test
     fun frontWithDebugPoints() = captureNiceScreen("studio_front_debug", listOf(true)) {
         Studio(ready(StudioViewKind.FRONT, NoseStyle.NATURAL), debug = true)
+    }
+
+    /** Original (start) and edited (end) side by side, large: proves the warp is drawn. */
+    @Test
+    fun warpBeforeAfter() = captureNiceScreen("studio_warp_before_after", listOf(true)) {
+        val profile = ready(StudioViewKind.PROFILE, NoseStyle.FANCY).photo as PhotoUi.Ready
+        val front = ready(StudioViewKind.FRONT, NoseStyle.FANCY).photo as PhotoUi.Ready
+        Column(Modifier.fillMaxSize()) {
+            for (photo in listOf(profile, front)) {
+                Row(Modifier.weight(1f)) {
+                    for (original in listOf(true, false)) {
+                        WarpedPhoto(
+                            bitmap = photo.bitmap,
+                            mesh = photo.mesh,
+                            showOriginal = original,
+                            modifier = Modifier.weight(1f).fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
     }
 
     @Test
