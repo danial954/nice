@@ -14,7 +14,7 @@
   :root { --bg:#141414; --panel:#1f1d1c; --line:#3a3633; --text:#eee; --dim:#9a948f; --accent:#e0896d; --ok:#4cbf7f; --skip:#c9a227; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font: 14px/1.5 Tahoma, "Vazirmatn", sans-serif; }
-  #app { display:grid; grid-template-columns: 260px 1fr 300px; height:100vh; }
+  #app { display:grid; grid-template-columns: 240px 1fr 380px; height:100vh; }
   aside { background:var(--panel); overflow:auto; padding:10px; }
   #photos { border-left:1px solid var(--line); }
   #pointsPanel { border-right:1px solid var(--line); }
@@ -40,6 +40,14 @@
   .muted { color:var(--dim); font-size:12px; }
   kbd { background:#333; border-radius:3px; padding:0 4px; direction:ltr; display:inline-block; }
   h3 { margin:6px 0; font-size:15px; }
+  #guide { background:#f4efe9; border-radius:10px; padding:6px; margin-bottom:8px; position:relative; }
+  #guide svg { display:block; width:100%; height:210px; }
+  #guideZoom svg { height:150px; }
+  #guideCaption { color:#1a1110; font-size:13px; text-align:center; padding:2px 4px 4px; line-height:1.6; }
+  #guideCaption b { color:#c0532f; }
+  #flip { position:absolute; top:6px; left:6px; font-size:11px; padding:2px 6px; background:#fff; color:#333; border-color:#ccc; }
+  @keyframes pulse { 0%{ r:6; opacity:1 } 100%{ r:15; opacity:0 } }
+  .pulse { animation: pulse 1.2s ease-out infinite; }
   #banner { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--dim); padding:40px; }
 </style>
 </head>
@@ -69,6 +77,17 @@
 
   <aside id="pointsPanel">
     <h3 id="photoTitle">—</h3>
+    <div id="guide">
+      <button id="flip" title="قرینه کردن شکل">↔ قرینه</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <div id="guideSvg" style="flex:3"></div>
+        <div style="flex:2;text-align:center">
+          <div id="guideZoom" style="border:1px solid #d9cfc6;border-radius:8px;background:#f9f5f1"></div>
+          <div style="color:#7a6a5e;font-size:11px">بزرگ‌نمایی بینی</div>
+        </div>
+      </div>
+      <div id="guideCaption"></div>
+    </div>
     <div id="pointList"></div>
     <hr style="border-color:var(--line)">
     <div class="muted">
@@ -76,6 +95,7 @@
       چرخ موس: زوم · کلیک راست و کشیدن: جابه‌جایی تصویر<br>
       <kbd>S</kbd> دیده نمی‌شود · <kbd>Backspace</kbd> پاک کردن نقطه‌ی فعلی<br>
       <kbd>↑</kbd><kbd>↓</kbd> نقطه‌ی قبل/بعد · <kbd>N</kbd>/<kbd>P</kbd> عکس بعد/قبل · <kbd>F</kbd> کل تصویر<br>
+      شکل بالا جای نقطه‌ی فعلی را نارنجی نشان می‌دهد؛ اگر صورتِ عکس به طرف دیگر است «↔ قرینه» را بزنید.<br>
       راست/چپ یعنی سمتِ <b>خودِ شخص</b> (در عکس روبه‌رو، راستِ شخص سمت چپ تصویر است).<br>
       نقطه را روی <b>لبه‌ی واقعی پوست</b> بگذارید، با بیشترین زومی که راحت است.
     </div>
@@ -86,21 +106,85 @@
 "use strict";
 // Point sets per view. Codes must match tools/lab/accuracy/points.py.
 const DEFS = {
-  G:   ["گلابلا", "جلوترین نقطه‌ی پیشانی بین دو ابرو"],
-  N:   ["نازیون", "گودترین نقطه‌ی بین پیشانی و تیغه‌ی بینی"],
-  K:   ["قوز تیغه", "بیرون‌زده‌ترین نقطه‌ی تیغه بین N و نوک (اگر قوز نیست، همان‌جا که تیغه بیشتر بیرون است)"],
-  Prn: ["نوک بینی", "جلوترین نقطه‌ی نوک بینی"],
-  Cm:  ["زیر نوک", "جایی که خط زیر نوک به ستون میانی (کلوملا) می‌رسد؛ شکستگی خط زیر بینی"],
-  Sn:  ["زیر بینی", "جایی که ستون میانی بینی به لب بالا می‌رسد"],
-  Ls:  ["لب بالا", "جلوترین نقطه‌ی لب بالا"],
-  Pg:  ["چانه (جلو)", "جلوترین نقطه‌ی چانه"],
-  Me:  ["چانه (پایین)", "پایین‌ترین نقطه‌ی چانه"],
-  Ac:  ["شیار پره", "گودترین نقطه‌ی شیار پشت پره‌ی بینی، جایی که پره به گونه می‌رسد"],
-  AlR: ["پره‌ی راست", "بیرونی‌ترین نقطه‌ی پره‌ی بینیِ راستِ شخص"],
-  AlL: ["پره‌ی چپ", "بیرونی‌ترین نقطه‌ی پره‌ی بینیِ چپِ شخص"],
-  EnR: ["گوشه‌ی چشم راست", "گوشه‌ی داخلی چشم راستِ شخص"],
-  EnL: ["گوشه‌ی چشم چپ", "گوشه‌ی داخلی چشم چپِ شخص"],
+  G:   ["بین ابروها", "روی لبه‌ی کناری صورت، برآمده‌ترین نقطه‌ی پیشانی درست هم‌سطح ابروها (نه بالاتر روی پیشانی)."],
+  N:   ["ریشه‌ی بینی", "گودترین نقطه‌ی فرورفتگیِ بالای بینی، بین دو چشم؛ جایی که پیشانی تمام می‌شود و بینی شروع می‌شود."],
+  K:   ["قوز / تیغه", "روی خط بالای بینی (تیغه)، بیرون‌زده‌ترین نقطه. اگر قوز دارید، روی برآمده‌ترین جای قوز؛ اگر تیغه صاف است، حدود وسط تیغه."],
+  Prn: ["نوک بینی", "جلوترین نقطه‌ی نوک بینی (دورترین نقطه از صورت)."],
+  Cm:  ["زیر نوک", "زیر نوک بینی، جایی که گردیِ نوک تمام می‌شود و دیواره‌ی باریکِ بین دو سوراخ بینی شروع می‌شود (خط زیر بینی آن‌جا یک خم دارد)."],
+  Sn:  ["کنج بینی و لب", "جایی که زیر بینی به لب بالا وصل می‌شود؛ گوشه‌ی بین بینی و لب."],
+  Ls:  ["لب بالا", "جلوترین نقطه‌ی لب بالا."],
+  Pg:  ["جلوی چانه", "جلوترین (برآمده‌ترین) نقطه‌ی چانه."],
+  Me:  ["پایین چانه", "پایین‌ترین نقطه‌ی چانه؛ جایی که لبه‌ی چانه به زیرِ فک می‌پیچد (نه روی گردن)."],
+  Ac:  ["پشت پره", "داخل صورت، نه روی لبه: انتهای عقبیِ پره‌ی بینی، ته شیار منحنی‌ای که پره را از گونه جدا می‌کند."],
+  AlR: ["پره‌ی راست", "بیرونی‌ترین نقطه‌ی پره‌ی بینیِ سمت راستِ خودتان. در عکس روبه‌رو این سمت چپِ تصویر است."],
+  AlL: ["پره‌ی چپ", "بیرونی‌ترین نقطه‌ی پره‌ی بینیِ سمت چپِ خودتان. در عکس روبه‌رو این سمت راستِ تصویر است."],
+  EnR: ["گوشه‌ی چشم راست", "گوشه‌ی چشمِ راستِ خودتان که کنار بینی است. در عکس روبه‌رو سمت چپِ تصویر."],
+  EnL: ["گوشه‌ی چشم چپ", "گوشه‌ی چشمِ چپِ خودتان که کنار بینی است. در عکس روبه‌رو سمت راستِ تصویر."],
 };
+
+// Schematic guides (viewBox 0 0 200 260). Profile faces +x; flipped on demand.
+const PROFILE_SVG = {
+  shapes: `
+    <path d="M118,6 C128,30 138,50 138,70 C138,82 132,86 132,92 C136,104 142,110 148,118 C156,128 166,132 170,140 C172,147 168,152 162,152 C156,154 150,155 146,158 C150,164 152,170 150,176 C148,180 144,183 142,186 C146,189 148,193 147,196 C145,200 139,203 138,208 C140,215 146,220 146,228 C144,238 136,245 128,246 C115,248 103,250 96,256 L86,258 L80,206 C56,184 40,140 42,92 C44,36 78,2 118,6 Z"
+          fill="#efd9c8" stroke="#6b5345" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M138,144 C136,136 146,133 156,141 C160,146 156,151 150,151" fill="none" stroke="#8a6d5c" stroke-width="1.6"/>
+    <path d="M108,100 Q118,94 127,100 Q118,104 108,100Z" fill="#fff" stroke="#6b5345" stroke-width="1.3"/>
+    <path d="M104,86 Q118,80 132,84" fill="none" stroke="#6b5345" stroke-width="2.5"/>
+    <path d="M150,176 Q140,182 122,180" fill="none" stroke="#6b5345" stroke-width="1"/>
+    <ellipse cx="62" cy="118" rx="11" ry="20" fill="#efd9c8" stroke="#6b5345" stroke-width="1.5"/>`,
+  zoom: [112, 84, 72, 84],
+  pts: { G:[138,72], N:[132,92], K:[149,119], Prn:[171,141], Cm:[163,152], Sn:[146,158], Ls:[151,176], Pg:[146,228], Me:[129,246], Ac:[138,144] },
+};
+const FRONT_SVG = {
+  shapes: `
+    <ellipse cx="100" cy="128" rx="66" ry="98" fill="#efd9c8" stroke="#6b5345" stroke-width="2.2"/>
+    <path d="M52,88 Q68,78 86,86 M114,86 Q132,78 148,88" fill="none" stroke="#6b5345" stroke-width="3"/>
+    <path d="M56,106 Q70,96 85,106 Q70,113 56,106Z M115,106 Q130,96 144,106 Q130,113 115,106Z" fill="#fff" stroke="#6b5345" stroke-width="1.3"/>
+    <circle cx="70" cy="105" r="4" fill="#6b5345"/><circle cx="130" cy="105" r="4" fill="#6b5345"/>
+    <path d="M93,106 C92,128 88,145 82,158 M107,106 C108,128 112,145 118,158" fill="none" stroke="#a08372" stroke-width="1.3"/>
+    <path d="M82,158 C76,162 77,170 86,170 C90,173 95,172 100,172 C105,172 110,173 114,170 C123,170 124,162 118,158 C114,152 106,154 100,157 C94,154 86,152 82,158Z" fill="#e9cdb9" stroke="#6b5345" stroke-width="1.6"/>
+    <ellipse cx="91" cy="166" rx="4" ry="2.2" fill="#6b5345"/><ellipse cx="109" cy="166" rx="4" ry="2.2" fill="#6b5345"/>
+    <path d="M78,194 Q100,186 122,194 Q100,206 78,194Z" fill="#d9a291" stroke="#6b5345" stroke-width="1.3"/>
+    <text x="55" y="252" font-size="10" fill="#7a6a5e" text-anchor="middle" direction="rtl">راستِ شخص</text><text x="145" y="252" font-size="10" fill="#7a6a5e" text-anchor="middle" direction="rtl">چپِ شخص</text>`,
+  zoom: [64, 94, 72, 84],
+  pts: { N:[100,104], Prn:[100,157], Sn:[100,172], AlR:[77,165], AlL:[123,165], EnR:[85,106], EnL:[115,106], Me:[100,226] },
+};
+const SHORT = { EnR: "چشم راست", EnL: "چشم چپ", Sn: "کنج بینی" };  // figure labels only
+let guideFlip = false;
+function renderGuide(view, code) {
+  const g = view === "front" ? FRONT_SVG : PROFILE_SVG;
+  const flip = view !== "front" && guideFlip;
+  let dots = "";
+  for (const [c, [x, y]] of Object.entries(g.pts)) {
+    if (!VIEWS[view].includes(c) || c === code) continue;
+    dots += `<circle cx="${x}" cy="${y}" r="2.6" fill="#8d7d71"/>`;
+  }
+  let cur = "", label = "";
+  if (code && g.pts[code]) {
+    const [x, y] = g.pts[code];
+    cur = `<circle cx="${x}" cy="${y}" r="6" fill="none" stroke="#e0603a" stroke-width="2" class="pulse"/>
+           <circle cx="${x}" cy="${y}" r="4.2" fill="#e0603a" stroke="#fff" stroke-width="1.2"/>`;
+    // Label in the empty space beside the face (outside the mirrored group, so it stays readable).
+    const sx = flip ? 200 - x : x;
+    const right = view === "front" ? x >= 100 : !flip;
+    const lx = view === "front" ? (right ? 170 : 30) : (right ? 182 : 18);
+    const fs = view === "front" ? 12.5 : 15;
+    label = `<line x1="${sx}" y1="${y}" x2="${lx + (right ? -3 : 3)}" y2="${y}" stroke="#e0603a" stroke-width="1" stroke-dasharray="3 2"/>
+             <text x="${lx}" y="${y + 4}" direction="rtl" text-anchor="${right ? "end" : "start"}" font-size="${fs}" font-weight="bold" fill="#c0532f" font-family="Tahoma">${SHORT[code] || DEFS[code][0]}</text>`;
+  }
+  const t = flip ? `transform="translate(200,0) scale(-1,1)"` : "";
+  $("guideSvg").innerHTML = `<svg viewBox="-68 0 336 260" xmlns="http://www.w3.org/2000/svg"><g ${t}>${g.shapes}${dots}</g>${label}<g ${t}>${cur}</g></svg>`;
+  // Close-up of the nose (same drawing, zoomed), for the small details under the tip.
+  const [zx, zy, zw, zh] = g.zoom;
+  const zx0 = flip ? 200 - zx - zw : zx;
+  const near = code && g.pts[code] && (() => { const [x, y] = g.pts[code]; return x >= zx && x <= zx + zw && y >= zy && y <= zy + zh; })();
+  $("guideZoom").innerHTML = `<svg viewBox="${zx0} ${zy} ${zw} ${zh}" xmlns="http://www.w3.org/2000/svg"><g ${t}>${g.shapes}${dots.replaceAll('r="2.6"', 'r="1.4"')}${near ? cur.replaceAll('r="6"', 'r="3.2"').replaceAll('r="4.2"', 'r="2.2"').replaceAll('stroke-width="2"', 'stroke-width="1"').replaceAll('stroke-width="1.2"', 'stroke-width="0.6"') : ""}</g></svg>`;
+  $("guideZoom").style.opacity = near ? 1 : 0.45;
+  $("flip").style.display = view === "front" ? "none" : "";
+  $("guideCaption").innerHTML = code
+    ? `<b>${DEFS[code][0]}</b>: ${DEFS[code][1]}` + (view === "oblique" ? "<br><small>در سه‌رخ هم همین نقاط را روی لبه‌ی کناری بینی و صورت بگذارید.</small>" : "")
+    : "همه‌ی نقاط این عکس انجام شد.";
+}
 const VIEWS = {
   front:   ["N", "Prn", "Sn", "AlR", "AlL", "EnR", "EnL", "Me"],
   oblique: ["G", "N", "K", "Prn", "Sn", "Me"],
@@ -252,6 +336,7 @@ function renderPoints() {
     d.onclick = () => { curPoint = i; renderPoints(); draw(); };
     box.appendChild(d);
   });
+  renderGuide(p.view, VIEWS[p.view][curPoint]);
 }
 
 // ---------- photo ----------
@@ -265,6 +350,7 @@ async function openPhoto(i) {
   img = bmp;
   const m = bucket()[p.key] || {};
   curPoint = Math.max(0, VIEWS[p.view].findIndex(c => !(c in m)));
+  guideFlip = /left/i.test(p.key.split("/").pop());  // the owner's "left" photos face image-left
   fit(); renderPhotoList(); renderPoints(); draw();
 }
 function fit() {
@@ -355,6 +441,7 @@ window.addEventListener("keydown", e => {
   else return;
   e.preventDefault();
 });
+$("flip").onclick = () => { guideFlip = !guideFlip; renderPoints(); };
 resize(); draw();
 </script>
 </body>
