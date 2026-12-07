@@ -625,3 +625,22 @@ clinic edition (B2B); no ads, no data sales. Work items added to phases D (SMS l
 cost-per-render log), E (consultation PDF), F (consultation request with per-clinic consent) and
 G (in-app billing, terms/privacy screens). Pending owner decisions: legal check on paid leads,
 pilot clinics, the provider's Rial price per render.
+
+## Handoff for the next session (Dec 7, 2026)
+
+1. **Phase B approval**: ask the owner about build 14 (CI run 47811906480): does the set survive
+   "back to home" and an app restart; how the helper mode behaved. Fix findings before phase C.
+2. **Phase C, step 1 = landmark accuracy lab** (plan agreed in chat): MediaPipe vs. an
+   edge-based refinement (profile silhouette from a segmentation mask — MediaPipe Selfie
+   Segmenter, Apache 2.0 — and the dorsum edge in oblique views), against hand-marked points;
+   acceptance threshold decided up front (e.g. < 1 % of face height). Then the photo studio.
+3. **Owner photos** (never in git): `Documents\Nice-samples\phase-c\{me-1,me-2,me-hard,other-1,other-2}\`
+   with `front / oblique-right / oblique-left / profile-right / profile-left.jpg` (shot list in
+   `phase-c\README.txt`). Taken with the phone's own camera, because the app's stills live in
+   app-private storage until export exists (phase E). Earlier samples: `camera-images\` (9 photos,
+   arm's length, both full profiles undetected by MediaPipe), `infinall-test\`.
+4. **This laptop**: dl.google.com answers 404 (Iran), so Android modules build only in CI;
+   pure-JVM modules can be tested with a scratch Gradle build that points at their sources
+   (as done for `:face:capture` and `CaptureStore`). Lab Python: `py -m venv` + `pip install
+   mediapipe numpy pillow`; run scripts with `-I`. No git identity is configured: commit with
+   `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = `Claude <noreply@anthropic.com>` (matches history).
