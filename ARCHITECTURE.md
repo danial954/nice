@@ -162,6 +162,18 @@ trigger ─► takePicture ─► StillAnalyzer (Face Landmarker IMAGE mode on t
 - **Lab**: `tools/lab/capture_landmarks.py` + `CaptureLab` (`:face:capture`, `-PniceLab=<dir>`)
   run the real rules on photos off-device; photos and landmark files never enter git.
 
+## Photo studio landmarks (phase C — in progress)
+
+- **Accuracy lab** `tools/lab/accuracy/` (Python, off-device): `mark.html` (hand marks, local
+  only) → `detect.py` (methods MP / MPC / SIL) → `evaluate.py` (report vs thresholds fixed in
+  `points.py`). Reports with numbers only go to `tools/lab/accuracy/reports/`.
+- **Silhouette refinement** (`silhouette.py`, to be ported to Kotlin if it wins): Selfie
+  Segmenter mask on the head crop → outer contour snapped to the strongest colour edge along its
+  normals → face-side chain → profile points by contour geometry (tip = most anterior point;
+  nasion / subnasale = deepest points under the chords glabella–tip / tip–upper lip; menton =
+  where the chin outline turns 60° backwards). Needed because Face Landmarker finds no face in
+  most full profiles.
+
 ## Face pipeline (phases 2–3, live — superseded as the product path)
 
 ```

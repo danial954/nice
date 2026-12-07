@@ -29,3 +29,19 @@ echo "<photos>|24" > <dir>/photos.txt
 # 3. Report:
 ./gradlew :face:capture:test --tests '*CaptureLab*' -PniceLab=<dir> --rerun
 ```
+
+## Landmark accuracy lab (phase C)
+
+Hand marks vs. MediaPipe (MP), MediaPipe on a head crop (MPC) and the silhouette refinement
+(SIL). Photos: `Nice-samples/phase-c/<set>/{front,oblique-*,profile-*}*.jpg`; everything the lab
+writes goes to `Nice-samples/phase-c/_lab/` (never into git).
+
+```bash
+py -m venv %USERPROFILE%/nice-labenv && %USERPROFILE%/nice-labenv/Scripts/pip install mediapipe numpy pillow opencv-python-headless
+# 1. Hand marks: open tools/lab/accuracy/mark.html in Chrome, pick the phase-c folder, click the
+#    points (writes _lab/marks.json; without folder write access it downloads marks.json).
+# 2. Predictions + overlays (downloads the 250 KB Selfie Segmenter model once):
+python -I tools/lab/accuracy/detect.py ../Nice-samples/phase-c
+# 3. Report:
+python -I tools/lab/accuracy/evaluate.py ../Nice-samples/phase-c --out tools/lab/accuracy/reports/<date>.md
+```

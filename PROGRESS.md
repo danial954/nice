@@ -644,3 +644,78 @@ pilot clinics, the provider's Rial price per render.
    (as done for `:face:capture` and `CaptureStore`). Lab Python: `py -m venv` + `pip install
    mediapipe numpy pillow`; run scripts with `-I`. No git identity is configured: commit with
    `GIT_AUTHOR_*` / `GIT_COMMITTER_*` = `Claude <noreply@anthropic.com>` (matches history).
+
+## Phase B — approved (Dec 7, 2026)
+
+Owner tested build 14: the capture set survives "back to home" and closing the app. Taken as
+phase-B approval together with the request to start phase C. Helper mode was not reported on;
+its thresholds stay as they are until the owner uses it.
+
+## Phase C — Photo studio
+
+### Step 1 — landmark accuracy lab: plan
+
+Goal: know, before building the studio on them, how accurate the nose points are on real
+stills, and whether an edge-based refinement beats MediaPipe where it matters (profile, oblique).
+
+1. **Ground truth by hand**: `tools/lab/accuracy/mark.html` — a local page (photos are read in
+   the browser, nothing is uploaded). The owner clicks a fixed set of points per view:
+   - front: N (nasion), Prn (tip), Sn (subnasale), Al R/L (alar extremes), En R/L (inner eye
+     corners), Me (menton);
+   - oblique: G (glabella), N, K (most prominent dorsum point), Prn, Sn, Me;
+   - profile: G, N, K, Prn, Cm (columella–lobule break), Sn, Ls (upper lip), Pg (chin), Me,
+     Ac (alar crease, inside the face).
+   A point that is not visible is skipped. Four photos are marked twice to measure the human
+   repeatability.
+2. **Methods** (`tools/lab/accuracy/detect.py`, predictions as JSON, overlays outside git):
+   - **MP**: Face Landmarker on the full still, landmark indices as the app uses them
+     (`RhinoplastyLandmarks`: N 168, Prn 4, Sn 2, Al 64/294, Ac 129/358, plus G 9, Ls 0, Me 152,
+     En 133/362, K = most prominent of the dorsal ridge points).
+   - **MP-crop**: a second pass on a padded head crop (box from MP, or from the segmentation
+     mask when MP finds no face — most full profiles).
+   - **SIL** (profile + oblique silhouette points): MediaPipe Selfie Segmenter (Apache 2.0,
+     250 KB) on the head crop → mask edge refined to the strongest image edge along its normal
+     → face contour → points by contour geometry (tip = most anterior point, N / Sn = deepest
+     concavities above / below it, G / Ls / Pg = local maxima); seeded by MP where it exists,
+     facing direction from the contour otherwise.
+3. **Thresholds, fixed before running** (errors as % of the marked N–Me distance; 1 % ≈ 1.2 mm):
+   a method is accepted for a point if mean error ≤ 1.0 % and max ≤ 2.5 %; silhouette points
+   must be found on ≥ 90 % of profile photos; nasofrontal and nasolabial angles mean |error| ≤ 3°,
+   max ≤ 6°. If the human repeatability is above 0.7 %, the thresholds are discussed with the
+   owner, not changed silently.
+4. **Report** `tools/lab/accuracy/evaluate.py` → `tools/lab/accuracy/reports/<date>.md` (numbers
+   only, committed) + overlay sheets in `Nice-samples/phase-c/_lab/` (faces, never in git).
+5. Decision for the studio: per view and point, which method the app uses; port the chosen
+   refinement to Kotlin (`:face:geometry` / `:face:engine`) in step 2.
+
+Photos: `me-1` (19, phone camera, cropped ~1000×1300), `me-hard` (12, ~2400×3200); `me-2`,
+`other-1`, `other-2` empty. First MP run: no face on 6 of 9 me-1 profiles and 3 of 5 me-hard
+profiles.
+
+### Step 1 — status (Dec 7, 2026)
+
+- Built: `tools/lab/accuracy/` — `mark.html` (marking tool, checked in a browser: place / drag /
+  skip / zoom / save), `points.py` (point sets, MP indices, thresholds), `silhouette.py`,
+  `detect.py`, `evaluate.py` (checked on synthetic marks only). Lab venv: `%USERPROFILE%
+ice-labenv`.
+- First run on 31 photos (no hand marks yet, so no accuracy numbers):
+  - **MP finds a face on 8 of 17 profiles**; MPC (second pass on a head crop) finds none of the
+    missing ones → MediaPipe alone cannot carry the profile view.
+  - **SIL returns all 9 silhouette points on 17 of 17 profiles**, 0.4–1.7 s per photo in Python on
+    this laptop. By eye: N, K, Prn, Cm, Sn, Ls, Pg, Me sit on the outline where expected; G tends
+    to sit a little high on the forehead. Two photos give a wrong lower face (Ls/Pg on the
+    sweater): `me-1/profile-left-down` (head bent down) and `me-hard/profile-left (2)` (chin
+    close to the sweater) — exactly what the capture guide's pitch check should reject.
+  - Oblique: SIL = MP with the dorsal line snapped to the strongest edge; front: SIL = MPC.
+- **Waiting on the owner**: hand marks for all 31 photos (~30–40 min) + the 4 repeat photos;
+  then `evaluate.py` gives the numbers and the per-point method decision.
+
+### Assumptions (step 1)
+
+1. me-1 photos are cropped to ~1000×1300 (N–Me ≈ 400 px, so 1 % ≈ 4 px); the app's stills will
+   have more pixels per face, so me-1 errors are a pessimistic case.
+2. Soft-tissue menton = where the chin outline has turned 60° from "down" towards the neck; glabella
+   = most anterior point within ~2 cm above the nasion. Both follow the usual definitions as far
+   as an outline allows; the hand marks decide whether they are good enough.
+3. Selfie Segmenter (float16, 250 KB) is listed as Apache 2.0 on its MediaPipe model card; re-check
+   before it ships.
