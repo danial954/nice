@@ -725,3 +725,35 @@ ice-labenv`.
    (on a level head: the most forward point). SIL now uses the same tip rule (it used the most
    forward image column, which slides along a round tip when the head is tilted). The app will
    need a "no hump" result instead of always returning K (follow-up in step 2).
+
+### Step 1 — results (Dec 7, 2026; owner marked all 31 photos + 4 repeats)
+
+Reports: `tools/lab/accuracy/reports/2026-12-07.md` (methods as planned) and `2026-12-07-v2.md`
+(after the fixes below). Errors in % of N–Me (≈ 1.2 mm per 1 %). **No point passes the planned
+thresholds.**
+
+- **Human repeatability** 0.93 % mean (> 0.7 % limit): G 1.8 %, Me 2.5 %, Prn 1.1 %, N 0.7 %, others
+  0.2–0.8 %. Angles: 0–3° between the two passes. → the 1 % point threshold is at the level of the
+  marking noise; per plan this goes to the owner (proposal: mean ≤ 1.5 %, max ≤ 4 %, angles unchanged).
+- **Profile, SIL** (15–17 of 17 found): Sn 0.84 % (max 2.7), Prn 1.8 (median 1.1, one 8.5 outlier),
+  Ls 1.7, Pg 1.8 (median 1.0), N 3.2, Cm 3.4, Me 4.3, G 11 (fails), K/Ac none. Angles: nasofrontal
+  12.7°, nasolabial 8.9° mean. **MP on profiles**: 7 of 17 found, worse on almost every point
+  (Prn 4.5, N 4.8).
+- **Front (MP)**: Sn 1.0–1.3, En 1.5–1.8, N 2.2, Prn 2.5, alae 2.6–3.8 (systematic: index 64/294
+  is the alar base, the marks are at the widest point, ~3 % higher).
+- **Oblique**: 2–4 % on N/Prn/Sn/Me with any method; the edge snap of the dorsal line does not help.
+- **Ac**: MP's 129/358 lie ~9 % from the marked alar crease (on the cheek) → no method yet.
+- Most of the error is **systematic** (definition mismatch), not scatter: e.g. SIL N 3 % too
+  low, Cm 3 % too far forward, MP alae 3 % too low.
+
+Fixes made after seeing the marks (so v2 numbers are optimistic until checked on new photos):
+1. SIL rejects anatomically impossible outlines (`silhouette.PLAUSIBLE`, distances in nose
+   lengths) instead of returning wrong points: the head-down and chin-on-collar photos no longer
+   produce 30–75 % errors (Sn mean 2.4 → 0.84, Pg 9.3 → 1.8).
+2. G: on a flat forehead the outline has no brow bulge; the marks follow the eyebrows (texture).
+   Not solvable from the outline → nasofrontal angle should use a forehead tangent line instead.
+
+Proposed next round (needs owner OK): N as the deepest point under the forehead-tangent/dorsum
+lines, Cm from the curvature break, alar width from the ala edge in the front photo, an
+image-based alar crease (or drop Ac for now); then **validation on new photos of other people**
+(`other-1`, `other-2`), because every rule so far was adjusted on the owner's own photos.

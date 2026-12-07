@@ -199,7 +199,13 @@ def profile_points(chain, facing):
 
     n0 = _argmin_in(a, (s < prn) & (y > y[prn] - 0.5 * d0) & (y < y[prn] - 0.12 * d0))
     if n0 is not None:
-        g = _argmax_in(a, (s < n0) & (y > y[n0] - 0.22 * d0))
+        # Soft-tissue glabella lies ~1.5–2 cm above the nasion: search half a nose length up
+        # (the nose length is first estimated from the deepest point n0).
+        nose0 = np.hypot(*(chain[prn] - chain[n0]))
+        # Lab finding (Dec 7): on a flat forehead the outline has no brow bulge, and the hand
+        # marks put G at the eyebrows (a texture cue). This rule is kept as the baseline; G is not
+        # solved by the outline (see the report).
+        g = _argmax_in(a, (s < n0) & (y > y[n0] - 0.5 * nose0))
         if g is not None:
             out["G"] = chain[g]
             n, _ = _depth(chain, g, prn, back)
@@ -263,6 +269,39 @@ def profile_points(chain, facing):
         turn = np.where(ang >= 60)[0]
         if len(turn):
             out["Me"] = chain[idx[turn[0]]]
+    return plausible(out)
+
+
+# Anatomical distance ranges in nose lengths (N–Prn), for rejecting a wrong outline (head bent
+# down, chin on the collar, hair or hand in the outline). Generous: they exclude failures, not
+# unusual faces. (a, b, min, max): |a–b| / nose must lie in [min, max].
+PLAUSIBLE = [
+    ("Prn", "Cm", 0.05, 0.6),
+    ("Prn", "Sn", 0.2, 0.9),
+    ("Sn", "Ls", 0.15, 0.9),
+    ("Ls", "Pg", 0.5, 1.8),
+    ("Pg", "Me", 0.1, 0.9),
+    ("N", "G", 0.1, 0.9),
+]
+# Points that depend on each other along the outline, top to bottom from the tip.
+_BELOW = ["Cm", "Sn", "Ls", "Pg", "Me"]
+
+
+def plausible(out):
+    """Drops points whose distances are anatomically impossible: the outline was not a face
+    there. A lower point is dropped together with everything below it."""
+    if "N" not in out or "Prn" not in out:
+        return out
+    nose = float(np.hypot(*(np.asarray(out["Prn"]) - np.asarray(out["N"]))))
+    for a, b, lo, hi in PLAUSIBLE:
+        if a in out and b in out:
+            r = float(np.hypot(*(np.asarray(out[a]) - np.asarray(out[b])))) / nose
+            if not lo <= r <= hi:
+                if b in _BELOW:
+                    for c in _BELOW[_BELOW.index(b):]:
+                        out.pop(c, None)
+                else:
+                    out.pop(b, None)
     return out
 
 
