@@ -185,15 +185,15 @@ class StudioScreenshotTest {
             bmp
         }
 
-        /** A head in profile facing +x (the marking tool's schematic, ×4.5). */
+        /** A head in profile facing +x (the marking tool's schematic, ×4), nose clear of the edge. */
         private val profileAnchors = listOf(
             118f to 6f, 136f to 50f, 138f to 72f, 132f to 92f, 149f to 119f, 171f to 141f, 163f to 152f,
             146f to 158f, 151f to 176f, 148f to 186f, 149f to 196f, 138f to 208f, 146f to 228f, 129f to 246f,
             100f to 254f, 92f to 300f, 55f to 300f, 48f to 230f, 36f to 170f, 34f to 110f, 44f to 55f, 70f to 18f,
         )
-        private const val PS = 4.5f
-        private const val PX = 120f
-        private const val PY = 120f
+        private const val PS = 4f
+        private const val PX = 80f
+        private const val PY = 100f
         private fun p(x: Float, y: Float) = Vec2(PX + x * PS, PY + y * PS)
 
         val profileGeometry: StillGeometry by lazy {

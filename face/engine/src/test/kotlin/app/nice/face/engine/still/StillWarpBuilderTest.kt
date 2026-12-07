@@ -63,8 +63,11 @@ class StillWarpBuilderTest {
             val mesh = assertNotNull(builder.build(profile(facing), moderate))
             assertTrue(mesh.deformed)
             assertEquals(1f, mesh.foldScale)
+            // The region is centred on the nose (nasion, tip, subnasale).
             val side = mesh.step * (mesh.size - 1)
-            assertTrue(mesh.x0 >= 0f && mesh.y0 >= 0f && mesh.x0 + side <= 900.5f && mesh.y0 + side <= 1200.5f)
+            val centreX = mesh.x0 + side / 2f
+            val expected = if (facing > 0) (500f + 600f + 540f) / 3f else 900f - (500f + 600f + 540f) / 3f
+            assertTrue(kotlin.math.abs(centreX - expected) < 1f, "region centre $centreX, expected $expected")
         }
     }
 

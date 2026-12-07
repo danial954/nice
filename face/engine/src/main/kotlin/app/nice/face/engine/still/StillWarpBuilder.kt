@@ -16,7 +16,6 @@ import app.nice.procedures.api.ProcedureSelection
 import app.nice.procedures.api.ProfileDeformable
 import app.nice.procedures.api.ProfileGeometry
 import kotlin.math.max
-import kotlin.math.min
 
 /** The three studio views of a capture set. */
 enum class StudioViewKind { FRONT, OBLIQUE, PROFILE }
@@ -111,11 +110,12 @@ class StillWarpBuilder(
         }
         if (fields.isEmpty()) return null
         val sum = ImageField { x, y -> fields.fold(Vec2.ZERO) { acc, f -> acc + f.displacement(x, y) } }
+        // Centred on the nose and not clamped to the still: a region cut by the image edge would
+        // pin its border through the nose when the tip is close to the edge. Outside the still the
+        // region is empty and the field there is faded out.
         val centre = (n + tip + sn) / 3f
-        val side = min(2f * radiusMm * pxPerMm, min(still.width, still.height).toFloat())
-        val x0 = (centre.x - side / 2f).coerceIn(0f, still.width - side)
-        val y0 = (centre.y - side / 2f).coerceIn(0f, still.height - side)
-        return gridWarp.build(WarpRegion(x0, y0, side), sum)
+        val side = 2f * radiusMm * pxPerMm
+        return gridWarp.build(WarpRegion(centre.x - side / 2f, centre.y - side / 2f, side), sum)
     }
 
     private companion object {

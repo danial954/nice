@@ -100,6 +100,17 @@ class RhinoplastyProfileTest {
     }
 
     @Test
+    fun tipRotationTurnsOnlyTheTipNotTheDorsum() {
+        // Owner build check (Dec 7): a rotation weight that reached up the dorsum pulled the
+        // middle of the dorsum back and turned every style into a scoop.
+        val n = Vec2(500f, 400f); val tip = Vec2(600f, 560f)
+        for (t in listOf(0.3f, 0.5f)) {
+            val onDorsum = n + (tip - n) * t
+            assertTrue(move(onDorsum, Rhinoplasty.TIP_ROTATION to 15f).length < 0.3f * px, "dorsum at $t moved")
+        }
+    }
+
+    @Test
     fun tipRotationLeavesTheDorsumAndTheLipBelow() {
         assertTrue(move(Vec2(500f, 400f), Rhinoplasty.TIP_ROTATION to 15f).length < 0.1f * px, "nasion moved")
         val lipBelow = Vec2(540f, 600f) - up * (12f * px)

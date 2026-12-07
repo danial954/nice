@@ -829,3 +829,15 @@ Assumptions (C1):
 - Threshold proposal (1.5 % / 4 %) still open; validation on other people's photos.
 - Not in C1: before/after split slider, saving looks, style templates by a surgeon, realism
   layer (phase D), oblique view uses the 3D fields only (no profile-outline help yet).
+
+### C1 review before the APK (Dec 7, 2026)
+
+- The before/after screenshot (`studio_warp_before_after`) showed a wrong profile edit: the tip
+  rotation weight reached up the dorsum (from 0.35 of the nasion–tip height), so turning the tip
+  up also pulled the middle of the dorsum back; with the hump reduction every style became a deep
+  scoop, and the warp region, clamped to the still, pinned its border through a tip near the
+  image edge. Fixed: rotation acts from 0.55 (full at 0.95) of the height — the supratip takes up
+  the change; the region is no longer clamped. A local CPU renderer (scratch build) was used to
+  check each parameter on the synthetic head; regression test `tipRotationTurnsOnlyTheTipNotTheDorsum`.
+- Note: on a straight dorsum (no hump, like the owner's) the hump slider makes the dorsum slightly
+  concave — physically what taking bone off a straight dorsum does; the styles keep it.
