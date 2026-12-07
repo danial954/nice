@@ -124,3 +124,35 @@ release; the ML gate result is known around week 8–10.
    reference for phase A.
 4. Consulting surgeon for the style definitions (and later real before/after data).
 5. Whether to apply for the AI-HQ / LabZent grants.
+
+## 8. Revision v2.1 (Dec 6, 2026, owner decision) — overrides D5, part of D8 and §4–§5 above
+
+- **Distillation is postponed.** No Ferdowsi GPU in stock and no sign it frees up. Launch with a
+  hosted generative image model; revisit distillation (§4) only once there are enough users,
+  API cost exceeds a ceiling, or the provider proves unstable. Training GPUs may then be rented
+  abroad (training only; synthetic data; never user photos).
+- **Layer 2 (D4) via an API** behind `RealismEngine`. The owner has an API key for an **Iranian
+  provider that offers GPT Image 2.6** (Rial billing). Start with that provider; keep the
+  interface provider-agnostic and allow a second provider as fallback.
+  - The API key never goes into the APK or the repository. Requests go through a small relay
+    server of ours (VPS in Iran, no GPU): auth (e.g. SMS code), per-user daily quota, provider
+    fallback, no image storage.
+  - Sliders never call the API: the instant preview is our on-device warp; only "make it real"
+    sends one request. Cache results.
+- **Privacy (replaces D8's server clause):** the provider likely forwards to a foreign model, so
+  the consent text must say the mid-face crop may be processed outside Iran by a third party and
+  is not stored by Nice. Send only the crop, after explicit consent.
+- **Findings from manual tests on Infinall (owner account, synthetic faces, Low quality):**
+  - GPT Image 2 makes a visible, natural nose change but **re-renders the whole image** (mean
+    abs pixel diff vs. input: 22 global, 30 background — framing shift, lighter background,
+    smoother skin, iris/lip colour changes).
+  - FLUX.2 Pro keeps the image intact (diff ≈ 3) but **barely changes the nose** (nose diff ≈
+    background noise), even with a firm prompt (not measured).
+  - ⇒ D4 is confirmed: our geometry sets the target shape; the model output is used **only
+    inside the nose mask** and composited onto the original; then the landmark check.
+  - Infinall has no public API → not usable in production. Samples (not in git):
+    `Documents\Nice-samples\infinall-test`.
+- **Roadmap v2.1 (app track only):** B guided capture → C photo studio (warp on stills, styles,
+  sliders; demoable without AI) → D realism via API (`RealismEngine`, relay server, consent,
+  mask composite, landmark check; pick the model with ~20 of the owner's own samples) →
+  E compare / save / export → F clinics → G polish + Cafe Bazaar release.
