@@ -604,3 +604,15 @@ Write the short phase-B plan first (REVISION_V2 D2), then implement; APK for the
 - Optional recorded Persian voice prompts (owner's voice or a speaker) instead of TTS.
 - This laptop cannot reach dl.google.com (Google Maven answers 404 from Iran), so Android
   modules build only in CI / the cloud environment; pure modules and the lab run locally.
+
+### Owner test 1 (Dec 7, 2026, Redmi Note 12 Pro, alone mode)
+
+- The sweep worked end to end (front, obliques, blind right profile marked "angle not verified").
+- **Bug, fixed**: after "continue" / back to home, reopening capture showed an empty set — the
+  stills were still on disk, but the new ViewModel never loaded the saved set, and the last
+  save was launched in `viewModelScope` (cancelled when the screen closed). Now the latest set
+  is restored into the review on open, and saving is synchronous (one small JSON file).
+- Stills are intentionally not in the phone's gallery (privacy); saving/exporting to the gallery
+  belongs to phase E (export).
+- The APK (33 MB, MediaPipe native code for two ABIs) exceeds the 30 MB file-sharing limit; sent
+  zipped (24.5 MB). Size reduction (ABI splits / App Bundle) → phase G.

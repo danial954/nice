@@ -88,7 +88,29 @@ internal class CaptureViewModel @Inject constructor(
     private val pending = HashMap<Long, File>()
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { store.deleteUnfinished() }
+        // Small directory listing + one JSON file: done before the screen can create a new set,
+        // so the clean-up can never race with it.
+        store.deleteUnfinished()
+        store.latest()?.let(::restore)
+    }
+
+    /** Reopens the last saved set in the review, so stills survive leaving the screen. */
+    private fun restore(record: CaptureSetRecord) {
+        val shots = record.shots.mapNotNull { shot ->
+            val view = CaptureView.entries.firstOrNull { it.name == shot.view } ?: return@mapNotNull null
+            val file = store.file(record.id, shot).takeIf { it.exists() } ?: return@mapNotNull null
+            view to ShotUi(view, file, shot)
+        }.toMap()
+        if (shots.isEmpty()) return
+        setId = record.id
+        createdAt = record.createdAtMillis
+        _state.update {
+            it.copy(
+                stage = CaptureStage.REVIEW,
+                mode = CaptureMode.entries.firstOrNull { m -> m.name == record.mode },
+                shots = shots,
+            )
+        }
     }
 
     /** Starts a full sweep in [mode]. */
@@ -324,8 +346,9 @@ internal class CaptureViewModel @Inject constructor(
             mode = s.mode?.name ?: GALLERY_MODE,
             shots = s.shots.values.map { it.record },
         )
-        // No pruning here: a gallery import may be writing a still that is not listed yet.
-        viewModelScope.launch(Dispatchers.IO) { store.save(record, prune = false) }
+        // Synchronous (one small JSON file): a launched save could be cancelled when the screen
+        // closes right after "continue". No pruning: a gallery import may be writing a still.
+        runCatching { store.save(record, prune = false) }
     }
 
     private fun stopCamera() {
