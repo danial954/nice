@@ -616,3 +616,12 @@ Write the short phase-B plan first (REVISION_V2 D2), then implement; APK for the
   belongs to phase E (export).
 - The APK (33 MB, MediaPipe native code for two ABIs) exceeds the 30 MB file-sharing limit; sent
   zipped (24.5 MB). Size reduction (ABI splits / App Bundle) → phase G.
+
+## Business model (Dec 7, 2026)
+
+Competitor scan (Cafe Bazaar, Myket, web) and the staged revenue plan are in
+`docs/BUSINESS_MODEL.md`: realism credits (freemium, Bazaar in-app billing) → clinic referral →
+clinic edition (B2B); no ads, no data sales. Work items added to phases D (SMS login, quota,
+cost-per-render log), E (consultation PDF), F (consultation request with per-clinic consent) and
+G (in-app billing, terms/privacy screens). Pending owner decisions: legal check on paid leads,
+pilot clinics, the provider's Rial price per render.

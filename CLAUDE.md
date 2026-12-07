@@ -12,6 +12,8 @@ Read before doing anything:
 3. `ARCHITECTURE.md` — modules, interfaces, how to add a procedure.
 4. `docs/design/DESIGN_DIRECTION.md` + `docs/design/mockup-v1.png` — target visual design.
 5. `docs/B2B_PROVIDERS.md` — planned barbershop / beauty-salon expansion.
+6. `docs/BUSINESS_MODEL.md` — competitors, revenue plan by stage, and the work items it adds to
+   phases D–G.
 
 Working rules (from the spec):
 - Work strictly phase by phase. Start the next phase only after the owner approved the
