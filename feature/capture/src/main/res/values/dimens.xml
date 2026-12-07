@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Face guide on the camera: oval width as a fraction of the screen width, height / width. -->
+    <item name="capture_guide_width_fraction" format="float" type="dimen">0.62</item>
+    <item name="capture_guide_aspect" format="float" type="dimen">1.32</item>
+    <dimen name="capture_guide_stroke">3dp</dimen>
+    <dimen name="capture_guide_progress_stroke">6dp</dimen>
+    <!-- Review thumbnails: height / width (stills are 3:4 portrait). -->
+    <item name="capture_thumb_aspect" format="float" type="dimen">1.333</item>
+    <!-- Long side (px) of the decoded review thumbnails. -->
+    <integer name="capture_thumb_long_side">720</integer>
+    <!-- Shutter flash length (ms) and peak opacity. -->
+    <integer name="capture_flash_millis">220</integer>
+    <item name="capture_flash_alpha" format="float" type="dimen">0.7</item>
+    <!-- Tone volume (0–100) of the capture beeps for the person being photographed. -->
+    <integer name="capture_tone_volume">70</integer>
+</resources>

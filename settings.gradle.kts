@@ -33,6 +33,7 @@ include(":core:designsystem")
 include(":core:testing")
 
 include(":face:engine")
+include(":face:capture")
 include(":face:geometry")
 
 include(":procedures:api")

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English placeholder: Persian is the only shipped language in the MVP. -->
+<resources>
+    <string name="capture_title">Photos</string>
+    <string name="capture_mode_helper_title">With a helper</string>
+    <string name="capture_mode_alone_title">Alone</string>
+    <string name="capture_mode_gallery_title">From gallery</string>
+    <string name="capture_view_front">Front</string>
+    <string name="capture_view_oblique_right">Right oblique</string>
+    <string name="capture_view_profile_right">Right profile</string>
+    <string name="capture_view_oblique_left">Left oblique</string>
+    <string name="capture_view_profile_left">Left profile</string>
+    <string name="capture_do_hold_alone">Hold still</string>
+    <string name="capture_review_title">Review photos</string>
+    <string name="capture_review_continue">Continue</string>
+</resources>

@@ -9,8 +9,8 @@ class FacePoseTest {
      * The canonical face as a camera would see it: turned by [yaw] about the vertical axis, then
      * into image space (y down, z away), [scale] pixels per centimetre, centred at (320, 240).
      */
-    private fun observed(yaw: Float = 0f, pitch: Float = 0f, scale: Float = 40f): FloatArray {
-        val pose = Mat4.rotationX(180f) * Mat4.rotationY(yaw) * Mat4.rotationX(pitch)
+    private fun observed(yaw: Float = 0f, pitch: Float = 0f, roll: Float = 0f, scale: Float = 40f): FloatArray {
+        val pose = Mat4.rotationX(180f) * Mat4.rotationY(yaw) * Mat4.rotationX(pitch) * Mat4.rotationZ(roll)
         val out = FloatArray(CanonicalFaceMesh.VERTEX_COUNT * 3)
         for (i in 0 until CanonicalFaceMesh.VERTEX_COUNT) {
             val p = pose.transformDirection(CanonicalFaceMesh.vertex(i)) * scale + Vec3(320f, 240f, 0f)
@@ -42,6 +42,15 @@ class FacePoseTest {
         assertNear(30f, assertNotNull(FacePose.fit(observed(yaw = 30f))).yawDegrees, 0.05f)
         assertNear(-80f, assertNotNull(FacePose.fit(observed(yaw = -80f))).yawDegrees, 0.05f)
         assertNear(15f, assertNotNull(FacePose.fit(observed(pitch = -15f))).pitchDegrees, 0.05f)
+    }
+
+    @Test
+    fun measuresRoll() {
+        // Rolling about the face's own Z by +12° lifts the subject's left side: roll −12°.
+        val pose = assertNotNull(FacePose.fit(observed(roll = 12f)))
+        assertNear(-12f, pose.rollDegrees, 0.05f)
+        assertNear(0f, pose.yawDegrees, 0.05f)
+        assertNear(8f, assertNotNull(FacePose.fit(observed(yaw = 40f, roll = -8f))).rollDegrees, 0.05f)
     }
 
     @Test

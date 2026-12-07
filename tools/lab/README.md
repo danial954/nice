@@ -15,3 +15,17 @@ python3 -m venv /tmp/labenv && /tmp/labenv/bin/pip install mediapipe numpy pillo
 
 MediaPipe on Linux needs `libgles2` and `libegl1`. The test log prints, per scenario, flipped
 triangles, the stretch range and the fold-guard scale.
+
+## Capture lab (phase B)
+
+Runs the real guided-capture rules (`:face:capture`) on still photos: pose, view, framing,
+iris distance, light, sharpness, expression and the issues the app would show.
+
+```bash
+# 1. Landmarks + blendshapes of camera stills (un-mirrored, EXIF-rotated):
+python -I tools/lab/capture_landmarks.py face/engine/src/main/assets/face_landmarker.task <dir> <photos>/*.jpg
+# 2. Optional: photo folder and the camera's 35 mm-equivalent focal length, for light/sharpness/distance:
+echo "<photos>|24" > <dir>/photos.txt
+# 3. Report:
+./gradlew :face:capture:test --tests '*CaptureLab*' -PniceLab=<dir> --rerun
+```

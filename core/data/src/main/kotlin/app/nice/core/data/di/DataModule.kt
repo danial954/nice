@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.nice.core.common.dispatchers.Dispatcher
 import app.nice.core.common.dispatchers.NiceDispatchers
+import app.nice.core.data.capture.CaptureStore
 import app.nice.core.data.prefs.DataStoreUserPreferencesRepository
 import app.nice.core.data.prefs.UserPreferencesRepository
 import dagger.Binds
@@ -15,6 +16,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +32,13 @@ internal abstract class DataBindingsModule {
 @InstallIn(SingletonComponent::class)
 internal object DataProvidersModule {
     private const val SETTINGS_FILE = "nice_settings"
+    private const val CAPTURES_DIR = "captures"
+
+    /** Capture sets live in app-private files only (excluded from backup). */
+    @Provides
+    @Singleton
+    fun provideCaptureStore(@ApplicationContext context: Context): CaptureStore =
+        CaptureStore(File(context.filesDir, CAPTURES_DIR))
 
     @Provides
     @Singleton

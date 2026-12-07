@@ -14,7 +14,8 @@ iOS or cross-platform shell.
 :core:data                repositories, DataStore (settings); Room + network from later phases
 :core:testing             test-only: Roborazzi/Robolectric screenshot helpers (captureNiceScreen)
 :core:config              remote config + feature flags (phase 7)
-:face:geometry            pure Kotlin: Vec2/Vec3/Mat4, falloff, angles (+ measurements later)
+:face:geometry            pure Kotlin: Vec2/Vec3/Mat4, falloff, angles, FacePose (+ measurements later)
+:face:capture             pure Kotlin: guided-capture rules (views, quality checks, distance, sweep)
 :face:engine              camera, MediaPipe, smoothing, mesh, shaders, export (no Compose!)
 :procedures:api           pure Kotlin: the Procedure plugin contract + ProcedureRegistry
 :procedures:rhinoplasty   the only MVP procedure (phase 3)
@@ -22,7 +23,9 @@ iOS or cross-platform shell.
 :feature:settings         theme, about, (debug) design-system gallery
 :feature:clinics          Clinics tab (placeholder until phase 8)
 :feature:info             "More" tab (placeholder) and procedure info (phase 7)
-:feature:onboarding|capture|studio|compare|info|clinics   placeholders, filled in phases 3–8
+:feature:capture          guided capture: intro, camera sweep, review (phase B)
+:feature:studio           live studio of phases 2–3 (replaced by the photo studio in phase C)
+:feature:onboarding|compare   placeholders, filled in later phases
 ```
 
 Dependency rules:
@@ -106,17 +109,58 @@ Guided capture (live camera, landmarks for checks only)
   ─► best frames: front / ¾ / profile (full resolution)
   ─► Layer 1, geometry (on device): landmarks on the full-res crop, profile silhouette snap,
      style template + sliders ─► target nose shape ─► grid warp (instant preview)
-  ─► Layer 2, RealismEngine: refine only inside the nose mask, conditioned on the warp
-       • OnDeviceRealismEngine  — distilled LiteRT model (≤ 5 s, ≤ 60 MB)   [default]
-       • ServerRealismEngine    — open teacher model on Ferdowsi Cloud GPU  [fallback]
+  ─► Layer 2, RealismEngine (v2.1: a hosted image model via our relay server; on-device
+     distillation postponed): refine only inside the nose mask, conditioned on the warp
   ─► composite inside the mask only ─► landmark check against the target shape
   ─► studio (styles, intensity, fine-tune, before/after) ─► looks / export / morph clip
 ```
 
 Reused from phases 2–3: `FaceTracker` (capture checks), `RigidFit` / `FacePose`, the grid warp
 and fold guard of `DeformationEngine`, procedure JSON and the rhinoplasty fields, `tools/lab`.
-Module changes (planned, not yet made): `:feature:capture` (video sweep), studio works on stills,
-a `RealismEngine` interface in `:face:engine` with on-device and server implementations.
+Still to come: the photo studio on stills (phase C) and the `RealismEngine` interface (phase D).
+
+## Guided capture (phase B)
+
+```
+CaptureCamera (front or rear lens, zoom)          ── 4:3 preview ──► PreviewView (FILL_CENTER)
+   ├─ 4:3 VGA analysis ─► FaceTracker (mirrorX for the front lens only, blendshapes, face-crop
+   │                       light/sharpness) ─► FaceFrame
+   └─ full-res 4:3 ImageCapture ─► JPEG (EXIF orientation, never mirrored) in CaptureStore
+CaptureViewModel, every ~33 ms: FaceFrame ─► FaceMeasurer (yaw/pitch/roll, box, iris)
+   + DistanceEstimator (iris 11.7 mm, focal length from the lens) ─► FrameSample
+   ─► SweepController.onFrame ─► SweepStatus (target view, turn, issues, hold, trigger)
+trigger ─► takePicture ─► StillAnalyzer (Face Landmarker IMAGE mode on the still, crop stats)
+   ─► SweepController.onStill ─► accept / retry ─► next view … ─► review
+```
+
+- **`:face:capture`** (pure Kotlin, unit-tested on synthetic faces turned from the canonical
+  mesh): `CaptureView` (named by the side of the face shown; right views have positive yaw =
+  the subject turned to their own left), `CaptureSpec` (every threshold, from the resource
+  `capture.json`: view yaw windows, pitch/roll, framing, distance per mode, light, expression,
+  motion, profile fallback, still checks, lens + zoom per mode), `FaceMeasurer`,
+  `DistanceEstimator`, `ImageQuality` (area-averaged luma crop → mean, left/right balance,
+  Laplacian-variance sharpness), `QualityRules` (prioritised `CaptureIssue`s),
+  `ViewClassifier` (gallery photos) and `SweepController` (the state machine).
+- **Profile fallback**: Face Landmarker finds no face in a full profile (owner's sample photos,
+  any crop or scale). If tracking is lost right after the head had turned ≥ 40° towards a
+  profile target, the sweep holds for `profile.holdMillis` and shoots; the still is accepted
+  unless a face turned less than the window is found in it, and is marked `poseVerified =
+  false`. The photo studio refines the profile from the silhouette (phase C).
+- **Stills**: the analysis frame and the still share the field of view, so the last tracked face
+  box (un-mirrored) locates the face in a blind profile still for the sharpness check. A
+  blurry still is retried; after `maxAttempts` the sharpest pose-correct one is kept
+  (`lowQuality`).
+- **Modes**: helper = rear camera, zoom 2×, about 1 m (recommended); alone = front camera with a
+  perspective warning below the recommended distance. Instructions exist in both phrasings
+  (to the user / to the helper). Feedback: haptics, beeps (`ToneGenerator`), Persian TTS only
+  if the phone has a Persian voice.
+- **Storage**: `CaptureStore` (`:core:data`) writes `files/captures/<id>/` (JPEGs + `set.json`
+  with view, source, pose, distance, sharpness, flags). App-private only; backup excluded;
+  unfinished sessions are deleted on the next start.
+- **Gallery import**: per view slot via the system photo picker (no permission), checked with
+  `ViewClassifier`; kept with a "lower accuracy" label, a mismatch is a warning.
+- **Lab**: `tools/lab/capture_landmarks.py` + `CaptureLab` (`:face:capture`, `-PniceLab=<dir>`)
+  run the real rules on photos off-device; photos and landmark files never enter git.
 
 ## Face pipeline (phases 2–3, live — superseded as the product path)
 

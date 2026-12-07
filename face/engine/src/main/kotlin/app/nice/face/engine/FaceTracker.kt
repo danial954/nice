@@ -6,8 +6,12 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import app.nice.face.capture.FaceImageStats
+import app.nice.face.capture.ImageQuality
+import app.nice.face.capture.NormBox
 import app.nice.face.geometry.OneEuroFilterBank
 import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
@@ -64,6 +68,7 @@ class FaceTracker(
     @Volatile private var requestedDelegate: EngineDelegate = selector.current
     private var input: Bitmap? = null
     private var packed: ByteBuffer? = null
+    private var cropPixels: IntArray? = null
     @Volatile private var closed = false
 
     // Detector state: busy from detectAsync until its result or error; waiters use idleLock.
@@ -209,6 +214,10 @@ class FaceTracker(
         val detectionMillis = (now - sentAtNanos) / NANOS_PER_MILLI
         val imageWidth = frameWidth
         val imageHeight = frameHeight
+        // Before markIdle: the analysis thread may overwrite the input bitmap once it is idle.
+        val faceStats = config.faceStatsWidth?.let { width ->
+            result.faceLandmarks().firstOrNull()?.let { faceCropStats(it, width) }
+        }
         updateStats(now, detectionMillis)
         sentDelegate?.let { used ->
             synchronized(selectorLock) { selector.onDetection(used, detectionMillis) }?.let { requestedDelegate = it }
@@ -223,9 +232,10 @@ class FaceTracker(
         }
         val width = imageWidth.toFloat()
         val height = imageHeight.toFloat()
+        val mirror = config.mirrorX
         val points = FloatArray(face.size * 3)
         face.forEachIndexed { i, landmark ->
-            points[i * 3] = (1f - landmark.x()) * width // mirrored, like the preview
+            points[i * 3] = (if (mirror) 1f - landmark.x() else landmark.x()) * width // like the preview
             points[i * 3 + 1] = landmark.y() * height
             points[i * 3 + 2] = landmark.z() * width
         }
@@ -237,13 +247,43 @@ class FaceTracker(
         } else {
             null
         }
+        val blendshapes = if (config.outputBlendshapes) {
+            result.faceBlendshapes().orElse(null)?.firstOrNull()?.associate { it.categoryName() to it.score() }
+        } else {
+            null
+        }
         _frames.value = FaceFrame(
             points = points,
             imageWidth = imageWidth,
             imageHeight = imageHeight,
             transform = transform,
             timestampMillis = result.timestampMs(),
+            mirrored = mirror,
+            blendshapes = blendshapes,
+            faceStats = faceStats,
         )
+    }
+
+    /** Light and sharpness of the face's bounding box in the input bitmap (analysis thread idle). */
+    private fun faceCropStats(face: List<NormalizedLandmark>, targetWidth: Int): FaceImageStats? {
+        val bitmap = input ?: return null
+        var minX = 1f
+        var minY = 1f
+        var maxX = 0f
+        var maxY = 0f
+        for (i in 0 until minOf(face.size, FACE_POINTS)) {
+            val p = face[i]
+            minX = minOf(minX, p.x()); maxX = maxOf(maxX, p.x())
+            minY = minOf(minY, p.y()); maxY = maxOf(maxY, p.y())
+        }
+        val x0 = (minX.coerceIn(0f, 1f) * bitmap.width).toInt()
+        val y0 = (minY.coerceIn(0f, 1f) * bitmap.height).toInt()
+        val w = (maxX.coerceIn(0f, 1f) * bitmap.width).toInt() - x0
+        val h = (maxY.coerceIn(0f, 1f) * bitmap.height).toInt() - y0
+        if (w < 2 || h < 2) return null
+        val pixels = cropPixels?.takeIf { it.size >= w * h } ?: IntArray(w * h).also { cropPixels = it }
+        bitmap.getPixels(pixels, 0, w, x0, y0, w, h)
+        return ImageQuality.sampleLuma(pixels, w, h, FULL_BOX, targetWidth)?.analyze()
     }
 
     private fun updateStats(now: Long, detection: Float) {
@@ -320,6 +360,8 @@ class FaceTracker(
         const val MILLIS_PER_SECOND = 1000.0
         const val NANOS_PER_MILLI = 1_000_000f
         const val CAMERA_FPS_STEP = 0.5f
+        const val FACE_POINTS = 468
+        val FULL_BOX = NormBox(0f, 0f, 1f, 1f)
     }
 }
 

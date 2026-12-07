@@ -24,6 +24,16 @@ data class FaceTrackerConfig(
     /** Expression blendshapes; only the capture guide uses them (neutral-expression check). */
     val outputBlendshapes: Boolean = false,
     /**
+     * Mirror landmark x like a selfie preview (front camera). The rear camera's preview is not
+     * mirrored, so capture with the rear camera turns this off.
+     */
+    val mirrorX: Boolean = true,
+    /**
+     * Light and sharpness of the face crop per detection ([FaceFrame.faceStats]), resampled to
+     * this width; null = off (only the capture guide uses it).
+     */
+    val faceStatsWidth: Int? = null,
+    /**
      * What happens to a camera frame that arrives while a detection is still running. WAIT is
      * the default: measured on a Redmi Note 12 Pro (GPU) it gave 30 detections/s at 28 ms
      * against 14–19/s with DROP, because the detector never idles and the GPU stays clocked up.

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "sequence": ["FRONT", "OBLIQUE_RIGHT", "PROFILE_RIGHT", "OBLIQUE_LEFT"],
+  "required": ["FRONT", "PROFILE_RIGHT"],
+  "views": {
+    "FRONT":         { "yawMin": -6,   "yawMax": 6,   "maxPitchDeg": 10, "maxRollDeg": 6,  "checkLightBalance": true,  "checkEyes": true },
+    "OBLIQUE_RIGHT": { "yawMin": 25,   "yawMax": 50,  "maxPitchDeg": 12, "maxRollDeg": 8,  "checkLightBalance": false, "checkEyes": true },
+    "PROFILE_RIGHT": { "yawMin": 65,   "yawMax": 120, "maxPitchDeg": 15, "maxRollDeg": 12, "checkLightBalance": false, "checkEyes": false },
+    "OBLIQUE_LEFT":  { "yawMin": -50,  "yawMax": -25, "maxPitchDeg": 12, "maxRollDeg": 8,  "checkLightBalance": false, "checkEyes": true },
+    "PROFILE_LEFT":  { "yawMin": -120, "yawMax": -65, "maxPitchDeg": 15, "maxRollDeg": 12, "checkLightBalance": false, "checkEyes": false }
+  },
+  "framing": { "minFaceHeight": 0.16, "maxFaceHeight": 0.6, "maxCentreOffset": 0.18 },
+  "distanceMm": {
+    "HELPER": { "min": 650, "recommended": 850, "max": 2200 },
+    "ALONE":  { "min": 280, "recommended": 450, "max": 1000 }
+  },
+  "irisDiameterMm": 11.7,
+  "light": { "minLuma": 55, "maxLuma": 220, "maxImbalance": 0.3 },
+  "expression": { "maxSmile": 0.4, "maxJawOpen": 0.3, "maxBlink": 0.6 },
+  "motion": { "maxYawSpeedDegPerS": 30, "holdMillis": 500, "speedSmoothing": 0.3 },
+  "profile": { "lostAfterYawDeg": 40, "lostWithinMillis": 1500, "holdMillis": 1200 },
+  "still": { "yawSlackDeg": 8, "minSharpness": 50, "maxAttempts": 3, "analysisLongSide": 2048, "cropSampleWidth": 256 },
+  "camera": {
+    "HELPER": { "lens": "BACK",  "zoomRatio": 2.0 },
+    "ALONE":  { "lens": "FRONT", "zoomRatio": 1.0 }
+  }
+}

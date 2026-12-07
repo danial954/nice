@@ -507,3 +507,100 @@ acceptable.
 Branch note: the phase-3 work lived only on branch `ccr-f7ef6c08-x7h31p`; it was fast-forwarded
 into `ccr-12928d77-u6qr9z` together with this revision. `main` is still at phase 2 until the owner
 approves merging.
+
+## Revision v2.1 (Dec 6, 2026) — current state
+
+See `docs/REVISION_V2.md` §8. Distillation postponed; layer 2 via an API (owner has a key for an
+Iranian provider offering GPT Image 2.6; key stays out of the APK and the repo, behind our relay
+server). Infinall tests confirmed the mask-composite design (GPT Image 2 redraws the whole image,
+FLUX.2 Pro hardly edits the nose). ML phase A is closed; no Ferdowsi spend (0 Toman).
+
+### Current phase: **B — guided capture** (see below)
+Write the short phase-B plan first (REVISION_V2 D2), then implement; APK for the owner's phone.
+
+## Phase B — Guided capture (REVISION_V2 D2, §8)
+
+### Plan
+
+1. **Pure capture logic** (`:face:geometry`, package `capture`, unit-tested on synthetic faces
+   rotated from the canonical mesh): `CaptureView` (front, oblique R/L, profile R — named by the
+   side of the face shown), view classification from yaw/pitch/roll, iris-based distance
+   estimate, image quality on luma (brightness, left/right balance, Laplacian sharpness),
+   prioritised `CaptureIssue`s, and the `SweepController` state machine (step order, hold
+   time, trigger, still verification, retries, best still per view). Every threshold lives in
+   `assets/capture/capture.json` (`CaptureSpec`).
+2. **Engine**: `FaceTracker` gains un-mirrored mode (rear camera), blendshapes and per-frame
+   face-crop stats; `CaptureCamera` binds front or rear camera with Preview + VGA analysis +
+   full-resolution `ImageCapture`, zoom (2× in helper mode) and the focal length for the
+   distance estimate; `StillAnalyzer` runs Face Landmarker (IMAGE mode) on the full-res still
+   to verify view and sharpness (also used for gallery import).
+3. **Storage**: `CaptureStore` (`:core:data`) — JPEGs + JSON metadata in app-private storage
+   only (never the gallery); the latest set is what phase C will open.
+4. **UI** (`:feature:capture`): intro (helper mode recommended / alone / gallery, short tips),
+   camera permission, guided capture (face guide, one big instruction, view progress, the most
+   important issue, shutter flash + haptic + tone, Persian TTS only if the phone has a Persian
+   voice), review (four views, retake per view, "lower accuracy" label for gallery photos).
+   Home CTA opens capture; the live studio stays in the code until phase C replaces it.
+5. **Lab check** on the owner's 9 sample photos (landmarks off-device, never committed) to
+   calibrate the yaw windows, especially profile.
+6. Screenshot tests for every new screen, `test lint assembleDebug`, PROGRESS/ARCHITECTURE,
+   commit to `main` → CI APK for the owner.
+
+### Done
+
+- **`:face:capture`** (new pure-Kotlin module, 40+ unit tests on synthetic faces): `CaptureView`,
+  `CaptureSpec` + `capture.json` (all thresholds), `FaceMeasurer` (yaw/pitch/roll, box, iris),
+  `DistanceEstimator` (iris 11.7 mm + lens focal length), `ImageQuality` (luma, left/right
+  balance, Laplacian sharpness on an area-averaged crop), `QualityRules` (16 prioritised
+  issues), `ViewClassifier`, `SweepController` (hold → trigger → still verification → retry or
+  accept; sharpest-of-N fallback; blind profile hold). `FacePose` gained roll (`Mat4.rotationZ`).
+- **Engine**: `FaceTracker` options `mirrorX` (rear camera), blendshapes into `FaceFrame`, and
+  per-detection face-crop light/sharpness (computed before the detector is released, so the
+  reused bitmap cannot be overwritten). New `CaptureCamera` (front/rear, preview + VGA analysis
+  + full-res `ImageCapture`, zoom clamped to the lens, focal length in pixels) and
+  `StillAnalyzer` (EXIF-upright decode, Face Landmarker IMAGE mode on CPU, crop stats).
+- **Storage**: `CaptureStore` in `:core:data` (app-private `files/captures/<id>/`, JPEG +
+  `set.json`, atomic writes, unfinished sessions removed), with tests.
+- **UI** `:feature:capture`: intro (helper recommended / alone / gallery, tips, privacy line),
+  camera permission, guided camera (oval guide that fills while holding, one big instruction in
+  user or helper phrasing, top issue, view progress pills, shutter flash, haptics, beeps,
+  Persian TTS when available, portrait lock, debug read-out `dist · sharp · luma · yaw`),
+  review (2×2 views, badges gallery / slightly blurry / angle not verified, retake per view,
+  gallery per view, mismatch warning, continue needs the required views). Home CTA → capture.
+  Screenshot tests for every state; unit test of the status → text mapping.
+- **Lab** on the owner's 9 photos (rear camera, 24 mm eq., `Documents\Nice-samples\camera-images`,
+  not in git): front yaw 1.6°; obliques 27.5° / −28.7° / 35.9°; look up pitch +27 →
+  "lower chin", look down −39 → "raise chin"; iris distance 35–44 cm (consistent with the face
+  height in frame), so helper mode would say "too close" — the photos are arm's-length shots;
+  sharpness of the sharp photos 235–310; **both full profiles: no face detected** (any crop or
+  scale, IMAGE and VIDEO mode) → the blind-profile fallback.
+
+### Assumptions (simplest reasonable interpretation)
+
+1. **"Video sweep" = live tracking during one continuous head turn + automatic full-resolution
+   stills** at the target poses (brief pause at each), not a recorded video: stills are sharper
+   and 12–50 MP instead of video frames, the user experience is the same sweep.
+2. Views: front, right oblique, right profile, left oblique (one profile, as in the usual
+   rhinoplasty set; a left profile is one line in `capture.json`). Required to continue: front +
+   right profile.
+3. Oblique window 25–50°: MediaPipe-based yaw reads lower than the visual angle (the owner's
+   "three-quarter" photos measure 28–36°).
+4. Helper mode: rear camera, 2× zoom, distance 65–220 cm (warning below 85 cm). Alone: front
+   camera, blocked below 28 cm, perspective warning below 45 cm.
+5. Voice prompts: Android has no Persian voice on many phones, so feedback is beeps + haptics +
+   large on-screen text; Persian TTS is used only when the phone offers it.
+6. Gallery photos are imported per view slot and labelled "lower accuracy"; a photo that does
+   not look like the chosen view gives a warning but is kept (the owner decides).
+7. The live studio stays in the code but is no longer reachable from Home; the photo studio of
+   phase C replaces it. Until then "continue" saves the set and says so.
+8. Still sharpness floor 50 (sharp sample photos score 235–310); to be checked on the phone.
+
+### Open
+
+- Owner test on the phone (helper and alone): thresholds (sharpness, hold time, yaw speed, the
+  40° profile-loss rule) from the debug read-out; does live tracking reach the profile window
+  or does the blind fallback always fire?
+- Phase C needs the profile outline from the silhouette (no landmarks in full profile).
+- Optional recorded Persian voice prompts (owner's voice or a speaker) instead of TTS.
+- This laptop cannot reach dl.google.com (Google Maven answers 404 from Iran), so Android
+  modules build only in CI / the cloud environment; pure modules and the lab run locally.

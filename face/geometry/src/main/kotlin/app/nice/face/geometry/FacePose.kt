@@ -37,6 +37,13 @@ class FacePose private constructor(
     val pitchDegrees: Float
         get() = Math.toDegrees(atan2(-zAxis.y, hypot(zAxis.x, zAxis.z)).toDouble()).toFloat()
 
+    /**
+     * Head roll in degrees (tilt in the image plane): positive when the head leans towards the
+     * subject's left shoulder (the subject's left side moves down in the image).
+     */
+    val rollDegrees: Float
+        get() = Math.toDegrees(atan2(xAxis.y, hypot(xAxis.x, xAxis.z)).toDouble()).toFloat()
+
     /** Observed-space point → face-local millimetres. */
     fun toLocal(p: Vec3): Vec3 {
         val d = p - origin

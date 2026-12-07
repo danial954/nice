@@ -30,13 +30,14 @@ import app.nice.core.designsystem.component.NiceBottomBar
 import app.nice.core.designsystem.component.NiceNavItem
 import app.nice.core.designsystem.theme.NiceMotion
 import app.nice.core.designsystem.theme.NiceTheme
+import app.nice.feature.capture.navigation.captureScreen
+import app.nice.feature.capture.navigation.navigateToCapture
 import app.nice.feature.clinics.navigation.clinicsScreen
 import app.nice.feature.home.navigation.HomeDestination
 import app.nice.feature.home.navigation.homeScreen
 import app.nice.feature.info.navigation.moreScreen
 import app.nice.feature.settings.navigation.navigateToDesignGallery
 import app.nice.feature.settings.navigation.settingsScreens
-import app.nice.feature.studio.navigation.navigateToStudio
 import app.nice.feature.studio.navigation.studioScreen
 
 /**
@@ -76,7 +77,13 @@ fun NiceApp(
             ) {
                 homeScreen(
                     onOpenClinics = { navController.navigateToTopLevel(TopLevelDestination.Clinics) },
-                    onOpenStudio = navController::navigateToStudio,
+                    // v2: the CTA starts guided capture; the photo studio (phase C) follows it.
+                    onOpenStudio = navController::navigateToCapture,
+                )
+                captureScreen(
+                    onBack = { navController.popBackStack() },
+                    onFinished = { navController.popBackStack() },
+                    showDebugOverlay = showEngineDebug,
                 )
                 studioScreen(
                     onBack = { navController.popBackStack() },

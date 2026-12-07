@@ -9,6 +9,7 @@ android {
 }
 
 dependencies {
+    api(projects.face.capture)
     api(projects.face.geometry)
     api(projects.procedures.api)
     api(libs.androidx.camera.core)

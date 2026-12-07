@@ -93,5 +93,13 @@ class Mat4(values: FloatArray) {
             val s = kotlin.math.sin(r).toFloat()
             return Mat4(floatArrayOf(1f, 0f, 0f, 0f, 0f, c, s, 0f, 0f, -s, c, 0f, 0f, 0f, 0f, 1f))
         }
+
+        /** Rotation about the Z axis (roll) by [degrees], right-handed. */
+        fun rotationZ(degrees: Float): Mat4 {
+            val r = Math.toRadians(degrees.toDouble())
+            val c = kotlin.math.cos(r).toFloat()
+            val s = kotlin.math.sin(r).toFloat()
+            return Mat4(floatArrayOf(c, s, 0f, 0f, -s, c, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f))
+        }
     }
 }

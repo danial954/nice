@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Intro -->
+    <string name="capture_title">عکس‌برداری</string>
+    <string name="capture_intro_headline">چند عکس دقیق، پایه‌ی شبیه‌سازی</string>
+    <string name="capture_intro_body">سر را آرام از روبه‌رو به یک طرف و بعد به طرف دیگر بچرخانید؛ Nice خودش در بهترین لحظه‌ها عکس می‌گیرد.</string>
+    <string name="capture_mode_helper_title">با کمک یک نفر</string>
+    <string name="capture_mode_helper_body">دوربین پشت، حدود یک متر فاصله. دقیق‌ترین حالت؛ بینی بزرگ‌تر از واقع دیده نمی‌شود.</string>
+    <string name="capture_mode_recommended">پیشنهادی</string>
+    <string name="capture_mode_alone_title">تنها</string>
+    <string name="capture_mode_alone_body">دوربین جلو. گوشی را تا جای ممکن دور نگه دارید؛ در فاصله‌ی کم، بینی بزرگ‌تر دیده می‌شود.</string>
+    <string name="capture_mode_gallery_title">انتخاب از گالری</string>
+    <string name="capture_mode_gallery_body">عکس‌هایی که از قبل دارید؛ دقت کمتری دارد.</string>
+    <string name="capture_tips_title">برای بهترین نتیجه</string>
+    <string name="capture_tip_light">نور روبه‌رو و یکنواخت؛ مثلاً رو به پنجره</string>
+    <string name="capture_tip_background">دیوار ساده پشت سر</string>
+    <string name="capture_tip_face">عینک را بردارید و موها را از صورت کنار بزنید</string>
+    <string name="capture_tip_expression">حالت چهره آرام و بدون لبخند</string>
+    <string name="capture_privacy">عکس‌ها فقط روی همین گوشی ذخیره می‌شوند و جایی فرستاده نمی‌شوند.</string>
+
+    <!-- Permission / errors -->
+    <string name="capture_permission_title">دسترسی به دوربین</string>
+    <string name="capture_permission_body">برای گرفتن عکس‌های راهنمایی‌شده، Nice به دوربین نیاز دارد. عکس‌ها فقط روی همین گوشی می‌مانند.</string>
+    <string name="capture_permission_denied_body">دسترسی به دوربین داده نشده است. اگر بخواهید، می‌توانید آن را در تنظیمات گوشی برای Nice فعال کنید.</string>
+    <string name="capture_permission_allow">اجازه‌ی دسترسی</string>
+    <string name="capture_permission_settings">باز کردن تنظیمات</string>
+    <string name="capture_camera_error_title">دوربین در دسترس نیست</string>
+    <string name="capture_camera_error_body">دوربین باز نشد. اگر برنامه‌ی دیگری از دوربین استفاده می‌کند، آن را ببندید و دوباره امتحان کنید.</string>
+
+    <!-- Views -->
+    <string name="capture_view_front">روبه‌رو</string>
+    <string name="capture_view_oblique_right">سه‌رخ راست</string>
+    <string name="capture_view_profile_right">نیم‌رخ راست</string>
+    <string name="capture_view_oblique_left">سه‌رخ چپ</string>
+    <string name="capture_view_profile_left">نیم‌رخ چپ</string>
+
+    <!-- Guided camera: instructions (alone = to the user, helper = to the person holding the phone) -->
+    <string name="capture_do_find_alone">صورتتان را داخل قاب بیاورید</string>
+    <string name="capture_do_find_helper">صورت را داخل قاب بیاورید</string>
+    <string name="capture_do_front_alone">مستقیم به دوربین نگاه کنید</string>
+    <string name="capture_do_front_helper">بخواهید مستقیم به دوربین نگاه کند</string>
+    <string name="capture_do_turn_left_alone">آرام سرتان را به سمت چپ بچرخانید</string>
+    <string name="capture_do_turn_left_helper">بخواهید آرام سرش را به چپِ خودش بچرخاند</string>
+    <string name="capture_do_turn_right_alone">آرام سرتان را به سمت راست بچرخانید</string>
+    <string name="capture_do_turn_right_helper">بخواهید آرام سرش را به راستِ خودش بچرخاند</string>
+    <string name="capture_do_hold_alone">همین‌جا ثابت بمانید</string>
+    <string name="capture_do_hold_helper">بخواهید همین‌جا ثابت بماند</string>
+    <string name="capture_do_profile_hint">نیم‌رخ کامل: از روبه‌رو فقط یک چشم دیده شود</string>
+    <string name="capture_do_shooting">عکس گرفته شد؛ در حال بررسی…</string>
+    <string name="capture_do_done">همه‌ی عکس‌ها گرفته شد</string>
+    <string name="capture_retry_blur">عکس تار شد؛ یک بار دیگر ثابت بمانید</string>
+    <string name="capture_retry_pose">زاویه جابه‌جا شد؛ دوباره</string>
+
+    <!-- Guided camera: issues -->
+    <string name="capture_issue_no_face">صورتی پیدا نشد</string>
+    <string name="capture_issue_too_close">فاصله خیلی کم است؛ دوربین را دورتر ببرید</string>
+    <string name="capture_issue_too_far">فاصله زیاد است؛ کمی نزدیک‌تر شوید</string>
+    <string name="capture_issue_face_small">صورت در قاب کوچک است؛ نزدیک‌تر شوید</string>
+    <string name="capture_issue_face_big">صورت از قاب بیرون زده؛ کمی عقب بروید</string>
+    <string name="capture_issue_off_centre">صورت را وسط قاب بیاورید</string>
+    <string name="capture_issue_dark">نور کم است؛ رو به پنجره یا چراغ قرار بگیرید</string>
+    <string name="capture_issue_bright">نور خیلی شدید است</string>
+    <string name="capture_issue_uneven_light">نور یک‌طرفه است؛ رو به نور قرار بگیرید</string>
+    <string name="capture_issue_lower_chin">چانه را کمی پایین بیاورید</string>
+    <string name="capture_issue_raise_chin">چانه را کمی بالا بیاورید</string>
+    <string name="capture_issue_tilted">سر را صاف نگه دارید</string>
+    <string name="capture_issue_expression">حالت چهره آرام و بدون لبخند</string>
+    <string name="capture_issue_eyes">چشم‌ها باز بماند</string>
+    <string name="capture_issue_moving">آرام‌تر؛ کمی مکث کنید</string>
+    <string name="capture_issue_perspective">برای دقت بیشتر، دوربین را دورتر نگه دارید</string>
+    <string name="capture_cd_close">بستن</string>
+    <string name="capture_debug_readout">dist %1$s · sharp %2$s · luma %3$s · yaw %4$s</string>
+
+    <!-- Review -->
+    <string name="capture_review_title">بررسی عکس‌ها</string>
+    <string name="capture_review_retake">عکس دوباره</string>
+    <string name="capture_review_gallery">از گالری</string>
+    <string name="capture_review_empty">هنوز عکسی نیست</string>
+    <string name="capture_badge_gallery">از گالری؛ دقت کمتر</string>
+    <string name="capture_badge_low_quality">کمی تار</string>
+    <string name="capture_badge_unverified">زاویه تأیید نشد</string>
+    <string name="capture_review_continue">ادامه</string>
+    <string name="capture_review_home">بازگشت به خانه</string>
+    <string name="capture_review_restart">شروع دوباره</string>
+    <string name="capture_review_missing">برای ادامه این عکس‌ها لازم است: %1$s</string>
+    <string name="capture_list_separator">، </string>
+    <string name="capture_review_next_phase">عکس‌ها ذخیره شد. استودیوی عکس در نسخه‌ی بعدی به همین‌جا وصل می‌شود.</string>
+    <string name="capture_review_importing">در حال بررسی عکس…</string>
+    <string name="capture_review_import_mismatch">این عکس به نظر %1$s نیست؛ اگر مطمئن هستید نگهش دارید، وگرنه عکس دیگری انتخاب کنید.</string>
+</resources>
