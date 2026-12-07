@@ -5,6 +5,7 @@ import app.nice.face.engine.deform.DeformationConfig
 import app.nice.face.engine.deform.DeformationEngine
 import app.nice.face.engine.deform.MeshFrame
 import app.nice.face.geometry.Vec2
+import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.profile.ProfileLandmarks
 import app.nice.face.geometry.profile.ProfilePoint
 import app.nice.face.geometry.warp.GridWarp
@@ -16,6 +17,7 @@ import app.nice.procedures.api.ProcedureSelection
 import app.nice.procedures.api.ProfileDeformable
 import app.nice.procedures.api.ProfileGeometry
 import kotlin.math.max
+import kotlin.math.min
 
 /** The three studio views of a capture set. */
 enum class StudioViewKind { FRONT, OBLIQUE, PROFILE }
@@ -42,6 +44,57 @@ class StillGeometry(
             } == true
             else -> landmarks != null
         }
+
+    /**
+     * What the studio shows: the face from forehead to chin with some room around it, in
+     * [StillFraming.ASPECT] (so the nose is large on screen), inside the still. Null when nothing
+     * was found (the whole still is shown).
+     */
+    fun focusBox(): PixelBox? {
+        val p = profile
+        val n = p?.get(ProfilePoint.NASION)
+        val tip = p?.get(ProfilePoint.PRONASALE)
+        if (p != null && n != null && tip != null) {
+            // Profile: framed by the nose length (always found when the photo is editable):
+            // forehead above the nasion to below the chin, the tip near the front edge.
+            val nose = n.distanceTo(tip)
+            val h = PROFILE_HEIGHT_NOSES * nose
+            val w = h * StillFraming.ASPECT
+            val front = tip.x + p.facing * PROFILE_FRONT_NOSES * nose
+            val left = if (p.facing > 0) front - w else front
+            return clamp(left, n.y + PROFILE_CENTRE_NOSES * nose - h / 2f, w, h)
+        }
+        val lm = landmarks ?: return null
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (i in 0 until min(FACE_MESH_POINTS, lm.size / 3)) {
+            x0 = min(x0, lm[i * 3]); x1 = max(x1, lm[i * 3]); y0 = min(y0, lm[i * 3 + 1]); y1 = max(y1, lm[i * 3 + 1])
+        }
+        var h = (y1 - y0) * FACE_MARGIN
+        var w = (x1 - x0) * FACE_MARGIN
+        if (w / h > StillFraming.ASPECT) h = w / StillFraming.ASPECT else w = h * StillFraming.ASPECT
+        return clamp((x0 + x1) / 2f - w / 2f, (y0 + y1) / 2f - h / 2f, w, h)
+    }
+
+    /** A [w]×[h] box at ([left], [top]), shrunk to the still and shifted into it. */
+    private fun clamp(left: Float, top: Float, w: Float, h: Float): PixelBox {
+        val cw = min(w, width.toFloat())
+        val ch = min(h, height.toFloat())
+        val l = left.coerceIn(0f, width - cw)
+        val t = top.coerceIn(0f, height - ch)
+        return PixelBox(l.toInt(), t.toInt(), (l + cw).toInt(), (t + ch).toInt())
+    }
+
+    private companion object {
+        const val FACE_MESH_POINTS = 468
+
+        /** Room around the face mesh (front / oblique). */
+        const val FACE_MARGIN = 1.45f
+
+        /** Profile frame in nose lengths (nasion–tip): height, centre below the nasion, wall in front of the tip. */
+        const val PROFILE_HEIGHT_NOSES = 5.5f
+        const val PROFILE_CENTRE_NOSES = 1.3f
+        const val PROFILE_FRONT_NOSES = 0.6f
+    }
 }
 
 /** Tunables of the still warp. */

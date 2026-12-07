@@ -124,7 +124,7 @@ class StudioScreenshotTest {
             ?: geometry.landmarks!!.let { lm -> List(lm.size / 3) { Vec2(lm[it * 3], lm[it * 3 + 1]) } }
         return StudioUiState(
             loading = false, views = views, selected = kind, style = style, values = values,
-            photo = PhotoUi.Ready(bitmap, mesh, points, analysisMillis = 850),
+            photo = PhotoUi.Ready(bitmap, mesh, points, analysisMillis = 850, focus = geometry.focusBox()),
         )
     }
 

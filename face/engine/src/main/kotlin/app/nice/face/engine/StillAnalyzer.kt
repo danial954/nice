@@ -106,7 +106,7 @@ class StillAnalyzer(
         private const val CROP_MARGIN = 0.05f
 
         /** EXIF rotation in degrees and whether the image is mirrored. */
-        private fun exifTransform(file: File): Pair<Int, Boolean> = runCatching {
+        internal fun exifTransform(file: File): Pair<Int, Boolean> = runCatching {
             when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
                 ExifInterface.ORIENTATION_ROTATE_90 -> 90 to false
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180 to false

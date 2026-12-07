@@ -13,6 +13,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import app.nice.core.designsystem.theme.NiceTheme
 import app.nice.face.geometry.Vec2
+import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.warp.WarpMesh
 import kotlin.math.ceil
 import kotlin.math.max
@@ -28,7 +30,7 @@ import kotlin.math.min
 import android.graphics.Canvas as AndroidCanvas
 
 /**
- * The still, fitted into the available space, with the edit drawn on top: the warp region is
+ * The still (or its [focus] region), fitted into the available space, with the edit drawn on top: the warp region is
  * cut out of the still once and drawn as a bitmap mesh (texture = the region's regular grid,
  * vertices = the displaced nodes). Border nodes never move, so there is no seam; with
  * [showOriginal] only the untouched still is drawn.
@@ -40,16 +42,22 @@ internal fun WarpedPhoto(
     showOriginal: Boolean,
     modifier: Modifier = Modifier,
     points: List<Vec2> = emptyList(),
+    /** The part of the still to fill the view with (the face); null shows the whole still. */
+    focus: PixelBox? = null,
 ) {
     val region = remember(bitmap, mesh?.x0, mesh?.y0, mesh?.step, mesh?.size) { mesh?.let { regionBitmap(bitmap, it) } }
     val vertices = remember(mesh) { mesh?.let(::displacedVertices) }
     val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG) }
     val pointColor = NiceTheme.colors.measure
     val dot = NiceTheme.spacing.landmarkDotHighlight
-    Canvas(modifier) {
-        val scale = min(size.width / bitmap.width, size.height / bitmap.height)
-        val left = (size.width - bitmap.width * scale) / 2f
-        val top = (size.height - bitmap.height * scale) / 2f
+    Canvas(modifier.clipToBounds()) {
+        val fx = focus?.left?.toFloat() ?: 0f
+        val fy = focus?.top?.toFloat() ?: 0f
+        val fw = focus?.width?.toFloat() ?: bitmap.width.toFloat()
+        val fh = focus?.height?.toFloat() ?: bitmap.height.toFloat()
+        val scale = min(size.width / fw, size.height / fh)
+        val left = (size.width - fw * scale) / 2f - fx * scale
+        val top = (size.height - fh * scale) / 2f - fy * scale
         drawIntoCanvas { canvas ->
             val c = canvas.nativeCanvas
             c.save()

@@ -3,6 +3,7 @@ package app.nice.feature.studio
 import android.graphics.Bitmap
 import app.nice.face.engine.still.StudioViewKind
 import app.nice.face.geometry.Vec2
+import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.warp.WarpMesh
 import app.nice.procedures.api.ParameterValues
 import app.nice.procedures.api.PresetLevel
@@ -29,8 +30,16 @@ internal sealed interface PhotoUi {
     /**
      * @property mesh the warp for the current values; null when nothing moves.
      * @property points detected points (debug overlay only).
+     * @property focus the face region the photo area is filled with.
      */
-    data class Ready(val bitmap: Bitmap, val mesh: WarpMesh?, val points: List<Vec2>, val analysisMillis: Long) : PhotoUi
+    data class Ready(
+        val bitmap: Bitmap,
+        val mesh: WarpMesh?,
+        val points: List<Vec2>,
+        val analysisMillis: Long,
+        /** The face region shown (forehead to chin); null shows the whole still. */
+        val focus: PixelBox? = null,
+    ) : PhotoUi
 
     data class Failed(val bitmap: Bitmap?, val problem: PhotoProblem) : PhotoUi
 }

@@ -72,6 +72,19 @@ class StillWarpBuilderTest {
     }
 
     @Test
+    fun focusIsTheFacePortraitAndInsideTheStill() {
+        for (g in listOf(front(), profile(), profile(-1f))) {
+            val box = assertNotNull(g.focusBox())
+            assertEquals(3f / 4f, box.width.toFloat() / box.height, 0.02f)
+            assertTrue(box.left >= 0 && box.top >= 0 && box.right <= g.width && box.bottom <= g.height, "$box")
+        }
+        val tip = Vec2(450f, 540f + 0.46f * 40f)
+        val box = assertNotNull(front().focusBox())
+        assertTrue(tip.x.toInt() in box.left..box.right && tip.y.toInt() in box.top..box.bottom)
+        assertNull(StillGeometry(StudioViewKind.FRONT, 900, 1200, null, null).focusBox())
+    }
+
+    @Test
     fun noChangeMeansNoMovement() {
         val none = listOf(ProcedureSelection(rhinoplasty.id, ParameterValues.EMPTY))
         assertFalse(builder.build(front(), none)?.deformed ?: false)

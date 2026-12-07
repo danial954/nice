@@ -841,3 +841,38 @@ Assumptions (C1):
   check each parameter on the synthetic head; regression test `tipRotationTurnsOnlyTheTipNotTheDorsum`.
 - Note: on a straight dorsum (no hump, like the owner's) the hump slider makes the dorsum slightly
   concave — physically what taking bone off a straight dorsum does; the styles keep it.
+
+### Owner test of build 24 (Dec 7, 2026)
+
+- The studio works on the phone: profile found (9 points), analysis 2.1 s, still 1536×2048.
+- **Display**: the whole helper photo was shown (upper body), the nose ~70 px long — changes hard to
+  see. **Fixed (build 25)**: `StudioAnalyzer` finds the head on a 1024-px overview (landmarks, or
+  the person mask in profile) and decodes only that region of the JPEG at full resolution
+  (`BitmapRegionDecoder`, EXIF rotation/mirror mapped by `StillFraming.rawRect`, tested for all 8
+  orientations); the studio fills the photo area with `StillGeometry.focusBox()` (profile: 5.5
+  nose lengths tall, tip near the front edge; front/oblique: face mesh box × 1.45). Checked on the
+  owner's screenshot photo: brow to neck, nose large.
+- **fold 0.86** at "fancy" on the real photo: reproduced locally on the owner's lab crops with
+  the real Kotlin pipeline + a CPU renderer — the tip-rotation field compresses the supratip
+  region (worst Jacobian just in front of/above the tip), so the global fold guard scales the
+  whole edit down 5–15 % at the pronounced preset. Not tuned again: the C2 design replaces the
+  profile fields; it needs a local (not whole-edit) fold limit.
+- On the owner's real profiles: "pronounced" reads clearly as operated (shorter, tip up, soft
+  concave dorsum, no artefacts); "natural" and "moderate" are nearly invisible.
+
+### External review (ChatGPT, via the owner) — assessment
+
+Agreed: the edit moves the existing nose instead of producing a coordinated target shape (six
+independent fields; styles are only presets — REVISION_V2 D6 not yet built); a warp cannot create
+new shading (that is layer 2, phase D); success = visibly different and natural, not millimetres;
+the generative refiner must be checked against the target silhouette too. Not adopted for now:
+full 3D nose-surface reconstruction (research-level from 3–5 phone photos; MediaPipe finds no
+profile; FLAME/BFM are non-commercial) — a shared parametric target across views instead. The
+suggested style cards (straight / soft concave / reduced projection / defined tip) use clinic
+patient photos, which cannot ship; cards will be line art or a preview on the user's own photo.
+
+Proposed C2 (waiting for the owner's OK): "target profile" — fit a parametric curve to the
+user's outline (radix → dorsum → supratip → tip → columella → subnasale), a style is a target
+curve (limits in the procedure JSON, to be validated by a surgeon), the warp moves the outline
+onto the target with a local fold limit, and the result is re-checked with the silhouette
+analyzer. Acceptance: four clearly different noses from one profile of the owner, no distortion.

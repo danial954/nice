@@ -141,6 +141,7 @@ internal class StudioViewModel @Inject constructor(
                     mesh = result.second?.takeIf { it.deformed },
                     points = debugPoints(result.first.geometry),
                     analysisMillis = result.first.analysisMillis,
+                    focus = result.first.geometry.focusBox(),
                 )
             }
             _state.update { if (it.selected == kind) it.copy(photo = ui) else it }

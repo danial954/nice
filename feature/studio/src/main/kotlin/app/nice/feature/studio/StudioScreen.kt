@@ -155,6 +155,7 @@ private fun PhotoArea(photo: PhotoUi, showPoints: Boolean, onRetake: () -> Unit,
                     mesh = photo.mesh,
                     showOriginal = holding,
                     points = if (showPoints) photo.points else emptyList(),
+                    focus = photo.focus,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {

@@ -2,11 +2,17 @@ package app.nice.face.engine.still
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.os.Build
 import android.util.Log
 import app.nice.face.engine.FaceTrackerConfig
 import app.nice.face.engine.StillAnalyzer
 import app.nice.face.geometry.Vec2
 import app.nice.face.geometry.profile.ProbabilityMask
+import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.profile.ProfileAnalyzer
 import app.nice.face.geometry.profile.ProfileLandmarks
 import app.nice.face.geometry.profile.RgbImage
@@ -29,7 +35,8 @@ class StudioPhoto(val bitmap: Bitmap, val geometry: StillGeometry, val analysisM
  * Analyses a capture still for the photo studio (blocking: call from a background thread; one
  * instance per screen, not thread-safe):
  *
- * - decodes it upright with its long side at most `longSide`;
+ * - decodes the head region upright at full resolution (long side at most `longSide`,
+ *   [StillFraming]); the whole still only if no face / head is found;
  * - Face Landmarker (IMAGE mode, CPU) for the face mesh — front and oblique views;
  * - profile view: MediaPipe Selfie Segmenter on the whole still gives the head box, a second pass
  *   on the head crop gives the person mask, and [ProfileAnalyzer] finds the profile points on its
@@ -46,7 +53,7 @@ class StudioAnalyzer(
 
     fun analyze(file: File, kind: StudioViewKind, longSide: Int, maxProfileCrop: Int): StudioPhoto? {
         val started = System.nanoTime()
-        val bitmap = StillAnalyzer.decodeUpright(file, longSide) ?: return null
+        val bitmap = decodeHead(file, kind, longSide) ?: StillAnalyzer.decodeUpright(file, longSide) ?: return null
         val landmarks = runCatching { landmarks(bitmap) }.onFailure { Log.w(TAG, "Face Landmarker failed", it) }.getOrNull()
         val profile = if (kind == StudioViewKind.PROFILE) {
             runCatching { profile(bitmap, landmarks, maxProfileCrop) }.onFailure { Log.w(TAG, "Profile analysis failed", it) }.getOrNull()
@@ -55,6 +62,67 @@ class StudioAnalyzer(
         }
         val geometry = StillGeometry(kind, bitmap.width, bitmap.height, landmarks, profile)
         return StudioPhoto(bitmap, geometry, (System.nanoTime() - started) / NANOS_PER_MILLI)
+    }
+
+    /**
+     * The head of the still at full resolution (long side at most [longSide]), framed by
+     * [StillFraming]: a small overview finds the face (landmarks) or, in profile, the head (person
+     * mask); only that region of the JPEG is decoded. Null if neither is found (the caller then
+     * shows the whole still).
+     */
+    private fun decodeHead(file: File, kind: StudioViewKind, longSide: Int): Bitmap? {
+        val overview = StillAnalyzer.decodeUpright(file, OVERVIEW_LONG_SIDE) ?: return null
+        val ow = overview.width
+        val oh = overview.height
+        val found = runCatching {
+            if (kind == StudioViewKind.PROFILE) {
+                personMask(overview)?.let { ProfileAnalyzer.headBox(it) }?.let { StillFraming.aroundHead(it, ow, oh) }
+            } else {
+                landmarks(overview)?.let { faceBox(it) }?.let { StillFraming.aroundFace(it, ow, oh) }
+            }
+        }.onFailure { Log.w(TAG, "Head framing failed", it) }.getOrNull()
+        overview.recycle()
+        val box = found ?: return null
+        val (uprightWidth, uprightHeight) = StillAnalyzer.originalUprightSize(file)
+        val s = uprightWidth.toFloat() / ow
+        val upright = PixelBox(
+            (box.left * s).toInt().coerceIn(0, uprightWidth), (box.top * s).toInt().coerceIn(0, uprightHeight),
+            (box.right * s).toInt().coerceIn(0, uprightWidth), (box.bottom * s).toInt().coerceIn(0, uprightHeight),
+        )
+        return runCatching { decodeRegionUpright(file, upright, longSide) }.onFailure { Log.w(TAG, "Region decode failed", it) }.getOrNull()
+    }
+
+    private fun decodeRegionUpright(file: File, upright: PixelBox, longSide: Int): Bitmap? {
+        val (rotation, mirror) = StillAnalyzer.exifTransform(file)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        val raw = StillFraming.rawRect(upright, rotation, mirror, bounds.outWidth, bounds.outHeight)
+        if (raw.width < MIN_CROP || raw.height < MIN_CROP) return null
+        val decoder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            BitmapRegionDecoder.newInstance(file.path)
+        } else {
+            @Suppress("DEPRECATION")
+            BitmapRegionDecoder.newInstance(file.path, false)
+        } ?: return null
+        try {
+            var sample = 1
+            while (max(raw.width, raw.height) / (sample * 2) >= longSide) sample *= 2
+            val region = decoder.decodeRegion(
+                Rect(raw.left, raw.top, raw.right, raw.bottom),
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return null
+            val scale = min(1f, longSide.toFloat() / max(region.width, region.height))
+            if (rotation == 0 && !mirror && scale == 1f) return region
+            val matrix = Matrix().apply {
+                postScale(if (mirror) -scale else scale, scale)
+                postRotate(rotation.toFloat())
+            }
+            return Bitmap.createBitmap(region, 0, 0, region.width, region.height, matrix, true).also {
+                if (it !== region) region.recycle()
+            }
+        } finally {
+            decoder.recycle()
+        }
     }
 
     private fun landmarks(bitmap: Bitmap): FloatArray? {
@@ -150,6 +218,19 @@ class StudioAnalyzer(
         private const val NOSE_TIP = 4
         private const val FACE_POINTS = 468
         private const val MIN_CROP = 32
+
+        /** Long side of the overview that finds the face before the full-resolution crop. */
+        private const val OVERVIEW_LONG_SIDE = 1024
+
+        /** Bounding box of the face mesh points (not the iris points). */
+        private fun faceBox(points: FloatArray): PixelBox {
+            var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            for (i in 0 until FACE_POINTS) {
+                x0 = min(x0, points[i * 3]); x1 = max(x1, points[i * 3])
+                y0 = min(y0, points[i * 3 + 1]); y1 = max(y1, points[i * 3 + 1])
+            }
+            return PixelBox(x0.toInt(), y0.toInt(), x1.toInt(), y1.toInt())
+        }
 
         private fun meanX(points: FloatArray): Float {
             var s = 0f
