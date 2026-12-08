@@ -108,17 +108,22 @@ def load(d, view):
 
 
 MASK = os.environ.get("NICE_MASK")  # e.g. msk_{view}_bold.png (guides.py): nose before + after only
+CROP_K = float(os.environ.get("NICE_CROP", "2.2"))  # crop side / size of the edited region
+EXTRA_SIZE = int(os.environ.get("NICE_EXTRA_SIZE", str(CROP)))  # the normal map needs no fine detail
+# detail transfer: keep the model's shape and light (low frequencies) and take the skin texture
+# (pores, stubble, moles) from the sent photo; sigma as a share of the crop side (0 = off)
+DETAIL = float(os.environ.get("NICE_DETAIL", "0"))
 
 
 def crop_box(orig, tpl, d=None, view=None):
-    """Square around the edited region (from the template's change), 2.2x its size."""
+    """Square around the edited region (from the template's change), CROP_K times its size."""
     if MASK:
         diff = np.asarray(Image.open(os.path.join(d, MASK.format(view=view))).convert("L")) > 127
     else:
         diff = np.abs(orig.astype(int) - tpl.astype(int)).max(2) > 4
     ys, xs = np.where(diff)
     cy, cx = (ys.min() + ys.max()) / 2, (xs.min() + xs.max()) / 2
-    side = int(max(ys.max() - ys.min(), xs.max() - xs.min()) * 2.2)
+    side = int(max(ys.max() - ys.min(), xs.max() - xs.min()) * CROP_K)
     h, w = orig.shape[:2]
     side = min(side, h, w)
     x0 = int(np.clip(cx - side / 2, 0, w - side))
@@ -127,10 +132,12 @@ def crop_box(orig, tpl, d=None, view=None):
 
 
 def mask_for(diff, box):
-    """Where the model may draw: the template's change, grown by 6 % of the crop (the nose and its edge)."""
+    """Where the model may draw: the template's change, grown by GROW of a 2.2x crop (the nose and its
+    edge). The margin follows the nose size, not the crop: a tighter crop must not thin it (a thin
+    margin left a ghost of the old outline in profile)."""
     x0, y0, side = box
     m = Image.fromarray((diff[y0:y0 + side, x0:x0 + side] * 255).astype(np.uint8))
-    grow = max(3, int(side * GROW)) | 1
+    grow = max(3, int(side / CROP_K * 2.2 * GROW)) | 1
     m = m.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.MaxFilter(grow))
     return m
 
@@ -180,6 +187,23 @@ def call(model, image_png, mask_png, prompt, quality, extra_png=None):
     return Image.open(__import__("io").BytesIO(raw)).convert("RGB")
 
 
+def detail_transfer(out, src, sigma):
+    """Model output's low frequencies x the sent photo's high-frequency ratio (linear light)."""
+    import cv2
+
+    lin = lambda a: (a.astype(np.float32) / 255) ** 2.2  # noqa: E731
+    o, sr = lin(out), lin(src)
+    hi = np.clip(sr / np.maximum(cv2.GaussianBlur(sr, (0, 0), sigma), 1e-4), 0.85, 1.18)
+    # texture only: no transfer across structure edges of the sent photo (old nostrils, outline),
+    # which would not match the model's new shape
+    g = cv2.GaussianBlur(sr.mean(2), (0, 0), 2 * sigma)
+    edge = np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)) * sigma / np.maximum(g, 1e-3)
+    w = (1 - np.clip((edge - 0.04) / 0.08, 0, 1))[..., None]
+    hi = 1 + w * (hi - 1)
+    res = cv2.GaussianBlur(o, (0, 0), sigma) * hi
+    return (np.clip(res, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)
+
+
 def main(d, view, mode, model, quality=None):
     orig, tpl = load(d, view)
     x0, y0, side, diff = crop_box(orig, tpl, d, view)
@@ -197,7 +221,7 @@ def main(d, view, mode, model, quality=None):
     if EXTRA:
         ex = np.asarray(Image.open(os.path.join(d, EXTRA.format(view=view))).convert("RGB"))
         xp = os.path.join(tmp, "extra.png")
-        Image.fromarray(ex[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS).save(xp)
+        Image.fromarray(ex[y0:y0 + side, x0:x0 + side]).resize((EXTRA_SIZE, EXTRA_SIZE), Image.LANCZOS).save(xp)
     name = f"ai_{view}_{mode}{os.environ.get('NICE_TAG', '')}_{model.replace('/', '_')}.png"
     raw_path = os.path.join(d, "raw_" + name)
     if os.environ.get("NICE_REUSE") and os.path.exists(raw_path):  # recomposite without a new call
@@ -206,6 +230,9 @@ def main(d, view, mode, model, quality=None):
         out = call(model, ip, mp_, PROMPTS[mode], quality, xp).resize((side, side), Image.LANCZOS)
         out.save(raw_path)
     out = Image.fromarray(align(np.asarray(out), src[y0:y0 + side, x0:x0 + side], np.asarray(mask_for(diff, (x0, y0, side)))))
+    if DETAIL > 0:
+        out = Image.fromarray(detail_transfer(np.asarray(out), src[y0:y0 + side, x0:x0 + side], DETAIL * side))
+        name = name.replace(".png", "+dt.png")
     # composite onto the ORIGINAL only inside the feathered mask
     feather = np.asarray(mask_for(diff, (x0, y0, side)).filter(ImageFilter.GaussianBlur(side * 0.015))).astype(float)[..., None] / 255
     res = orig.copy().astype(float)

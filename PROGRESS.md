@@ -1133,3 +1133,20 @@ already right, no added highlights) + normal map, nose-only mask. Result (`_lab/
 front W semi is narrower than the original (N semi was wider) and both W noses are straight;
 profile W bold is smaller and more upturned than W semi (gap still moderate — the semi preset
 itself is mild). **W replaces N as the request format.** Cost ≈ 0.25 USD; credit left ≈ 1.25.
+
+### Round 6 — cost and crop test (Dec 8, 2026; W mode, bold, me-1)
+
+- `quality=low`: output tokens 196 vs 1756 (medium), ~9× fewer. But the model follows the template
+  less: front comes out wider and rounder (close to the original), profile rounder. Not acceptable
+  for the result the user pays attention to.
+- Input tokens: 2048 for two images regardless of their size (the 512 normal map counted like a
+  1024 one), so input cost cannot be cut by shrinking the images.
+- Offline detail transfer (`NICE_DETAIL`, edge-aware high-pass ratio from the sent photo): no
+  artefacts after the edge fix, but it mostly softens; the model's own texture is already fine.
+  Kept in the probe, not planned for the app for now.
+- Crop (`NICE_CROP`, crop side / nose region): 2.2 good; 1.6 at medium — profile acceptable,
+  front shifts colour (paler, grey) and gets a wide, flat bridge (less face context); 1.3 at low —
+  front bridge wide and flat, profile ghost line. **Keep 2.2** (maybe 1.9–2.0 later).
+- Mask margin now follows the nose size, not the crop (a tight crop had thinned it → ghost line).
+- Conclusion: cost per result stays ~ one medium call; savings must come from the app flow (one
+  call per "make it real", cache per values, sliders on the local template preview).
