@@ -194,7 +194,7 @@ def main(asset, path, out_dir):
     # profile targets (nasolabial angle, Simons ratio, dorsal line) -> rot / proj / hump per photo
     solved = {}
     for k in list(styles):
-        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C)
+        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C, chain)
         if info:
             solved[k] = {p: float(styles[k][p]) for p in ("rot", "proj", "hump")}
             print(k, "measured", {a: round(b, 3) for a, b in info["measured"].items()},

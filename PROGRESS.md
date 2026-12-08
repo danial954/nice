@@ -1188,3 +1188,21 @@ back and fades to zero at the subnasale (columella shortens), and the dorsum fol
 proportion to t (else the hump term dug ~8 mm into the upper bridge → grey patches).
 Solved values go to `profile_params.json` in the export dir; the front script uses them. Order:
 front (landmarks) → profile → front. Sheet: `port_e/styles_photo.png`.
+
+### Generalisation test 1: a second nose (Dec 8, 2026, lab only, no API call)
+
+Owner: continue only if the method works for other people, not just a fit to his nose. Test photo:
+`reference-postop/commons/1rhinoplastybefore.jpg` (CC BY-SA 3.0, male, before treatment, near
+profile, eyes covered; no front view) → `_lab/port_g`. Not sent to any API (third-party face).
+Findings:
+1. Framing: the tip was ~10 px from the image edge; the outline code treats edge points as the
+   frame and cut the face line (Sn not found). Works after padding the photo. **App: capture must
+   keep a margin around the face, or pad before the outline analysis.** (Lab: padded test file.)
+2. Hump point K landed next to the tip on a nose without a clear hump → `profile_targets.hump_point`
+   searches only 25–75 % of N–Prn.
+3. Overshoot: his Simons ratio (1.35) was already below the natural target (1.42) and the solver
+   pushed the tip FORWARD (+0.9 mm). Targets are now one-sided (`PROJ_RANGE` upper bound 0).
+Measured: NLA 107°, Simons 1.35, hump 1 %, columella-lobular angle 42°, lobule : columella 0.65.
+Solved: natural rot 3° / proj 0 / hump 0.3 mm; semi 6° / −1.0 / 0.7; fancy 10° / −3.2 / 1.4 —
+smaller changes than the owner's (1.60, 5.8 %), as intended. Owner's values unchanged by the
+fixes. Sheet: `port_g/styles_profile.png`. Still needed: 3–5 consenting people (front + profile).

@@ -20,7 +20,9 @@ import numpy as np
 import nose_styles as NS
 
 ROT_MAX = 25.0  # degrees
-PROJ_RANGE = (-0.006, 0.002)  # metres (negative = deprojection)
+# metres; targets are one-sided: a tip already at or below its target is never pushed forward
+# (tip augmentation is another procedure). Found on a second nose (Commons, Dec 8).
+PROJ_RANGE = (-0.006, 0.0)
 HUMP_MAX = 0.008  # metres
 NASION, PRONASALE, SUBNASALE = 168, 1, 2
 
@@ -28,6 +30,22 @@ NASION, PRONASALE, SUBNASALE = 168, 1, 2
 def _angle(a, b, c):
     u, v = a - b, c - b
     return float(np.degrees(np.arccos(np.clip(u @ v / np.linalg.norm(u) / np.linalg.norm(v), -1, 1))))
+
+
+def hump_point(chain, pts, facing):
+    """K = the outline point farthest in front of the N-Prn line, searched only on the middle of
+    the bridge (25-75 % of N-Prn): on a nose without a hump the outline's own K landed next to the
+    tip (found on a second nose, Dec 8)."""
+    N, Prn = pts["N"], pts["Prn"]
+    d = Prn - N
+    L = float(np.linalg.norm(d))
+    along = (chain - N) @ (d / L) / L
+    sel = (along > 0.25) & (along < 0.75)
+    sel &= np.linalg.norm(chain - N, axis=1) < 1.2 * L  # the nose, not the chin
+    if not sel.any():
+        return pts["K"]
+    h = np.array([_height(q, N, Prn, facing) for q in chain[sel]])
+    return chain[sel][int(np.argmax(h))]
 
 
 def measure(pts, facing):
@@ -66,9 +84,11 @@ def _bisect(f, lo, hi, want, increasing, n=40):
     return (lo + hi) / 2
 
 
-def solve(style, pts, facing, to_photo, V, C):
+def solve(style, pts, facing, to_photo, V, C, chain=None):
     """style with rot / proj / hump solved for the targets nla / simons / line (when present)."""
     st = dict(style)
+    if chain is not None:
+        pts = dict(pts, K=hump_point(chain, pts, facing))
     if not all(k in st for k in ("nla", "simons", "line")):
         return st, None
     m = measure(pts, facing)
