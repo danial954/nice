@@ -5,8 +5,8 @@ Usage (repo root, lab venv):
 
   1. Photo outline: person segmentation -> refined contour -> face-side chain -> N, Sn
      (tools/lab/accuracy/silhouette.py). Prn = the outline point farthest in front of N-Sn.
-  2. Template side view: the MPFB face (nose_template.bin) projected along the lateral axis;
-     its outline is found the same way (N, Sn from the canonical landmarks).
+  2. Template side view: the nose outline N -> Prn -> Sn of the MPFB face seen from its side,
+     stored in nose_template.bin (template_asset.side_outline).
   3. Fit: similarity from the template's nose outline (N->Prn->Sn, resampled by arc length) to
      the photo's, plus a smooth 2D Gaussian-RBF correction, so the two outlines coincide.
   4. Styles (nose_styles.py) move the template; the displacement is splatted, extended a little
@@ -33,7 +33,6 @@ import template_asset as TA  # noqa: E402
 import silhouette as S  # noqa: E402
 from mediapipe.tasks.python import BaseOptions, vision  # noqa: E402
 
-RES = 0.0002  # template raster: metres per pixel
 
 
 def side_view(V, facing, side=1.0):
@@ -98,7 +97,7 @@ class Fit2D:
 
 def main(asset, path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    V, T, C, _ = TA.read(asset)  # template space
+    V, T, C, _, side = TA.read(asset)  # template space
 
     img = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
     hgt, wid = img.shape[:2]
@@ -121,29 +120,18 @@ def main(asset, path, out_dir):
     ph_up, ph_dn, ph_prn = nose_arcs(chain, iN, iS, facing, closed=False)
     L = np.linalg.norm(ph_prn - chain[iN])
 
-    # 2. template outline (raster in template units)
-    Q = side_view(V, facing)
-    lo = Q[:, :2].min(0) - 0.005
-    q2 = (Q[:, :2] - lo) / RES
-    shp = tuple(int(v) + 20 for v in q2.max(0)[::-1])
-    Nq = R3.vertex_normals(np.c_[q2, Q[:, 2] / RES], T)
-    _, tcov = R3.splat(np.c_[q2, Q[:, 2] / RES], np.ones((len(Q), 1)), shp, Nq[:, 2] > -0.2, 4.0)
-    cnts, _ = cv2.findContours(tcov.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    tc = max(cnts, key=cv2.contourArea)[:, 0, :].astype(float)
-    cq = (side_view(C, facing)[:, :2] - lo) / RES
-    jN = int(np.argmin(np.linalg.norm(tc - cq[NS.NASION], axis=1)))
-    jS = int(np.argmin(np.linalg.norm(tc - cq[NS.SUBNASALE], axis=1)))
-    tp_up, tp_dn, _ = nose_arcs(tc, jN, jS, facing)
+    # 2. template outline: stored in the asset for facing +1 (template_asset.side_outline)
+    src = side * np.array([facing, 1.0])
+    k = (len(src) + 1) // 2  # index of the pronasale
 
-    # 3. fit template -> photo
-    src, dst = np.vstack([tp_up, tp_dn[1:]]), np.vstack([ph_up, ph_dn[1:]])
-    fit = Fit2D(src, dst, sigma=0.35 * np.linalg.norm(src[0] - src[len(tp_up) - 1]))
+    # 3. fit template -> photo (metres -> pixels)
+    dst = np.vstack([ph_up, ph_dn[1:]])
+    fit = Fit2D(src, dst, sigma=0.35 * np.linalg.norm(src[0] - src[k - 1]))
     scale = np.sqrt(abs(np.linalg.det(fit.A)))
 
     def to_photo(Vx):
         Qx = side_view(Vx, facing)
-        xy = fit((Qx[:, :2] - lo) / RES)
-        return np.c_[xy, Qx[:, 2] / RES * scale]
+        return np.c_[fit(Qx[:, :2]), Qx[:, 2] * scale]
 
     P = to_photo(V)
 
@@ -242,12 +230,12 @@ def main(asset, path, out_dir):
     chk = (np.clip(lin, 0, 1) ** (1 / 2.2) * 0.6 + 0.4 * (n_cur * 0.5 + 0.5))
     chk = (np.clip(chk, 0, 1) * 255).astype(np.uint8).copy()
     cv2.polylines(chk, [chain.astype(np.int32)], False, (0, 255, 0), 1)
-    cv2.polylines(chk, [fit(tc).astype(np.int32)], True, (255, 0, 0), 1)
+    cv2.polylines(chk, [fit(src).astype(np.int32)], False, (255, 0, 0), 1)
     for p in np.vstack([ph_up, ph_dn]):
         cv2.circle(chk, tuple(int(v) for v in p), 2, (255, 255, 0), -1)
     a = chk[max(y0, 0):y1, max(x0, 0):x1]
     Image.fromarray(cv2.resize(a, None, fx=2, fy=2)).save(os.path.join(out_dir, "profile_fit.jpg"), quality=92)
-    print("facing", facing, "nose px", round(L, 1), "scale px/m", round(scale / RES, 1),
+    print("facing", facing, "nose px", round(L, 1), "scale px/m", round(scale, 1),
           "fit residual px", round(float(np.abs(fit(src) - dst).max()), 2))
 
 

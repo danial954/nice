@@ -91,7 +91,7 @@ def splat(P, attrs, shape, keep, tol=2.0):
 
 def main(asset, path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    V, T, C, c_ok = TA.read(asset)  # template space, visible surface only
+    V, T, C, c_ok, _ = TA.read(asset)  # template space, visible surface only
 
     img = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
     lin = (img.astype(np.float32) / 255.0) ** 2.2
