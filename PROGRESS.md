@@ -1150,3 +1150,22 @@ itself is mild). **W replaces N as the request format.** Cost ≈ 0.25 USD; cred
 - Mask margin now follows the nose size, not the crop (a tight crop had thinned it → ghost line).
 - Conclusion: cost per result stays ~ one medium call; savings must come from the app flow (one
   call per "make it real", cache per values, sliders on the local template preview).
+
+### Front-view proportions (Dec 8, 2026, lab only — not yet in the app)
+
+Owner: front width must follow principled norms, alar thickness and columella must be defined,
+changes not conservative, semi vs fancy clearly different. Lab `nose_styles.py`:
+- Styles natural / semi / fancy (fancy = the former lab "bold"; "bold" removed). New keys:
+  `alar_ic` (target alar width / inner-canthal distance: 1.06 / 0.98 / 0.90 — classic norm ≈ 1.0),
+  `thick` (alar lobule thinning: ramp u 0.5 → 1.0, back to zero at 1.5; rows t 0.84–1.02 soft
+  0.16), `colu` (columella narrowing: u < 0.2–0.45, rows t 0.95–1.08). Values are proposals for
+  the consulting surgeon.
+- `alar_ic_ratio(lm)`: landmarks 129 / 358 (checked on the photo: the outer alar edge) over
+  133 / 362. Owner `me-1`: 1.242. `resolve(style, ratio, canon)` solves the base share (bisection)
+  so the deformed canonical alar points reach the target after the whole deformation (the tip
+  squeeze and thinning pull on the alar row too); clamped to [0, 0.35]. Profile reads the front
+  landmarks from the export dir.
+- Fold check (owner ratio, all styles): min dx'/dx 0.70 / 0.56 / 0.37 (> 0, no fold).
+- Sheets: `_lab/front_styles5.png` (template), `port_e/styles_photo.png` (reshaped photo).
+Next: owner look → W calls for the three styles (front) → port to the app (new parameters
+`alar_thickness_reduction`, `columella_narrowing`, alar target ratio; strings, JSON, tests).

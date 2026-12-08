@@ -185,6 +185,11 @@ def main(asset, path, out_dir):
     ext_r = 0.25 * L
     rows = {}
     styles = NS.styles_from_procedure(os.environ["NICE_PRESETS"]) if os.environ.get("NICE_PRESETS") else NS.STYLES
+    # the alar ratio needs a front photo: the same person's front landmarks, if exported before
+    flm = os.path.join(os.environ.get("NICE_EXPORT", ""), "front_landmarks.txt")
+    ratio = NS.alar_ic_ratio(np.loadtxt(flm)) if os.path.exists(flm) else None
+    styles = {k: NS.resolve(v, ratio, C) for k, v in styles.items()}
+    print("alar / inner-canthal", ratio and round(ratio, 3), "| base share:", {k: round(v["base"], 3) for k, v in styles.items()})
     export = os.environ.get("NICE_EXPORT")  # port check: inputs and full results for the Kotlin lab
     if export:
         os.makedirs(export, exist_ok=True)

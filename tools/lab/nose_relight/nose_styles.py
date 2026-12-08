@@ -23,13 +23,60 @@ ALAR = (129, 358)
 
 STYLES = {
     #            dorsum/base/tip narrowing (fraction of half alar width), hump (m, dorsum back),
-    #            rot (deg, tip up), proj (m, tip forward), domes (m, tip-defining points)
-    "natural": dict(dorsum=0.08, base=0.06, tip=0.10, hump=0.0010, rot=6.0, proj=0.0004, domes=0.0002),
-    "semi": dict(dorsum=0.14, base=0.10, tip=0.14, hump=0.0020, rot=10.0, proj=0.0008, domes=0.0004),
-    "fancy": dict(dorsum=0.20, base=0.13, tip=0.18, hump=0.0030, rot=15.0, proj=0.0010, domes=0.0006),
-    # owner (Dec 8, 2026): "fancy" should look clearly operated, beyond a natural lasting result
-    "bold": dict(dorsum=0.28, base=0.17, tip=0.22, hump=0.0050, rot=25.0, proj=0.0005, domes=0.0010),
+    #            rot (deg, tip up), proj (m, tip forward), domes (m, tip-defining points),
+    #            thick (alar lobule thinning, share), colu (columella narrowing, share),
+    #            alar_ic (target alar width / inner-canthal distance; sets base per photo, see resolve)
+    # Owner (Dec 8, 2026): front changes must not be conservative and semi / fancy must differ
+    # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
+    "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
+                    hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003),
+    "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
+                 hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006),
+    "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
+                  hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010),
 }
+
+
+# alar lobule thinning: inward ramp across the lobule (u0 -> u1), back to zero at u2 (cheek)
+THICK_U = (0.5, 1.0, 1.5)
+BASE_MAX = 0.35
+
+
+def alar_ic_ratio(lm):
+    """Alar width (landmarks 129 / 358, the outer edge of the alae) / inner-canthal distance
+    (133 / 362), from a front photo's MediaPipe landmarks."""
+    import numpy as _np
+
+    return float(_np.linalg.norm(lm[129, :2] - lm[358, :2]) / _np.linalg.norm(lm[133, :2] - lm[362, :2]))
+
+
+def resolve(style, ratio=None, canon=None):
+    """Per-photo base narrowing: the share that brings the alar width (canonical landmarks 129 /
+    358 after the whole deformation, so the tip squeeze and lobule thinning count too) to
+    alar_ic x the inner-canthal distance; clamped to [0, BASE_MAX]. Without a measured ratio or
+    the template landmarks: the style's base."""
+    st = dict(style)
+    st.setdefault("thick", 0.0)
+    st.setdefault("colu", 0.0)
+    if not ratio or "alar_ic" not in st or canon is None:
+        return st
+    want = st["alar_ic"] / ratio
+    pts = canon[list(ALAR)]
+    w0 = abs(pts[1, 0] - pts[0, 0])
+
+    def kept(base):
+        q = deform(pts, canon, dict(st, base=base))
+        return abs(q[1, 0] - q[0, 0]) / w0
+
+    lo, hi = 0.0, BASE_MAX
+    if kept(lo) <= want:
+        st["base"] = 0.0
+        return st
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if kept(mid) > want else (lo, mid)
+    st["base"] = (lo + hi) / 2
+    return st
 
 
 def styles_from_procedure(path):
@@ -103,6 +150,11 @@ def deform(verts, canon, style):
     wd, wt = band(t, 0.15, 0.65, 0.2), band(t, 0.72, 0.98, 0.25)
     mag += (p["dorsum"] * wd * squeeze(u, 0.5, 0.8, 1.3, 2.0, ridge=0.25)
             + p["tip"] * wt * squeeze(u, 0.5, 1.1, 1.5, 2.1, ridge=0.25)) / (1 + wd * wt)
+    # alar lobule thinning: the lobule's outer part moves in towards the nostril
+    u0, u1, u2 = THICK_U
+    mag += p.get("thick", 0.0) * band(t, 0.84, 1.02, 0.16) * (u1 - u0) * ss(u0, u1, u) * (1 - ss(u1, u2, u))
+    # columella: the strip between the nostrils narrows towards the midline
+    mag += p.get("colu", 0.0) * band(t, 0.95, 1.08, 0.05) * u * (1 - ss(0.2, 0.45, u))
     mag *= 1 - ss(1.0, 1.25, t)
     out[:, 0] -= sgn * hw * mag
 
