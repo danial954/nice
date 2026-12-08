@@ -96,9 +96,15 @@ def load(d, view):
     return orig, tpl
 
 
-def crop_box(orig, tpl):
+MASK = os.environ.get("NICE_MASK")  # e.g. msk_{view}_bold.png (guides.py): nose before + after only
+
+
+def crop_box(orig, tpl, d=None, view=None):
     """Square around the edited region (from the template's change), 2.2x its size."""
-    diff = np.abs(orig.astype(int) - tpl.astype(int)).max(2) > 4
+    if MASK:
+        diff = np.asarray(Image.open(os.path.join(d, MASK.format(view=view))).convert("L")) > 127
+    else:
+        diff = np.abs(orig.astype(int) - tpl.astype(int)).max(2) > 4
     ys, xs = np.where(diff)
     cy, cx = (ys.min() + ys.max()) / 2, (xs.min() + xs.max()) / 2
     side = int(max(ys.max() - ys.min(), xs.max() - xs.min()) * 2.2)
@@ -165,7 +171,7 @@ def call(model, image_png, mask_png, prompt, quality, extra_png=None):
 
 def main(d, view, mode, model, quality=None):
     orig, tpl = load(d, view)
-    x0, y0, side, diff = crop_box(orig, tpl)
+    x0, y0, side, diff = crop_box(orig, tpl, d, view)
     src = orig if mode in SEND_ORIG else tpl
     crop = Image.fromarray(src[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS)
     m = mask_for(diff, (x0, y0, side)).resize((CROP, CROP), Image.BILINEAR)
@@ -181,7 +187,7 @@ def main(d, view, mode, model, quality=None):
         ex = np.asarray(Image.open(os.path.join(d, EXTRA.format(view=view))).convert("RGB"))
         xp = os.path.join(tmp, "extra.png")
         Image.fromarray(ex[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS).save(xp)
-    name = f"ai_{view}_{mode}_{model.replace('/', '_')}.png"
+    name = f"ai_{view}_{mode}{os.environ.get('NICE_TAG', '')}_{model.replace('/', '_')}.png"
     raw_path = os.path.join(d, "raw_" + name)
     if os.environ.get("NICE_REUSE") and os.path.exists(raw_path):  # recomposite without a new call
         out = Image.open(raw_path).convert("RGB")

@@ -20,25 +20,29 @@ import kotlin.math.sqrt
  * template:
  *
  * - **Alar base reduction** (%): the alae move in so the alar width shrinks by that share.
- * - **Dorsal width reduction** (%): the bony dorsum (half width `template_dorsum_half_width` of
- *   the alar half width) narrows by that share.
- * - **Tip refinement** (%): the tip lobule narrows by that share, and the dome points come
- *   forward (`template_domes_mm_per_percent`).
+ * - **Dorsal width reduction** (%): the bony dorsum narrows by that share at the reference half
+ *   width `template_dorsum_reference` (of the alar half width), more towards the midline, less
+ *   towards the cheeks.
+ * - **Tip refinement** (%): the tip lobule narrows by that share at its centre, less towards its
+ *   sides, and the dome points come forward (`template_domes_mm_per_percent`).
  * - **Dorsal hump reduction** (mm): the dorsal line moves back, most in the middle third.
  * - **Tip rotation** (°): the lobule turns up about a pivot behind the subnasale.
  * - **Tip projection** (mm): the lobule moves forward.
  *
- * Every lateral profile is C1-smooth (a kink becomes a crease on the nose). Shape constants
- * come from the `template_*` tuning of `rhinoplasty.json`.
+ * Every lateral profile is C1-smooth (a kink becomes a crease on the nose). Dorsum and tip
+ * narrow by a smooth squeeze x → x (1 − r(u)), r(u) = share · exp((ref² − u²) / a²), which keeps
+ * the surface in order (no fold) while r(0) < 1; the earlier band profile folded the side wall
+ * into a horizontal crease seen in profile. Shape constants come from the `template_*` tuning of
+ * `rhinoplasty.json`.
  */
 internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
     private fun t(name: String) = config.tuning("template_$name")
 
     private val dorsumBand = floatArrayOf(t("dorsum_start"), t("dorsum_end"), t("dorsum_soft"))
-    private val dorsumHalfWidth = t("dorsum_half_width")
+    private val dorsumSqueeze = Squeeze(t("dorsum_reference"), t("dorsum_width"), t("dorsum_cut_start"), t("dorsum_cut_end"))
     private val baseBand = floatArrayOf(t("base_start"), t("base_end"), t("base_soft"))
     private val tipBand = floatArrayOf(t("tip_start"), t("tip_end"), t("tip_soft"))
-    private val tipHalfWidth = t("tip_half_width")
+    private val tipSqueeze = Squeeze(t("tip_reference"), t("tip_width"), t("tip_cut_start"), t("tip_cut_end"))
     private val narrowEnd = floatArrayOf(t("narrow_fade_start"), t("narrow_fade_end"))
     private val frontPlane = floatArrayOf(t("front_plane_in_mm") / MM, t("front_plane_out_mm") / MM)
     private val humpStart = t("hump_start")
@@ -92,9 +96,9 @@ internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
             val front = 1 - smoothstep(frontPlane[0], frontPlane[1], zAlar - z)
 
             // 1. narrowing
-            var mag = dorsum * band(t, dorsumBand) * dorsumHalfWidth * profile(u / dorsumHalfWidth) +
+            var mag = dorsum * band(t, dorsumBand) * dorsumSqueeze(u) +
                 base * band(t, baseBand) * profile(u) +
-                tip * band(t, tipBand) * tipHalfWidth * profile(u / tipHalfWidth)
+                tip * band(t, tipBand) * tipSqueeze(u)
             mag *= 1 - smoothstep(narrowEnd[0], narrowEnd[1], t)
             var ox = x - sign(x) * hw * mag
             var oy = y
@@ -130,6 +134,13 @@ internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
             out[i * 3 + 2] = oz
         }
         return out
+    }
+
+    /** Inward move (half alar widths) for share 1: u · exp((ref² − u²) / a²), cut to zero beyond the nose. */
+    private class Squeeze(ref: Float, private val width: Float, private val cut0: Float, private val cut1: Float) {
+        private val ref2 = ref * ref
+
+        operator fun invoke(u: Float): Float = u * exp((ref2 - u * u) / (width * width)) * (1 - smoothstep(cut0, cut1, u))
     }
 
     private companion object {

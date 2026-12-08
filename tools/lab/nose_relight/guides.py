@@ -8,6 +8,7 @@ guides replace the shading inside the nose instead:
                           (SH light fitted on the photo) x the photo's fine detail + a specular
                           term (Blinn-Phong, light direction from the SH fit) -> highlights where
                           the new shape has them (dorsal lines, tip-defining points)
+  msk_<view>_<style>.png  where the image model may edit: the nose before and after, only
   nrm_<view>_<style>.png  the target surface normals as colours (RGB = (n + 1) / 2, x right,
                           y down, z towards the camera) inside the nose, mid grey elsewhere
 
@@ -69,6 +70,13 @@ def save_normals(path, n, weight):
     w = np.clip(weight, 0, 1)[..., None]
     rgb = w * (n * 0.5 + 0.5) + (1 - w) * 0.5
     Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path)
+
+
+def save_mask(path, *weights):
+    """Edit mask for the image model: the union of the nose before and after (template nose area
+    splatted on the current and the target placement), nothing else (eyes, cheeks)."""
+    m = np.max(np.stack([np.clip(w, 0, 1) for w in weights]), 0)
+    Image.fromarray(((m > 0.3) * 255).astype(np.uint8)).save(path)
 
 
 def enabled():

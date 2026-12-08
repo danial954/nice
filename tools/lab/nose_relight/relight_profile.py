@@ -245,8 +245,12 @@ def main(asset, path, out_dir):
                              "inside": R.smoothstep(0.6, 1.0, rm(inside))}.items():
                     Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(
                         os.path.join(export, f"dbg_profile_{name}_{k}.png"))
+            nwt = NS.nose_weight(V, C)[:, None]
+            m1, _ = R3.splat(Pt, nwt, (hgt, wid), normals(Pt)[:, 2] > -1)
+            m0, _ = R3.splat(P, nwt, (hgt, wid), normals(P)[:, 2] > -1)
+            G.save_mask(os.path.join(export, f"msk_profile_{name}.png"), m1[..., 0], m0[..., 0])
             G.save_normals(os.path.join(export, f"nrm_profile_{name}.png"), n_tgt,
-                           tcv * region * R.smoothstep(0.6, 1.0, rm(inside)))
+                           tcv * region * R.smoothstep(0.6, 1.0, rm(inside)) * np.clip(m1[..., 0], 0, 1))
         rows[name] = (warp, ratio)
         if export:
             Image.fromarray((np.clip(ratio, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(

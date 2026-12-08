@@ -1098,3 +1098,18 @@ Results (`bold`, `me-1`, quality medium):
 Next: mask from the nose region only; port the fold-free narrowing to Kotlin; try N on
 natural / semi and on 3–5 more owner photos; then the phase D plan with `gpt-image-2` + normal
 map as the request format (owner decision pending).
+
+### Round 4 (Dec 8, 2026, same session)
+
+- Edit mask from the nose only (`msk_<view>_<style>.png` = template nose area at the current and
+  the target placement; `NICE_MASK`): the eye no longer changes in profile N.
+- Second photo set (`port_f`: `me-1/front (2).jpg`, `profile-right.jpg`): front bold N good,
+  consistent with the first photo. Profile-right not run: the key's credit ran out
+  (`pre_consume_token_quota_failed`). **Ask the owner to revoke / top up the key.**
+- `semi` vs `bold` (N, gpt-image-2): visibly graded on front; in profile semi is a bit fuller.
+- Sheets: `_lab/round4_bold.png`, `_lab/round4_semi.png`. Cost ≈ 0.24 USD (4 successful calls).
+- Fold-free narrowing ported to the app: `RhinoplastyTemplate` dorsum / tip squeeze
+  r(u) = share · exp((ref² − u²) / a²), cut beyond the nose; constants in `rhinoplasty.json`
+  (`template_dorsum_reference|width|cut_*`, `template_tip_reference|width|cut_*`, tip band
+  0.72–0.98 soft 0.25); lab `nose_styles.squeeze` identical. Dorsal width share now holds exactly
+  at the reference half width (0.5); tip share at the lobule centre. New test: no fold at max values.

@@ -205,6 +205,8 @@ def main(asset, path, out_dir):
             lit = nos * warp + (1 - nos) * lit
             G.save(os.path.join(export, f"lit_front_{name}.png"), region * lit + (1 - region) * lin)
             G.save_normals(os.path.join(export, f"nrm_front_{name}.png"), n_tgt, region[..., 0])
+            nw0, _ = splat(P, NS.nose_weight(V, C)[:, None], (hgt, wid), vertex_normals(P, T)[:, 2] > -1)
+            G.save_mask(os.path.join(export, f"msk_front_{name}.png"), nw[..., 0], nw0[..., 0])
         outs = [lin] + [region * o + (1 - region) * lin for o in (warp, ratio, freq)]
         if export:
             Image.fromarray((np.clip(outs[2], 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(

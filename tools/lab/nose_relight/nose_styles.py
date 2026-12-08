@@ -67,6 +67,11 @@ def prof(v):
     return np.where(v <= 1, rise, fall)
 
 
+def squeeze(u, ref, a, cut0, cut1):
+    """Inward move in half alar widths for share 1: u r(u), r = exp((ref^2 - u^2) / a^2), cut off."""
+    return u * np.exp((ref ** 2 - u ** 2) / a ** 2) * (1 - ss(cut0, cut1, u))
+
+
 def deform(verts, canon, style):
     """Target positions for template vertices `verts` (N,3); `canon` = the template's 468 landmarks."""
     p = style
@@ -82,12 +87,13 @@ def deform(verts, canon, style):
 
     # 1. narrowing (dorsum, alar base, tip lobule)
     mag = p["base"] * band(t, 0.72, 1.0, 0.2) * prof(u)
-    # dorsum and tip lobule: smooth squeezes towards the midline, x -> x (1 - k g(t) exp(-(u/a)^2)),
-    # monotone in x for k < 1 (no fold). The former band profiles (peak at u = dw, zero at
-    # u = 2 dw) folded the side walls into a horizontal crease, seen in profile (owner, Dec 8).
-    # (cut to exactly zero beyond the nose, where the Gaussian tail would move eyes and cheeks)
-    mag += p["dorsum"] * 1.45 * band(t, 0.15, 0.65, 0.2) * u * np.exp(-(u / 0.8) ** 2) * (1 - ss(1.3, 2.0, u))
-    mag += p["tip"] * band(t, 0.72, 0.98, 0.25) * u * np.exp(-(u / 1.1) ** 2) * (1 - ss(1.6, 2.4, u))
+    # dorsum and tip lobule: smooth squeezes towards the midline, x -> x (1 - r(u) g(t)) with
+    # r(u) = k exp((ref^2 - u^2) / a^2): exactly k at u = ref, monotone in x while r(0) < 1 (no fold).
+    # The former band profiles (peak at u = dw, zero at u = 2 dw) folded the side walls into a
+    # horizontal crease, seen in profile (owner, Dec 8). Cut to exactly zero beyond the nose,
+    # where the Gaussian tail would move eyes and cheeks. Same constants as rhinoplasty.json.
+    mag += p["dorsum"] * band(t, 0.15, 0.65, 0.2) * squeeze(u, 0.5, 0.8, 1.3, 2.0)
+    mag += p["tip"] * band(t, 0.72, 0.98, 0.25) * squeeze(u, 0.0, 1.1, 1.5, 2.1)
     mag *= 1 - ss(1.0, 1.25, t)
     out[:, 0] -= sgn * hw * mag
 
