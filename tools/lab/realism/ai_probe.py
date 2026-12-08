@@ -4,6 +4,8 @@ Compares, on one photo of the owner (inputs exported by the template lab, see po
   A  the template method alone (kt_<view>_fancy.png)
   B  the image model alone: original crop + nose mask + a text description of the change
   C  the image model guided by the template: the template result + nose mask + "make it real"
+  L / N / LN  guides with the target's own light and normals (nose_relight/guides.py): L = the lit guide,
+     N = original + normal map (NICE_EXTRA), LN = lit guide + normal map
 Every model output is composited onto the original only inside the (feathered) mask.
 
 Usage (repo root, lab venv; the key is read from NICE_IMAGE_API_KEY or %USERPROFILE%/.nice/image_api_key,
@@ -49,10 +51,35 @@ PROMPTS = {
           "conservative: a smooth concave bridge, a small sculpted tip pointing upward, a short straight "
           "columella. Natural skin texture, the same skin tone and lighting as the face. Keep the background "
           "behind the nose plain and identical. Do not change anything outside the mask."),
+    # lit guide (guides.py): the target shape already carries its own light
+    "L": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to show a finished, "
+          "clearly operated rhinoplasty, and its light and shading were re-computed for the new shape, but it looks "
+          "like a smooth render. Re-render ONLY the nose as a real photograph: keep EXACTLY this outline, size and "
+          "shape, and keep where its highlights and shadows are (they describe the new 3D form - a refined, "
+          "non-fleshy tip, a narrow straight bridge). Add natural skin texture, pores and stubble matching the face. "
+          "Same skin tone and lighting as the rest of the face. Do not change anything outside the mask."),
+    # original + normal map (the owner's idea): the second image encodes the target 3D form
+    "N": ("Photo edit of a real photograph. The second image is a surface-normal map of the target nose (colour = "
+          "3D surface direction: red = facing right, green = facing down, blue = facing the camera), aligned "
+          "pixel for pixel with the first image. Reshape ONLY the nose in the masked area of the first image so its "
+          "3D form, outline and size follow that normal map exactly, as a clearly operated, refined nose, with "
+          "highlights and shadows that match this 3D form under the face's lighting. Use the normal map only as "
+          "shape information, never copy its colours. Natural skin texture and the same skin tone. Do not change "
+          "anything outside the mask."),
+    "LN": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to a finished, clearly "
+           "operated rhinoplasty and re-lit for its new shape, but looks like a smooth render. The second image is "
+           "a surface-normal map of this new nose (colour = 3D surface direction: red = facing right, green = facing "
+           "down, blue = facing the camera), aligned pixel for pixel. Re-render ONLY the nose as a real photograph, "
+           "keeping EXACTLY this outline and the 3D form given by the normal map, with highlights and shadows that "
+           "match it; never copy the normal map's colours. Natural skin texture, pores and stubble; the same skin "
+           "tone and lighting as the face. Do not change anything outside the mask."),
 }
 
 GUIDE = os.environ.get("NICE_GUIDE", "kt_{view}_fancy.png")  # the template result the model is guided by
 GROW = float(os.environ.get("NICE_MASK_GROW", "0.06"))  # mask margin, share of the crop
+# extra conditioning image sent after the first (e.g. nrm_{view}_bold.png), cropped like the guide
+EXTRA = os.environ.get("NICE_EXTRA")
+SEND_ORIG = ("B", "N")  # modes that send the original photo (the guide only sets the crop and the mask)
 
 
 def key():
@@ -110,17 +137,21 @@ def align(out, ref, mask):
     return cv2.warpAffine(out, warp, (w, h), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT)
 
 
-def call(model, image_png, mask_png, prompt, quality):
-    cmd = ["curl", "-s", "-m", "300", f"{BASE}/images/edits", "-H", f"Authorization: Bearer {key()}",
-           "-F", f"model={model}", "-F", f"image=@{image_png};type=image/png", "-F", f"mask=@{mask_png};type=image/png",
+def call(model, image_png, mask_png, prompt, quality, extra_png=None):
+    images = ["-F", f"image=@{image_png};type=image/png"]
+    if extra_png:  # several input images: the mask applies to the first
+        images = ["-F", f"image[]=@{image_png};type=image/png", "-F", f"image[]=@{extra_png};type=image/png"]
+    cmd = ["curl", "-s", "-S", "-m", "300", f"{BASE}/images/edits", "-H", f"Authorization: Bearer {key()}",
+           "-F", f"model={model}", *images, "-F", f"mask=@{mask_png};type=image/png",
            "--form-string", f"prompt={prompt}", "-F", f"size={CROP}x{CROP}", "-F", "n=1"]
     if quality:
         cmd += ["-F", f"quality={quality}"]
-    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8").stdout
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+    out = r.stdout
     try:
         d = json.loads(out)
     except json.JSONDecodeError:
-        raise SystemExit(f"not JSON: {out[:500]}")
+        raise SystemExit(f"not JSON: {out[:500]} | curl exit {r.returncode}: {r.stderr.strip()[:300]}")
     if "data" not in d:
         raise SystemExit(f"API error: {json.dumps(d)[:800]}")
     item = d["data"][0]
@@ -135,7 +166,7 @@ def call(model, image_png, mask_png, prompt, quality):
 def main(d, view, mode, model, quality=None):
     orig, tpl = load(d, view)
     x0, y0, side, diff = crop_box(orig, tpl)
-    src = orig if mode == "B" else tpl
+    src = orig if mode in SEND_ORIG else tpl
     crop = Image.fromarray(src[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS)
     m = mask_for(diff, (x0, y0, side)).resize((CROP, CROP), Image.BILINEAR)
     tmp = tempfile.mkdtemp()
@@ -145,12 +176,17 @@ def main(d, view, mode, model, quality=None):
     a = 255 - np.asarray(m)  # OpenAI convention: transparent = may be edited
     rgba.putalpha(Image.fromarray(a.astype(np.uint8)))
     rgba.save(mp_)
+    xp = None
+    if EXTRA:
+        ex = np.asarray(Image.open(os.path.join(d, EXTRA.format(view=view))).convert("RGB"))
+        xp = os.path.join(tmp, "extra.png")
+        Image.fromarray(ex[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS).save(xp)
     name = f"ai_{view}_{mode}_{model.replace('/', '_')}.png"
     raw_path = os.path.join(d, "raw_" + name)
     if os.environ.get("NICE_REUSE") and os.path.exists(raw_path):  # recomposite without a new call
         out = Image.open(raw_path).convert("RGB")
     else:
-        out = call(model, ip, mp_, PROMPTS[mode], quality).resize((side, side), Image.LANCZOS)
+        out = call(model, ip, mp_, PROMPTS[mode], quality, xp).resize((side, side), Image.LANCZOS)
         out.save(raw_path)
     out = Image.fromarray(align(np.asarray(out), src[y0:y0 + side, x0:x0 + side], np.asarray(mask_for(diff, (x0, y0, side)))))
     # composite onto the ORIGINAL only inside the feathered mask

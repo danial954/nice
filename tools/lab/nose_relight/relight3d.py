@@ -19,6 +19,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guides as G  # noqa: E402
 import nose_styles as NS  # noqa: E402
 import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
@@ -187,6 +188,23 @@ def main(asset, path, out_dir):
         nos = np.maximum(rm(nostril), und)[..., None]
         ratio = nos * warp + (1 - nos) * ratio
         freq = nos * warp + (1 - nos) * freq
+        if G.enabled():  # phase D guides: the nose with its own light (guides.py)
+            valid = cov & (lum > 0.02)
+            cbase = rm(G.smooth_colour(lin / S_cur.mean(2)[..., None], valid, frame.hw * G.BASE_SIGMA))
+            # guide region: only where the nose really moves (2 % of the largest move); the absolute
+            # threshold of the ratio method also catches sub-pixel moves around the eyes
+            mv = np.linalg.norm(Db, axis=1)
+            gr, _ = splat(Pt, (mv > 0.02 * mv.max())[:, None].astype(np.float64), (hgt, wid), np.ones(len(V), bool))
+            region = cv2.GaussianBlur(cv2.dilate((gr[..., 0] > 0.02).astype(np.float32), np.ones((5, 5))),
+                                      (0, 0), frame.hw * 0.08)[..., None]
+            nw, _ = splat(Pt, NS.nose_weight(V, C)[:, None], (hgt, wid), vertex_normals(Pt, T)[:, 2] > -1)
+            region = region * cv2.GaussianBlur(nw[..., :1].astype(np.float32), (0, 0), 1.5)[..., None]
+            w2 = region[..., 0] * (1 - nos[..., 0])
+            sw, _ = splat(Pt, NS.specular_weight(V, C)[:, None], (hgt, wid), vertex_normals(Pt, T)[:, 2] > 0.05)
+            lit = G.relit(cbase, S_tgt.mean(2)[..., None], rm(detail), n_tgt, coef, w2, sw[..., 0])
+            lit = nos * warp + (1 - nos) * lit
+            G.save(os.path.join(export, f"lit_front_{name}.png"), region * lit + (1 - region) * lin)
+            G.save_normals(os.path.join(export, f"nrm_front_{name}.png"), n_tgt, region[..., 0])
         outs = [lin] + [region * o + (1 - region) * lin for o in (warp, ratio, freq)]
         if export:
             Image.fromarray((np.clip(outs[2], 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(

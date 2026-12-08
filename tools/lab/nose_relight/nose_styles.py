@@ -81,10 +81,13 @@ def deform(verts, canon, style):
     out = verts.copy()
 
     # 1. narrowing (dorsum, alar base, tip lobule)
-    dw = 0.5
-    mag = (p["dorsum"] * band(t, 0.15, 0.65, 0.2) * dw * prof(u / dw)
-           + p["base"] * band(t, 0.72, 1.0, 0.2) * prof(u)
-           + p["tip"] * band(t, 0.7, 0.95, 0.15) * 0.5 * prof(u / 0.5))
+    mag = p["base"] * band(t, 0.72, 1.0, 0.2) * prof(u)
+    # dorsum and tip lobule: smooth squeezes towards the midline, x -> x (1 - k g(t) exp(-(u/a)^2)),
+    # monotone in x for k < 1 (no fold). The former band profiles (peak at u = dw, zero at
+    # u = 2 dw) folded the side walls into a horizontal crease, seen in profile (owner, Dec 8).
+    # (cut to exactly zero beyond the nose, where the Gaussian tail would move eyes and cheeks)
+    mag += p["dorsum"] * 1.45 * band(t, 0.15, 0.65, 0.2) * u * np.exp(-(u / 0.8) ** 2) * (1 - ss(1.3, 2.0, u))
+    mag += p["tip"] * band(t, 0.72, 0.98, 0.25) * u * np.exp(-(u / 1.1) ** 2) * (1 - ss(1.6, 2.4, u))
     mag *= 1 - ss(1.0, 1.25, t)
     out[:, 0] -= sgn * hw * mag
 
@@ -110,6 +113,28 @@ def deform(verts, canon, style):
         d = np.linalg.norm(verts - dc, axis=1)
         out[:, 2] += p["domes"] * np.exp(-(d / (hw * 0.17)) ** 2) * front
     return out
+
+
+def specular_weight(verts, canon):
+    """Where a nose shows specular highlights: dorsum and tip lobule, not the alar grooves or the
+    eyes (the guides have no occlusion, so concave folds facing the light would light up)."""
+    yN, yS = canon[NASION, 1], canon[SUBNASALE, 1]
+    hw = abs(canon[ALAR[1], 0] - canon[ALAR[0], 0]) / 2
+    t = (verts[:, 1] - yN) / (yS - yN)
+    u = np.abs(verts[:, 0]) / hw
+    front = 1 - ss(-0.002, 0.012, canon[ALAR[0], 2] - verts[:, 2])
+    return band(t, 0.1, 0.95, 0.1) * (1 - ss(0.45, 0.8, u)) * front
+
+
+def nose_weight(verts, canon):
+    """1 on the external nose, 0 from the eyes and cheeks outward (bounds the guides' re-lit area)."""
+    yN, yS = canon[NASION, 1], canon[SUBNASALE, 1]
+    hw = abs(canon[ALAR[1], 0] - canon[ALAR[0], 0]) / 2
+    t = (verts[:, 1] - yN) / (yS - yN)
+    u = np.abs(verts[:, 0]) / hw
+    # narrow at the bridge (between the eyes), full alar width at the base
+    lim = 0.55 + 0.75 * np.clip(t, 0, 1)
+    return (1 - ss(lim, lim + 0.35, u)) * band(t, 0.0, 1.05, 0.1)
 
 
 def to_img(p):

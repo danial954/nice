@@ -26,6 +26,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "accuracy"))
 import measure_refs as MR  # noqa: E402
 import mediapipe as mp  # noqa: E402,F401
+import guides as G  # noqa: E402
 import nose_styles as NS  # noqa: E402
 import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
@@ -178,6 +179,9 @@ def main(asset, path, out_dir):
         return np.clip(R.sh_basis(n) @ coef, 1e-3, None)
 
     S_cur = shade(n_cur)
+    albedo = lin / S_cur.mean(2)[..., None]  # brightness-only shading: the colour stays in the albedo
+    valid = cov & (inside > 0) & (lin.mean(2) > 0.02) & (n_cur[..., 2] > 0.2)
+    detail = np.clip(lin / np.maximum(cv2.GaussianBlur(lin, (0, 0), L * 0.025), 1e-4), 0.8, 1.25)
     ext_r = 0.25 * L
     rows = {}
     styles = NS.styles_from_procedure(os.environ["NICE_PRESETS"]) if os.environ.get("NICE_PRESETS") else NS.STYLES
@@ -215,6 +219,34 @@ def main(asset, path, out_dir):
         trust = trust[..., None]
         q = cv2.GaussianBlur(q.astype(np.float32), (0, 0), 2.0)[..., None]
         ratio = warp * (1 + trust * (q - 1))
+        if G.enabled():  # phase D guides: the nose with its own light (guides.py)
+            mv = np.linalg.norm(NS.deform(V, C, st) - V, axis=1)
+            moved = mv > 0.02 * mv.max()  # only where the nose really moves
+            reg, _ = R3.splat(Pt, moved[:, None].astype(np.float64), (hgt, wid), np.ones(len(V), bool))
+            region = cv2.GaussianBlur(cv2.dilate((reg[..., 0] > 0.02).astype(np.float32), np.ones((5, 5))),
+                                      (0, 0), L * 0.05)
+            # nostril / dark folds of the warped photo stay as they are (the template has no hole)
+            wl = warp.mean(2)
+            dark = (wl < 0.5 * cv2.GaussianBlur(wl, (0, 0), L * 0.15)).astype(np.float32)
+            dark = cv2.GaussianBlur(cv2.dilate(dark, np.ones((3, 3))), (0, 0), 1.5)
+            tcf = cv2.GaussianBlur(cv2.erode(tcv.astype(np.float32), np.ones((5, 5), np.uint8)), (0, 0), 1.5)
+            # the whole visible target surface, also the lobule seen at a grazing angle (the ratio
+            # method skipped it, so the old fleshy tip's light stayed); never where it has no normal
+            graze = cv2.GaussianBlur(R.smoothstep(0.0, 0.12, n_tgt[..., 2]).astype(np.float32), (0, 0), 2.0)
+            w2 = graze * R.smoothstep(0.6, 1.0, rm(inside)) * region * (1 - dark) * tcf
+            cbase = rm(G.smooth_colour(albedo, valid, L * 0.3 * G.BASE_SIGMA))
+            sw, _ = R3.splat(Pt, NS.specular_weight(V, C)[:, None], (hgt, wid), normals(Pt)[:, 2] > 0.05)
+            lit = G.relit(cbase, shade(n_tgt).mean(2)[..., None], rm(detail), n_tgt, coef, w2, sw[..., 0])
+            G.save(os.path.join(export, f"lit_profile_{name}.png"), w2[..., None] * lit + (1 - w2[..., None]) * warp)
+            if os.environ.get("NICE_DEBUG"):
+                sh = shade(n_tgt).mean(2)
+                for k, a in {"shade": sh / np.percentile(sh[w2 > 0.5], 99), "w2": w2, "dark": dark,
+                             "spec": G.specular(n_tgt, coef), "region": region, "graze": graze, "tcf": tcf,
+                             "inside": R.smoothstep(0.6, 1.0, rm(inside))}.items():
+                    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(
+                        os.path.join(export, f"dbg_profile_{name}_{k}.png"))
+            G.save_normals(os.path.join(export, f"nrm_profile_{name}.png"), n_tgt,
+                           tcv * region * R.smoothstep(0.6, 1.0, rm(inside)))
         rows[name] = (warp, ratio)
         if export:
             Image.fromarray((np.clip(ratio, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(

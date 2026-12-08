@@ -1061,3 +1061,40 @@ Results on `me-1/front` and `me-1/profile-left`:
 5. Template method stays as the instant preview and the guide; the old C1 fields remain the
    fallback. Untracked `tools/lab/nose_relight/fix_lower_nose.py`, `lower_nose_sdf.py` are the
    rejected canonical-mesh repairs (can be deleted).
+
+## Phase D probe, round 3 — guides with the target's own light (Dec 8, 2026, laptop session)
+
+Owner feedback on round 2: profile outlines were right, but the light on the tip still showed the
+old fleshy nose (the ratio re-shading keeps the photo's shading); `gpt-image-2` profile "fancy"
+was very bad; front `gemini-3-pro` (extra highlight dot) and `gpt-image-2` both had a good form.
+Owner idea: send the target nose's curvature as colour gradients (a normal map) with the photo.
+
+Code (lab only): `nose_relight/guides.py` + `NICE_GUIDES=1` in `relight3d.py` / `relight_profile.py`
+write `lit_<view>_<style>.png` (nose re-lit: smooth skin colour × target SH diffuse ×
+photo detail + Blinn-Phong specular on dorsum and tip only) and `nrm_<view>_<style>.png` (target
+normals as RGB). `ai_probe.py` modes `L` (lit guide), `N` (original + normal map as a 2nd
+`image[]`), `LN` (lit guide + normal map); `NICE_EXTRA` names the 2nd image. Outputs (not in
+git): `Nice-samples/phase-c/_lab/port_e` (`res_front.png`, `res_profile.png`).
+
+Style fix (owner spotted it): a dark horizontal groove along the alae / lobule in profile came from
+the template deformation itself — the dorsum and tip narrowing used a band profile (peak at
+u = 0.5, zero at u = 1) that folded the side wall. Replaced in `nose_styles.py` by smooth,
+fold-free squeezes x → x(1 − k g(t) e^(−(u/a)²)), cut to zero beyond the nose. **Not yet ported
+to Kotlin** (`TemplateStyles` / `RhinoplastyTemplate` still have the fold; the lab-vs-app parity
+check will differ until it is).
+
+Results (`bold`, `me-1`, quality medium):
+- `gpt-image-2` **N (photo + normal map) is the best in both views**: front narrower bridge with a
+  clean highlight, more refined tip; profile refined, slightly upturned tip, straight bridge,
+  looks operated. L and LN (lit guide as the edited image) fall back toward the old nose (front
+  almost unchanged; profile smaller but round tip).
+- `gemini-3-pro` N front: ignores the normal map (old nose, extra shine). Profile call failed
+  (empty answers twice, then a Cloudflare error page); not retried.
+- Problem: in profile N the eye changed — the mask (from the lit guide's difference) included a
+  template artefact near the eye. The mask must come from the nose region only (nose_weight).
+- Cost this round ≈ 0.53 USD (6 × gpt-image-2 ≈ 0.36, 1 × gemini-3-pro ≈ 0.17; failed calls
+  probably free). Key credit left ≈ 0.3 USD of 1.5.
+
+Next: mask from the nose region only; port the fold-free narrowing to Kotlin; try N on
+natural / semi and on 3–5 more owner photos; then the phase D plan with `gpt-image-2` + normal
+map as the request format (owner decision pending).
