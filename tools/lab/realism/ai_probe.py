@@ -4,6 +4,7 @@ Compares, on one photo of the owner (inputs exported by the template lab, see po
   A  the template method alone (kt_<view>_fancy.png)
   B  the image model alone: original crop + nose mask + a text description of the change
   C  the image model guided by the template: the template result + nose mask + "make it real"
+  W  the template-reshaped photo (NICE_GUIDE = py_<view>_<style>.png) + normal map (NICE_EXTRA)
   L / N / LN  guides with the target's own light and normals (nose_relight/guides.py): L = the lit guide,
      N = original + normal map (NICE_EXTRA), LN = lit guide + normal map
 Every model output is composited onto the original only inside the (feathered) mask.
@@ -66,6 +67,16 @@ PROMPTS = {
           "highlights and shadows that match this 3D form under the face's lighting. Use the normal map only as "
           "shape information, never copy its colours. Natural skin texture and the same skin tone. Do not change "
           "anything outside the mask."),
+    # reshaped photo (template warp, outline and width already right) + normal map for the 3D form
+    "W": ("Photo edit of a real photograph. The nose in the masked area has already been reshaped to its final "
+          "outline and width, but its surface still shows the old nose's light and looks smeared. The second image "
+          "is a surface-normal map of the new nose (colour = 3D surface direction: red = facing right, green = "
+          "facing down, blue = facing the camera), aligned pixel for pixel with the first image. Re-render ONLY "
+          "the nose as a real photograph of a clearly operated, refined nose: keep EXACTLY the outline, width and "
+          "size of the first image (do not make it wider, larger or more like a natural nose) and give it the 3D "
+          "form of the normal map, with highlights and shadows matching that form under the face's lighting. "
+          "Never copy the normal map's colours. Natural skin texture, pores and stubble, the same skin tone. Do "
+          "not change anything outside the mask."),
     "LN": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to a finished, clearly "
            "operated rhinoplasty and re-lit for its new shape, but looks like a smooth render. The second image is "
            "a surface-normal map of this new nose (colour = 3D surface direction: red = facing right, green = facing "

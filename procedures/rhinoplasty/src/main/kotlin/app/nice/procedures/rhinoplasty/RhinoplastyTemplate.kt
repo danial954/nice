@@ -30,19 +30,19 @@ import kotlin.math.sqrt
  * - **Tip projection** (mm): the lobule moves forward.
  *
  * Every lateral profile is C1-smooth (a kink becomes a crease on the nose). Dorsum and tip
- * narrow by a smooth squeeze x → x (1 − r(u)), r(u) = share · exp((ref² − u²) / a²), which keeps
- * the surface in order (no fold) while r(0) < 1; the earlier band profile folded the side wall
- * into a horizontal crease seen in profile. Shape constants come from the `template_*` tuning of
+ * narrow by a smooth squeeze x → x (1 − r(u)), r(u) = share · exp((ref² − u²) / a²) (for the
+ * dorsum × a ridge factor that keeps its rounded top), which keeps the surface in order (no
+ * fold); the earlier band profile folded the side wall into a horizontal crease seen in profile. Shape constants come from the `template_*` tuning of
  * `rhinoplasty.json`.
  */
 internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
     private fun t(name: String) = config.tuning("template_$name")
 
     private val dorsumBand = floatArrayOf(t("dorsum_start"), t("dorsum_end"), t("dorsum_soft"))
-    private val dorsumSqueeze = Squeeze(t("dorsum_reference"), t("dorsum_width"), t("dorsum_cut_start"), t("dorsum_cut_end"))
+    private val dorsumSqueeze = Squeeze(t("dorsum_reference"), t("dorsum_width"), t("dorsum_cut_start"), t("dorsum_cut_end"), t("dorsum_ridge"))
     private val baseBand = floatArrayOf(t("base_start"), t("base_end"), t("base_soft"))
     private val tipBand = floatArrayOf(t("tip_start"), t("tip_end"), t("tip_soft"))
-    private val tipSqueeze = Squeeze(t("tip_reference"), t("tip_width"), t("tip_cut_start"), t("tip_cut_end"))
+    private val tipSqueeze = Squeeze(t("tip_reference"), t("tip_width"), t("tip_cut_start"), t("tip_cut_end"), t("tip_ridge"))
     private val narrowEnd = floatArrayOf(t("narrow_fade_start"), t("narrow_fade_end"))
     private val frontPlane = floatArrayOf(t("front_plane_in_mm") / MM, t("front_plane_out_mm") / MM)
     private val humpStart = t("hump_start")
@@ -96,9 +96,12 @@ internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
             val front = 1 - smoothstep(frontPlane[0], frontPlane[1], zAlar - z)
 
             // 1. narrowing
-            var mag = dorsum * band(t, dorsumBand) * dorsumSqueeze(u) +
-                base * band(t, baseBand) * profile(u) +
-                tip * band(t, tipBand) * tipSqueeze(u)
+            // dorsum and tip are blended where their bands overlap (supratip), not added: adding
+            // them made a narrow waist above the tip
+            val wd = band(t, dorsumBand)
+            val wt = band(t, tipBand)
+            var mag = (dorsum * wd * dorsumSqueeze(u) + tip * wt * tipSqueeze(u)) / (1 + wd * wt) +
+                base * band(t, baseBand) * profile(u)
             mag *= 1 - smoothstep(narrowEnd[0], narrowEnd[1], t)
             var ox = x - sign(x) * hw * mag
             var oy = y
@@ -136,11 +139,21 @@ internal class RhinoplastyTemplate(private val config: ProcedureConfig) {
         return out
     }
 
-    /** Inward move (half alar widths) for share 1: u · exp((ref² − u²) / a²), cut to zero beyond the nose. */
-    private class Squeeze(ref: Float, private val width: Float, private val cut0: Float, private val cut1: Float) {
+    /**
+     * Inward move (half alar widths) for share 1: u · exp((ref² − u²) / a²), cut to zero beyond the
+     * nose. With ridge > 0 the top band stays nearly in place (factor (1 − e^−(u/ridge)²) /
+     * (1 − e^−(ref/ridge)²)): the dorsum keeps its rounded top and the side walls move in, instead
+     * of the top itself being squeezed into a knife edge.
+     */
+    private class Squeeze(ref: Float, private val width: Float, private val cut0: Float, private val cut1: Float, private val ridge: Float) {
         private val ref2 = ref * ref
+        private val ridgeNorm = if (ridge > 0) 1 - exp(-(ref / ridge) * (ref / ridge)) else 1f
 
-        operator fun invoke(u: Float): Float = u * exp((ref2 - u * u) / (width * width)) * (1 - smoothstep(cut0, cut1, u))
+        operator fun invoke(u: Float): Float {
+            var r = exp((ref2 - u * u) / (width * width))
+            if (ridge > 0) r *= (1 - exp(-(u / ridge) * (u / ridge))) / ridgeNorm
+            return u * r * (1 - smoothstep(cut0, cut1, u))
+        }
     }
 
     private companion object {

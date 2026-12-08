@@ -50,16 +50,16 @@ class RhinoplastyTemplateTest {
         // tools/lab/nose_relight/nose_styles.deform on the asset with the pronounced values
         // (domes = tip refinement × 0.03 mm); displacement in metres.
         val expected = mapOf(
-            11391 to floatArrayOf(-2.189041483e-04f, -3.187885560e-03f, -6.248092362e-04f),
-            28126 to floatArrayOf(-2.485419971e-04f, -1.083832496e-03f, 1.196998483e-04f),
-            27216 to floatArrayOf(-2.517166400e-05f, 9.165468384e-11f, -1.019084844e-09f),
-            13933 to floatArrayOf(3.855522692e-03f, 1.299730235e-03f, -1.516500210e-03f),
-            2074 to floatArrayOf(-3.740377851e-03f, 1.352912846e-03f, -1.101961350e-03f),
-            31868 to floatArrayOf(-3.912975732e-04f, -2.441930256e-03f, -1.603893295e-03f),
-            14791 to floatArrayOf(-3.801332488e-04f, -4.768140181e-04f, -2.229692333e-03f),
-            32887 to floatArrayOf(-2.339652461e-04f, -3.884034464e-05f, -3.036305260e-03f),
-            9731 to floatArrayOf(3.746478045e-03f, 6.184515162e-04f, -1.458954003e-04f),
-            28305 to floatArrayOf(-3.781701549e-03f, 7.089937226e-04f, -2.211286452e-04f),
+            11391 to floatArrayOf(-1.184105413e-04f, -3.187885560e-03f, -6.248092362e-04f),
+            28126 to floatArrayOf(-1.367004123e-04f, -1.083832496e-03f, 1.196998483e-04f),
+            27216 to floatArrayOf(-5.467649957e-07f, 9.165468384e-11f, -1.019084844e-09f),
+            13933 to floatArrayOf(4.129032389e-03f, 1.299730235e-03f, -1.516500210e-03f),
+            2074 to floatArrayOf(-4.058354991e-03f, 1.352912846e-03f, -1.101961350e-03f),
+            31868 to floatArrayOf(-1.584168063e-04f, -2.441930256e-03f, -1.603893295e-03f),
+            14791 to floatArrayOf(-5.884247283e-05f, -4.768140181e-04f, -2.229692333e-03f),
+            32887 to floatArrayOf(-7.290366893e-06f, -3.884034464e-05f, -3.036305260e-03f),
+            9731 to floatArrayOf(4.132539252e-03f, 6.184515162e-04f, -1.458954003e-04f),
+            28305 to floatArrayOf(-4.166306246e-03f, 7.089937226e-04f, -2.211286452e-04f),
         )
         val v = values(
             Rhinoplasty.DORSAL_WIDTH to 20f, Rhinoplasty.ALAR_WIDTH to 13f, Rhinoplasty.TIP_REFINEMENT to 18f,
@@ -95,12 +95,19 @@ class RhinoplastyTemplateTest {
         val dw = config.tuning("template_dorsum_reference") * hw
         val (d) = probe(values(Rhinoplasty.DORSAL_WIDTH to 25f), floatArrayOf(dw, yAt(0.4f), zFront))
         assertEquals(0.75f * dw, d[0], 1e-6f)
-        // tip: the share at the lobule's centre (reference 0), less towards its sides
-        val tw = 0.02f * hw
-        val (t, side) = probe(values(Rhinoplasty.TIP_REFINEMENT to 30f), floatArrayOf(tw, yAt(0.85f), zFront), floatArrayOf(0.8f * hw, yAt(0.85f), zFront))
-        assertEquals(0.7f * tw, t[0], 1e-7f)
-        val sideShare = 1 - side[0] / (0.8f * hw)
-        assertTrue(sideShare > 0.05f && sideShare < 0.3f, "side narrows less: $sideShare")
+        // tip: exactly the share at its reference half width
+        val tw = config.tuning("template_tip_reference") * hw
+        val (t) = probe(values(Rhinoplasty.TIP_REFINEMENT to 30f), floatArrayOf(tw, yAt(0.85f), zFront))
+        assertEquals(0.7f * tw, t[0], 1e-6f)
+    }
+
+    @Test
+    fun narrowingKeepsTheRoundedTopOfTheDorsum() {
+        // the side walls move in, the top band (near the midline) much less: no knife edge
+        val (top, wall) = probe(values(Rhinoplasty.DORSAL_WIDTH to 25f), floatArrayOf(0.1f * hw, yAt(0.4f), zFront), floatArrayOf(0.5f * hw, yAt(0.4f), zFront))
+        val topShare = 1 - top[0] / (0.1f * hw)
+        val wallShare = 1 - wall[0] / (0.5f * hw)
+        assertTrue(topShare < 0.3f * wallShare, "top $topShare, wall $wallShare")
     }
 
     @Test

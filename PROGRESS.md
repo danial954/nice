@@ -1113,3 +1113,23 @@ map as the request format (owner decision pending).
   (`template_dorsum_reference|width|cut_*`, `template_tip_reference|width|cut_*`, tip band
   0.72–0.98 soft 0.25); lab `nose_styles.squeeze` identical. Dorsal width share now holds exactly
   at the reference half width (0.5); tip share at the lobule centre. New test: no fold at max values.
+
+### Round 5 (Dec 8, 2026, same session; new key with 1.5 USD from the owner)
+
+Owner feedback on round 4: profile N semi ≈ N bold in size (should be two distinct forms); front
+N semi clearly WIDER than the original; the guide's dorsal reflection misleads the model (crooked
+nose); the guide's front dorsum is a knife edge in places (profile fine).
+
+Template fixes (lab `nose_styles.py` = app `RhinoplastyTemplate`, constants in `rhinoplasty.json`):
+- Knife edge: squeezing the dorsum hardest on the midline (height unchanged) sharpened the ridge.
+  New ridge factor (1 − e^−(u/ridge)²)/(1 − e^−(ref/ridge)²), ridge 0.25 for dorsum and tip: the
+  rounded top stays, the side walls move in (like osteotomies). Tip share now at u = 0.5 too.
+- Waist above the tip: dorsum and tip bands overlap at the supratip and their shares added up;
+  now blended: (w_d·dorsum + w_t·tip) / (1 + w_d·w_t).
+- Lab `bold` tip refinement 0.30 → 0.22. Tests: new rounded-top test; lab reference regenerated.
+
+Image model: new mode `W` = the template-reshaped photo (`py_<view>_<style>.png`, outline and width
+already right, no added highlights) + normal map, nose-only mask. Result (`_lab/round5.png`):
+front W semi is narrower than the original (N semi was wider) and both W noses are straight;
+profile W bold is smaller and more upturned than W semi (gap still moderate — the semi preset
+itself is mild). **W replaces N as the request format.** Cost ≈ 0.25 USD; credit left ≈ 1.25.

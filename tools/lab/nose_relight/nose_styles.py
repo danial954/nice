@@ -28,7 +28,7 @@ STYLES = {
     "semi": dict(dorsum=0.14, base=0.10, tip=0.14, hump=0.0020, rot=10.0, proj=0.0008, domes=0.0004),
     "fancy": dict(dorsum=0.20, base=0.13, tip=0.18, hump=0.0030, rot=15.0, proj=0.0010, domes=0.0006),
     # owner (Dec 8, 2026): "fancy" should look clearly operated, beyond a natural lasting result
-    "bold": dict(dorsum=0.28, base=0.17, tip=0.30, hump=0.0050, rot=25.0, proj=0.0005, domes=0.0010),
+    "bold": dict(dorsum=0.28, base=0.17, tip=0.22, hump=0.0050, rot=25.0, proj=0.0005, domes=0.0010),
 }
 
 
@@ -67,9 +67,15 @@ def prof(v):
     return np.where(v <= 1, rise, fall)
 
 
-def squeeze(u, ref, a, cut0, cut1):
-    """Inward move in half alar widths for share 1: u r(u), r = exp((ref^2 - u^2) / a^2), cut off."""
-    return u * np.exp((ref ** 2 - u ** 2) / a ** 2) * (1 - ss(cut0, cut1, u))
+def squeeze(u, ref, a, cut0, cut1, ridge=0.0):
+    """Inward move in half alar widths for share 1: u r(u), r = exp((ref^2 - u^2) / a^2), cut off.
+    ridge > 0 leaves the top band (|u| < ~ridge) nearly in place: r *= (1 - e^-(u/ridge)^2) /
+    (1 - e^-(ref/ridge)^2), so the dorsum keeps its rounded top and the side walls move in
+    (a squeeze of the top itself sharpened it into a knife edge; owner, Dec 8)."""
+    r = np.exp((ref ** 2 - u ** 2) / a ** 2)
+    if ridge > 0:
+        r = r * (1 - np.exp(-(u / ridge) ** 2)) / (1 - np.exp(-(ref / ridge) ** 2))
+    return u * r * (1 - ss(cut0, cut1, u))
 
 
 def deform(verts, canon, style):
@@ -92,8 +98,11 @@ def deform(verts, canon, style):
     # The former band profiles (peak at u = dw, zero at u = 2 dw) folded the side walls into a
     # horizontal crease, seen in profile (owner, Dec 8). Cut to exactly zero beyond the nose,
     # where the Gaussian tail would move eyes and cheeks. Same constants as rhinoplasty.json.
-    mag += p["dorsum"] * band(t, 0.15, 0.65, 0.2) * squeeze(u, 0.5, 0.8, 1.3, 2.0)
-    mag += p["tip"] * band(t, 0.72, 0.98, 0.25) * squeeze(u, 0.0, 1.1, 1.5, 2.1)
+    # Where the dorsum and tip bands overlap (supratip) the two are blended, not added: adding
+    # them made a narrow waist above the tip.
+    wd, wt = band(t, 0.15, 0.65, 0.2), band(t, 0.72, 0.98, 0.25)
+    mag += (p["dorsum"] * wd * squeeze(u, 0.5, 0.8, 1.3, 2.0, ridge=0.25)
+            + p["tip"] * wt * squeeze(u, 0.5, 1.1, 1.5, 2.1, ridge=0.25)) / (1 + wd * wt)
     mag *= 1 - ss(1.0, 1.25, t)
     out[:, 0] -= sgn * hw * mag
 
