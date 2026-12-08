@@ -193,13 +193,15 @@ def main(asset, path, out_dir):
     print("alar / inner-canthal", ratio and round(ratio, 3), "| base share:", {k: round(v["base"], 3) for k, v in styles.items()})
     # profile targets (nasolabial angle, Simons ratio, dorsal line) -> rot / proj / hump per photo
     solved = {}
+    graded = PT.grade(styles, pts, facing, to_photo, V, C, chain, img, inside)
     for k in list(styles):
-        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C, chain, img, inside)
+        styles[k], info = graded[k]
         if info:
             solved[k] = {p: float(styles[k].get(p, 0.0)) for p in ("rot", "proj", "hump", "rim", "defn")}
             print(k, "measured", {a: round(b, 3) for a, b in info["measured"].items()},
                   "reached", {a: round(b, 3) for a, b in info["reached"].items()},
-                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm, rim %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000, styles[k].get("rim", 0) * 1000),
+                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm, rim %.2f mm, defn %.2f" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000, styles[k].get("rim", 0) * 1000, styles[k].get("defn", 0)),
+                  "| proj wanted %.2f mm, scale %.2f" % (info.get("proj_wanted", 0) * 1000, info.get("proj_scale", 1)),
                   "| limit hit:", info["limited"] or "none")
     if os.environ.get("NICE_EXPORT") and solved:  # the front view uses the same values
         import json

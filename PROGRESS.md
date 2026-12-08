@@ -1231,3 +1231,21 @@ fixes. Sheet: `port_g/styles_profile.png`. Still needed: 3–5 consenting people
   (exp(−(u/1.4)²)) — a steep fade tucked the ala into the alar groove.
 - Background pulled into the new nose (notch between columella and lip) is inpainted from the skin
   around it in the profile warp. Sheets `_lab/tip_nostril.png`, `_lab/two_noses_profile2.png`.
+- **Owner correction 2 (Dec 8):** option 2 was misread — three distinct target noses are required.
+  Restored per-style Simons 1.15 / 1.08 / 1.00. Projection limit raised to −8 mm (~10 small
+  side-view flips at −8, 46 at −10). `profile_targets.grade`: solve every style without the limit
+  first; if one is beyond it, scale all styles' projection change by the same factor, so the
+  styles stay distinct and ordered. The Simons change is measured along the original Sn→Prn
+  direction (signed; the distance is not monotone once the tip passes Sn). Owner: 1.16 / 1.10 / 1.02
+  (scale 0.97); second nose: targets reached exactly.
+- **Tip roundness in profile: NOT solved.** Measured as the radius of the outline circle within
+  12 % of N–Prn around Prn (÷ original N–Prn) on the guides: owner 0.325 → 0.20–0.25, second nose
+  0.223 → 0.23–0.30 (rounder), not in style order. Solving `defn` for a radius target failed
+  (predictor unreliable, `defn` runs to its limits). Causes: `defn` acts at the template's
+  original tip height, the tip moves with rotation; the warp smooths the outline. Radius solve
+  switched off (fixed defn 0.3 / 0.6 / 1.0). Proposal: edit the tip outline directly in 2D (replace
+  the arc around Prn by one of the target radius, tangent to the outline outside it) and add that
+  displacement to the warp field.
+- Owner test photo `_lab/port_h` (close crop of a female profile): no brow and no upper lip — the
+  nasion is above the frame (N landed mid-dorsum) and Ls fell on the padding; full test not
+  possible. The app's capture must include brow to chin.

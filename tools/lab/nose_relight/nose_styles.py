@@ -29,20 +29,20 @@ STYLES = {
     #            defn (tip definition in profile, style choice), rim (alar rim down, m; solved from
     #            the visible nostril, a correctness target shared by all styles),
     #            nla / simons / line (profile targets, two-sided; male values — women about +5° nla;
-    #            simons is one shared aesthetic target; the styles differ in rotation, line, defn;
+    #            every style is its own target nose (owner, Dec 8): simons 1.15 / 1.08 / 1.00;
     #            set rot / proj / hump per photo,
     #            profile_targets.py; rot / proj / hump below are the fallback without a profile)
     # Owner (Dec 8, 2026): front changes must not be conservative and semi / fancy must differ
     # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
     "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
                     hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003,
-                    nla=102.0, simons=1.05, line=0.0, defn=0.3),
+                    nla=102.0, simons=1.15, line=0.0, defn=0.3),
     "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
                  hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006,
-                 nla=106.0, simons=1.05, line=-0.008, defn=0.6),
+                 nla=106.0, simons=1.08, line=-0.008, defn=0.6),
     "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
                   hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010,
-                  nla=110.0, simons=1.05, line=-0.02, defn=1.0),
+                  nla=110.0, simons=1.00, line=-0.02, defn=1.0),
 }
 
 

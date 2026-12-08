@@ -8,6 +8,10 @@ instead of a fixed amount, and the amount is solved on the person's own profile:
            parameter (negative = the tip moves back towards the face).
   show     visible nostril height in profile (columellar show), share of N-Prn: a correctness range
            [SHOW_RANGE], the same for every style; inside it nothing changes. Solved with rim.
+  tip_r    tip roundness in profile: radius of the circle through the outline within 12 % of N-Prn
+           around Prn, share of the original N-Prn (smaller = more defined). No literature norm
+           (the related norms are the double break and the columella-lobular angle): proposal.
+           Solved with defn on the outline predicted from the template's midline displacement.
   line     dorsal line: height of the hump point K above the N-Prn line, share of N-Prn
            (0 = straight, negative = slightly concave).
 
@@ -24,8 +28,10 @@ import numpy as np
 import nose_styles as NS
 
 ROT_RANGE = (-10.0, 25.0)  # degrees (negative = tip down)
-PROJ_RANGE = (-0.006, 0.004)  # metres (negative = tip back, positive = forward)
+PROJ_RANGE = (-0.008, 0.004)  # metres (negative = tip back, positive = forward); ~10 small side-view flips at -8 mm
+PROJ_FREE = (-0.02, 0.012)  # unconstrained solve, for grading the styles (see grade)
 HUMP_RANGE = (-0.003, 0.008)  # metres (negative = the dorsum is raised)
+DEFN_RANGE = (-0.5, 3.0)  # tip definition (negative = rounder)
 RIM_RANGE = (-0.003, 0.003)  # metres (positive = alar rim down, less nostril shows)
 # columellar show 2-4 mm on a nose of ~45 mm (N-Prn), as a share of N-Prn
 SHOW_RANGE = (0.05, 0.09)
@@ -97,6 +103,12 @@ def nostril(img, pts, inside, facing):
     return m, float((np.percentile(across, 95) - np.percentile(across, 5)) / L)
 
 
+def circle_radius(q):
+    A = np.c_[2 * q, np.ones(len(q))]
+    cx, cy, k = np.linalg.lstsq(A, (q ** 2).sum(1), rcond=None)[0]
+    return float(np.sqrt(max(k + cx ** 2 + cy ** 2, 0.0)))
+
+
 def measure(pts, facing):
     """The photo's own values: nasolabial angle, Simons ratio, hump height (share of N-Prn)."""
     N, Prn, Sn, Cm, Ls, K = (pts[k] for k in ("N", "Prn", "Sn", "Cm", "Ls", "K"))
@@ -133,7 +145,7 @@ def _bisect(f, lo, hi, want, increasing, n=40):
     return (lo + hi) / 2
 
 
-def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None):
+def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None, proj=None, proj_range=None):
     """style with rot / proj / hump solved for the targets nla / simons / line (when present)."""
     st = dict(style)
     if chain is not None:
@@ -165,9 +177,11 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None)
     def nla_of(rot):  # rotation only: moving the tip back must not count as rotation
         return m["nla"] + sign * np.degrees(nla(dict(st, rot=rot, proj=0.0, hump=0.0)))
 
-    def simons_of(proj):
+    d0 = (q0[1] - q0[2]) / np.linalg.norm(q0[1] - q0[2])
+
+    def simons_of(proj):  # signed change along the original Sn->Prn direction: monotone in proj
         q = moved(dict(st, proj=proj))
-        return m["simons"] + (np.linalg.norm(q[1] - q[2]) - np.linalg.norm(q0[1] - q0[2])) / sn_ls
+        return m["simons"] + ((q[1] - q[2]) @ d0 - np.linalg.norm(q0[1] - q0[2])) / sn_ls
 
     def line_of(hump):
         q = moved(dict(st, hump=hump))
@@ -185,10 +199,47 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None)
             q = moved(dict(st, rim=rim))
             return show0 + (abs((q[4] - q[5]) @ nr) - abs((q0[4] - q0[5]) @ nr)) / L
 
+    tip_on = chain is not None and "tip_r" in st
+    if tip_on:
+        near = chain[np.linalg.norm(chain - pts["Prn"], axis=1) < 0.12 * L]
+        m["tip_r"] = circle_radius(near) / L
+        # prediction: along rays from the tip circle's centre, the photo outline moves by as much
+        # as the template's own outline (its farthest vertex in that direction) moves
+        A = np.c_[2 * near, np.ones(len(near))]
+        cen = np.linalg.lstsq(A, (near ** 2).sum(1), rcond=None)[0][:2]
+        ang = np.arctan2(*(near - cen).T[::-1])
+        lo_a, hi_a = ang.min() - 0.15, ang.max() + 0.15
+        cand = np.flatnonzero(np.linalg.norm(P0 - pts["Prn"], axis=1) < 0.35 * L)
+        Vc = V[cand]
+        nb = 48
+        edges = np.linspace(lo_a, hi_a, nb + 1)
+
+        def tpl_radius(Pc):
+            d = Pc - cen
+            a_ = np.arctan2(d[:, 1], d[:, 0])
+            r_ = np.linalg.norm(d, axis=1)
+            idx = np.clip(np.digitize(a_, edges) - 1, -1, nb)
+            out = np.full(nb, np.nan)
+            for k in range(nb):
+                sel = idx == k
+                if sel.any():
+                    out[k] = r_[sel].max()
+            return out
+
+        r_old = tpl_radius(P0[cand])
+        bin_of = np.clip(np.digitize(ang, edges) - 1, 0, nb - 1)
+        dirs = (near - cen) / np.linalg.norm(near - cen, axis=1, keepdims=True)
+
+        def tip_of(defn):
+            r_new = tpl_radius(to_photo(NS.deform(Vc, C, dict(st, defn=defn)))[:, :2])
+            dr = np.nan_to_num(r_new - r_old)[bin_of]
+            return circle_radius(near + dirs * dr[:, None]) / L
     for _ in range(3):  # the three interact a little (rotation shortens Sn-Prn, ...)
         st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True)
-        st["proj"] = _bisect(simons_of, *PROJ_RANGE, st["simons"], True)
+        st["proj"] = proj if proj is not None else _bisect(simons_of, *(proj_range or PROJ_RANGE), st["simons"], True)
         st["hump"] = _bisect(line_of, *HUMP_RANGE, st["line"], False)
+        if tip_on:
+            st["defn"] = _bisect(tip_of, *DEFN_RANGE, st["tip_r"], False)
         if show0 is not None:  # a range, checked on the final shape: inside it the rim stays
             free = show_of(0.0)
             want = min(max(free, SHOW_RANGE[0]), SHOW_RANGE[1])
@@ -196,6 +247,26 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None)
     got = dict(nla=nla_of(st["rot"]), simons=simons_of(st["proj"]), line=line_of(st["hump"]))
     if show0 is not None:
         got["show"] = show_of(st["rim"])
-    limited = [k for k, r in (("rot", ROT_RANGE), ("proj", PROJ_RANGE), ("hump", HUMP_RANGE), ("rim", RIM_RANGE))
+    if tip_on:
+        got["tip_r"] = tip_of(st["defn"])
+    limited = [k for k, r in (("rot", ROT_RANGE), ("proj", PROJ_RANGE), ("hump", HUMP_RANGE), ("rim", RIM_RANGE), ("defn", DEFN_RANGE))
                if min(abs(st[k] - r[0]), abs(st[k] - r[1])) < 1e-6 * max(1.0, abs(r[1]))]
     return st, dict(measured=m, reached=got, limited=limited)
+
+
+def grade(styles, pts, facing, to_photo, V, C, chain=None, img=None, inside=None):
+    """Solve every style; if a projection target lies beyond the template limit, scale every
+    style's projection change by the same factor, so the styles stay distinct and in order
+    (owner, Dec 8: three different target noses, not three copies of the limit)."""
+    free = {k: solve(st, pts, facing, to_photo, V, C, chain, img, inside, proj_range=PROJ_FREE)[0]["proj"]
+            for k, st in styles.items()}
+    worst = min(free.values()) if min(free.values()) < 0 else 0.0
+    best = max(free.values()) if max(free.values()) > 0 else 0.0
+    f = min(1.0, PROJ_RANGE[0] / worst if worst else 1.0, PROJ_RANGE[1] / best if best else 1.0)
+    out = {}
+    for k, st in styles.items():
+        s2, info = solve(st, pts, facing, to_photo, V, C, chain, img, inside, proj=free[k] * f)
+        if info:
+            info["proj_wanted"], info["proj_scale"] = free[k], f
+        out[k] = (s2, info)
+    return out
