@@ -903,3 +903,42 @@ Tools on this laptop (Android builds only in CI):
   the pure files of `face/engine` (`FaceFrame`, `deform/DeformationEngine`, `still/StillWarpBuilder`,
   `still/StillFraming`). It was in the session scratchpad: recreate it if gone. A CPU warp renderer
   test there (`RealWarpPreview`) shows the real pipeline on the owner's crops — useful for C2.
+
+## Lab experiment: template noses + re-shading (Dec 7, 2026, laptop session)
+
+Owner idea: instead of free warping, offer a few surgically plausible nose forms built from a 3D
+template, placed on the face like a mask, with the photo's shading corrected for the new shape.
+Code: `tools/lab/nose_relight/` (lab only, nothing in the app yet).
+
+Done:
+- Template: MPFB face (MakeHuman, CC0 assets) subdivided ×2; MediaPipe run on a render of it,
+  landmarks ray-cast to 3D (`canon`); hidden inner surfaces (eye sockets, mouth) dropped by a
+  visibility ray-cast. Exported from Blender via MCP to `%TEMP%\nose\mpfb_face.npz` (verts,
+  tris, canon, canon_tris, quads, vis) — the export was run inline, **not yet a script in git**.
+  The MediaPipe canonical mesh was rejected (its nostrils open sideways/forward → dents on the
+  alae; `fix_lower_nose.py` / `lower_nose_sdf.py` repair attempts failed, left uncommitted).
+- Styles (`nose_styles.py`): 3D deformations in template space (narrowing, hump, tip rotation
+  about a pivot behind Sn, projection, domes). Calibrated on published outcome data (sources in
+  the docstring): natural = lasting result (NLA +6°), fancy = immediate post-op (+15°).
+  Measuring the downloaded figures directly failed (panels ~150 px; silhouette analyzer gave
+  NLA ~170°). Reference photos and licences: `Nice-samples\reference-postop\*\sources.tsv`.
+- Front (`relight3d.py`): affine + Gaussian-RBF fit of the template to the 468 landmarks,
+  z-buffered splat, SH light fitted on the skin, output = warp × blur(clip(S_target/S_current)).
+  Nostrils/underside are kept from the photo.
+- Profile (`relight_profile.py`): photo outline (segmenter + `accuracy/silhouette.py`) and the
+  template's side outline, matched N→Prn→Sn by arc length (similarity + 2D RBF; fit residual
+  1.6 px on `me-1/profile-left`); displacement extended past the outline so the background
+  follows the tip; same ratio re-shading, faded where the surface is edge-on. Bug fixed: the
+  normal orientation must be decided once (a side view has mean n_z ≈ 0).
+- Results (owner's photos, not in git): `Nice-samples\phase-c\_lab\relight\clean.jpg` (front),
+  `profile_clean.jpg`, `profile_fit.jpg`.
+
+Open:
+- Fancy front: faint line on the right sidewall, slightly pinched tip; specular highlights stay
+  from the photo. Profile fancy: thin light fringe in front of the tip.
+- Style limits need the consulting surgeon (procedure JSON), as for every procedure.
+- Port to the app: not decided. Would mean shipping the template (CC0) + a Kotlin/GL renderer;
+  needs an owner decision against the C2 "target profile" proposal.
+
+Assumptions: one template for all users (fitted per photo); lighting = 2nd-order SH per channel;
+the camera sees the template's +x side in profile (styles are symmetric).

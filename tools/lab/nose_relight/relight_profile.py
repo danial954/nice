@@ -1,0 +1,249 @@
+"""Nose styles on a profile photo: silhouette warp plus re-shading (lab experiment).
+
+Usage (repo root, lab venv):
+  python -I tools/lab/nose_relight/relight_profile.py <mpfb_face.npz> <profile.jpg> <out_dir>
+
+  1. Photo outline: person segmentation -> refined contour -> face-side chain -> N, Sn
+     (tools/lab/accuracy/silhouette.py). Prn = the outline point farthest in front of N-Sn.
+  2. Template side view: the MPFB face (relight3d.py's npz) projected along the lateral axis;
+     its outline is found the same way (N, Sn from the canonical landmarks).
+  3. Fit: similarity from the template's nose outline (N->Prn->Sn, resampled by arc length) to
+     the photo's, plus a smooth 2D Gaussian-RBF correction, so the two outlines coincide.
+  4. Styles (nose_styles.py) move the template; the displacement is splatted, extended a little
+     beyond the outline (the background in front of the nose follows the tip) and inverted.
+  5. Shading: SH light fitted on the visible template, ratio S_target / S_current as in
+     relight3d.py, faded out where the surface is seen edge-on.
+"""
+import os
+import sys
+
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "accuracy"))
+import measure_refs as MR  # noqa: E402
+import mediapipe as mp  # noqa: E402,F401
+import nose_styles as NS  # noqa: E402
+import relight as R  # noqa: E402
+import relight3d as R3  # noqa: E402
+import silhouette as S  # noqa: E402
+from mediapipe.tasks.python import BaseOptions, vision  # noqa: E402
+
+RES = 0.0002  # template raster: metres per pixel
+
+
+def side_view(Vb, facing, side=1.0):
+    """Blender canonical -> (forward along the facing direction, down, towards the camera)."""
+    return np.stack([-Vb[:, 1] * facing, -Vb[:, 2], Vb[:, 0] * side], -1)
+
+
+def resample(arc, n):
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(arc, axis=0), axis=1))]
+    t = np.linspace(0, s[-1], n)
+    return np.stack([np.interp(t, s, arc[:, i]) for i in range(2)], -1)
+
+
+def nose_arcs(contour, iN, iS, facing, n=16, closed=True):
+    """Outline from N over the tip to Sn (the way round that bulges forward); Prn = farthest
+    point in front of the N-Sn line. Returns (N->Prn, Prn->Sn) resampled, and the Prn index."""
+    m = len(contour)
+    paths = []
+    for step in (1, -1):
+        idx, i = [iN], iN
+        while i != iS and len(idx) < m:
+            i = (i + step) % m
+            idx.append(i)
+        paths.append(np.array(idx))
+    d = contour[iS] - contour[iN]
+    nrm = np.array([d[1], -d[0]]) / (np.linalg.norm(d) + 1e-9)
+    if nrm[0] * facing < 0:
+        nrm = -nrm
+    if not closed:  # open chain: no wrap-around
+        paths = [np.arange(min(iN, iS), max(iN, iS) + 1)[::1 if iN < iS else -1]]
+    best = min(paths, key=len)  # the nose is the short way between N and Sn
+    k = int(np.argmax((contour[best] - contour[iN]) @ nrm))
+    arc = contour[best]
+    return resample(arc[:k + 1], n), resample(arc[k:], n), arc[k]
+
+
+def similarity(src, dst):
+    """Least-squares rotation + uniform scale + translation (Umeyama, no reflection)."""
+    ms, md = src.mean(0), dst.mean(0)
+    a, b = src - ms, dst - md
+    U, sv, Vt = np.linalg.svd(b.T @ a)
+    D = np.diag([1, np.sign(np.linalg.det(U @ Vt))])
+    Rm = U @ D @ Vt
+    s = (sv * np.diag(D)).sum() / (a ** 2).sum()
+    return s * Rm, md - s * Rm @ ms
+
+
+class Fit2D:
+    def __init__(self, src, dst, sigma, lam=0.05):
+        self.A, self.t = similarity(src, dst)
+        res = dst - self(src, rbf=False)
+        self.C, self.sig = src, sigma
+        K = np.exp(-((src[:, None] - src[None]) ** 2).sum(-1) / sigma ** 2)
+        self.w = np.linalg.solve(K + lam * np.eye(len(src)), res)
+
+    def __call__(self, p, rbf=True):
+        out = p @ self.A.T + self.t
+        if rbf:
+            out = out + np.exp(-((p[:, None] - self.C[None]) ** 2).sum(-1) / self.sig ** 2) @ self.w
+        return out
+
+
+def main(npz, path, out_dir):
+    os.makedirs(out_dir, exist_ok=True)
+    d = np.load(npz)
+    Vb, T, Cb = d["verts"].astype(np.float64), d["tris"], d["canon"].astype(np.float64)
+    if "vis" in d:
+        T = T[d["vis"][T].all(1)]
+
+    img = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
+    hgt, wid = img.shape[:2]
+    lin = (img.astype(np.float32) / 255.0) ** 2.2
+
+    # 1. photo outline
+    opts = vision.ImageSegmenterOptions(base_options=BaseOptions(model_asset_path=MR.SEG), output_confidence_masks=True)
+    with vision.ImageSegmenter.create_from_options(opts) as seg:
+        person = MR.segment(seg, img)
+    c, border = S.refined_contour(img, person, edge_radius=max(4.0, 0.012 * wid))
+    chains = S.face_chains(c, border)
+    facing = S.facing_from_contour(chains, wid)
+    chain = max(chains, key=lambda ch: (np.sign(ch[:, 0].mean() - ch[0, 0]) == facing, len(ch)))
+    pts = S.profile_points(chain, facing)
+    iN = int(np.argmin(np.linalg.norm(chain - pts["N"], axis=1)))
+    iS = int(np.argmin(np.linalg.norm(chain - pts["Sn"], axis=1)))
+    ph_up, ph_dn, ph_prn = nose_arcs(chain, iN, iS, facing, closed=False)
+    L = np.linalg.norm(ph_prn - chain[iN])
+
+    # 2. template outline (raster in template units)
+    Q = side_view(Vb, facing)
+    lo = Q[:, :2].min(0) - 0.005
+    q2 = (Q[:, :2] - lo) / RES
+    shp = tuple(int(v) + 20 for v in q2.max(0)[::-1])
+    Nq = R3.vertex_normals(np.c_[q2, Q[:, 2] / RES], T)
+    _, tcov = R3.splat(np.c_[q2, Q[:, 2] / RES], np.ones((len(Q), 1)), shp, Nq[:, 2] > -0.2, 4.0)
+    cnts, _ = cv2.findContours(tcov.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    tc = max(cnts, key=cv2.contourArea)[:, 0, :].astype(float)
+    cq = (side_view(Cb, facing)[:, :2] - lo) / RES
+    jN = int(np.argmin(np.linalg.norm(tc - cq[NS.NASION], axis=1)))
+    jS = int(np.argmin(np.linalg.norm(tc - cq[NS.SUBNASALE], axis=1)))
+    tp_up, tp_dn, _ = nose_arcs(tc, jN, jS, facing)
+
+    # 3. fit template -> photo
+    src, dst = np.vstack([tp_up, tp_dn[1:]]), np.vstack([ph_up, ph_dn[1:]])
+    fit = Fit2D(src, dst, sigma=0.35 * np.linalg.norm(src[0] - src[len(tp_up) - 1]))
+    scale = np.sqrt(abs(np.linalg.det(fit.A)))
+
+    def to_photo(Vx):
+        Qx = side_view(Vx, facing)
+        xy = fit((Qx[:, :2] - lo) / RES)
+        return np.c_[xy, Qx[:, 2] / RES * scale]
+
+    P = to_photo(Vb)
+
+    # Normal orientation: decided once, on the camera-side half of the undeformed template (a
+    # side view has mean n_z ~ 0, so vertex_normals' automatic flip is unstable between meshes).
+    def raw_normals(Pu):
+        fn = np.cross(Pu[T[:, 1]] - Pu[T[:, 0]], Pu[T[:, 2]] - Pu[T[:, 0]])
+        vn = np.zeros_like(Pu)
+        for k in range(3):
+            np.add.at(vn, T[:, k], fn)
+        return vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
+
+    n0 = raw_normals(P)
+    flip = -1.0 if n0[P[:, 2] > np.median(P[:, 2]), 2].mean() < 0 else 1.0
+
+    def normals(Pu):
+        return raw_normals(Pu) * flip
+
+    def render(Pu):
+        N = normals(Pu)
+        nz = np.clip(N[:, 2], 0.05, 1)
+        tol = np.clip(2.0 + 2.5 * np.sqrt(1 - nz ** 2) / nz, 2, 15)
+        nm, cov = R3.splat(Pu, N, (hgt, wid), N[:, 2] > 0.05, tol)
+        n = cv2.GaussianBlur(nm.astype(np.float32), (0, 0), 1.2)
+        n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+        return n.astype(np.float32), cov
+
+    n_cur, cov = render(P)
+    # 5. light on the visible template skin (inside the person, not too dark)
+    blur = cv2.GaussianBlur(lin, (0, 0), 2.0)
+    sel = cov & (person > 0) & (lin.mean(2) > 0.02) & (n_cur[..., 2] > 0.2)
+    B = R.sh_basis(n_cur)
+    coef = []
+    for ch in range(3):
+        A_, b_ = B[sel], blur[..., ch][sel]
+        x = np.linalg.lstsq(A_, b_, rcond=None)[0]
+        r = np.abs(A_ @ x - b_)
+        keep = r < np.percentile(r, 85)
+        coef.append(np.linalg.lstsq(A_[keep], b_[keep], rcond=None)[0])
+    coef = np.array(coef).T
+
+    def shade(n):
+        return np.clip(R.sh_basis(n) @ coef, 1e-3, None)
+
+    S_cur = shade(n_cur)
+    ext_r = 0.25 * L
+    rows = {}
+    for name, st in NS.STYLES.items():
+        Pt = to_photo(NS.deform(Vb, Cb, st))
+        D = Pt - P
+        fld, fcov = R3.splat(P, D[:, :2], (hgt, wid), normals(P)[:, 2] > -0.5)
+        # 4. extend beyond the template outline, fading out
+        f = fcov.astype(np.float32)
+        num = cv2.GaussianBlur((fld * f[..., None]).astype(np.float32), (0, 0), ext_r * 0.5)
+        den = cv2.GaussianBlur(f, (0, 0), ext_r * 0.5)[..., None]
+        dist = cv2.distanceTransform((~fcov).astype(np.uint8), cv2.DIST_L2, 5)
+        fade = np.exp(-(dist / ext_r) ** 2)[..., None]
+        fld = np.where(fcov[..., None], fld, num / np.maximum(den, 1e-6) * fade).astype(np.float32)
+        sx, sy = R.invert(np.ascontiguousarray(fld[..., 0]), np.ascontiguousarray(fld[..., 1]))
+        rm = lambda a: cv2.remap(a.astype(np.float32), sx, sy, cv2.INTER_LINEAR)  # noqa: E731
+        warp = rm(lin)
+        n_tgt, tcv = render(Pt)
+        q = np.clip(shade(n_tgt) / rm(S_cur), 0.6, 1.7)
+        trust = (tcv & (rm(cov.astype(np.float32)) > 0.5)).astype(np.float32)
+        trust *= R.smoothstep(0.15, 0.45, n_tgt[..., 2])
+        trust = cv2.GaussianBlur(trust, (0, 0), 2.0)[..., None]
+        q = cv2.GaussianBlur(q.astype(np.float32), (0, 0), 2.0)
+        ratio = warp * (1 + trust * (q - 1))
+        rows[name] = (warp, ratio)
+
+    # outputs
+    nN, nS = chain[iN], chain[iS]
+    cx, cy = (nN + nS + ph_prn) / 3
+    half = int(L * 0.95)
+    x0, x1 = int(cx - half), int(cx + half)
+    y0, y1 = int(cy - half), int(cy + half)
+
+    def crop(a):
+        a = np.clip(a[max(y0, 0):y1, max(x0, 0):x1], 0, 1) ** (1 / 2.2)
+        return cv2.resize((a * 255).astype(np.uint8), None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+
+    def label(a, text):
+        a = a.copy()
+        cv2.putText(a, text, (8, 26), cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 0), 2, cv2.LINE_AA)
+        return a
+
+    clean = [label(crop(lin), "original"), label(crop(rows["fancy"][0]), "fancy: warp only")]
+    clean += [label(crop(rows[n][1]), n) for n in ("natural", "semi", "fancy")]
+    Image.fromarray(np.hstack(clean)).save(os.path.join(out_dir, "profile_clean.jpg"), quality=92)
+    # fit check: photo outline (green), fitted template outline (red), template normals
+    chk = (np.clip(lin, 0, 1) ** (1 / 2.2) * 0.6 + 0.4 * (n_cur * 0.5 + 0.5))
+    chk = (np.clip(chk, 0, 1) * 255).astype(np.uint8).copy()
+    cv2.polylines(chk, [chain.astype(np.int32)], False, (0, 255, 0), 1)
+    cv2.polylines(chk, [fit(tc).astype(np.int32)], True, (255, 0, 0), 1)
+    for p in np.vstack([ph_up, ph_dn]):
+        cv2.circle(chk, tuple(int(v) for v in p), 2, (255, 255, 0), -1)
+    a = chk[max(y0, 0):y1, max(x0, 0):x1]
+    Image.fromarray(cv2.resize(a, None, fx=2, fy=2)).save(os.path.join(out_dir, "profile_fit.jpg"), quality=92)
+    print("facing", facing, "nose px", round(L, 1), "scale px/m", round(scale / RES, 1),
+          "fit residual px", round(float(np.abs(fit(src) - dst).max()), 2))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:4])
