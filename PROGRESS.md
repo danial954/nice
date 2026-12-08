@@ -1006,3 +1006,58 @@ Plan (approved by the owner, CPU first; GPU only if the phone measures > ~3 s): 
   value on the lab photo). The lab now matches the app (profile light fit inside the outline).
 - `tip_projection` presets are now positive (tip slightly forward, counteracting rotation, as
   calibrated in the lab); domes = tip refinement × 0.03 mm.
+
+### Owner test of build 26 (Dec 8, 2026): the template method is not good enough
+
+- On the phone (no glasses; one earlier try with glasses was "terrible" — frames sit on the
+  bridge): the change reads as a smeared, pinkish nose, not an operated one; profile change
+  barely visible. Times: `tpl` 2.8–3.3 s, `edit` 1.2–1.9 s front, 3.1 s profile.
+- Conclusion: moving and re-shading the photo's own pixels cannot create the new highlights,
+  shading and texture an operated nose needs — the method's ceiling, not a tuning issue. Speed
+  work on it is stopped. Capture should ask the user to remove glasses (open).
+
+## Phase D probe — hosted image model (Dec 8, 2026, laptop session)
+
+Provider: GapGPT (`https://api.gapgpt.ir/v1`, OpenAI-compatible `images/edits` with mask; Gemini
+models answer on the same endpoint). Key with limited credit (1.5 USD) from the owner, stored in
+`%USERPROFILE%\.nice\image_api_key` (never in git); **ask the owner to revoke it after the tests**.
+Owner consented to sending crops of his own photos. Script: `tools/lab/realism/ai_probe.py`
+(crop, mask = template change grown by `NICE_MASK_GROW`, guide = `NICE_GUIDE`, ECC alignment of
+the output outside the mask, feathered composite only inside the mask). Outputs (not in git):
+`Nice-samples/phase-c/_lab/port_c2` (first round) and `port_d` (bold round).
+
+Results on `me-1/front` and `me-1/profile-left`:
+- Unguided (photo + mask + text): front looks real but is "the same nose, smaller"; profile
+  barely changes.
+- Guided by the template (template result + mask + "make it real"): the shape follows our
+  geometry. Owner: front still reads as the old nose made smaller (fleshy tip, same nostrils and
+  columella); profile looks operated but too conservative for "fancy".
+- Round 2: lab style `bold` (concave bridge, tip up 25°, stronger narrowing) + prompts naming
+  the operated look (dorsal aesthetic lines, tip-defining points, narrow columella, thin rims):
+  - `gpt-image-2`: best — follows the bold profile line, front looks operated; loses the nasal
+    mole and smooths the nose skin a little. ~0.06 USD per image (1024, medium).
+  - `gemini-3-pro-image-preview`: keeps the mole, natural; tip still a bit round, a specular dot.
+    ~0.17 USD per image.
+  - `gemini-2.5-flash-image`: ignores the bold profile (reverts to conservative); hard white
+    highlight line in front. ~0.04 USD.
+  - `gpt-image-1-mini` is retired at the provider.
+- Spent ≈ 0.65 USD (estimate from token usage; one profile pair was repeated after I overwrote
+  raw outputs by mistake).
+
+## Handoff for the next session (Dec 8, 2026)
+
+1. **Ask the owner** (questions were open when the session ended): which front / profile result
+   is closest to what he wants; should `bold` replace the current fancy preset; does he approve
+   `gpt-image-2` as the phase D model; does he have (or want proposed) a VPS in Iran for the relay.
+2. **If approved, write the phase D plan** (REVISION_V2 §8, show it before coding): sliders keep
+   the template preview; a "make it real" action sends one request (mid-face crop + template
+   result as guide + mask) through our relay (auth, per-user quota, provider fallback, no image
+   storage; key never in the APK); output aligned and composited only inside the mask;
+   consent text (processing abroad by a third party); cache results; landmark check.
+3. Quality work for D: keep moles / skin detail (tighter mask, prompt, or restore high-frequency
+   detail from the original outside the reshaped area); mask must cover the old outline in
+   profile (faint ghost seen once); test 10–20 more of the owner's photos per view and style.
+4. Capture: glasses check / instruction.
+5. Template method stays as the instant preview and the guide; the old C1 fields remain the
+   fallback. Untracked `tools/lab/nose_relight/fix_lower_nose.py`, `lower_nose_sdf.py` are the
+   rejected canonical-mesh repairs (can be deleted).
