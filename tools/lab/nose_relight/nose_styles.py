@@ -30,6 +30,23 @@ STYLES = {
 }
 
 
+def styles_from_procedure(path):
+    """The app's presets (rhinoplasty.json) as style dicts (natural / semi / fancy)."""
+    import json
+
+    with open(path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    per = cfg["tuning"]["template_domes_mm_per_percent"]
+    out = {}
+    for name, level in (("natural", "NATURAL"), ("semi", "MODERATE"), ("fancy", "PRONOUNCED")):
+        v = cfg["presets"][level]
+        out[name] = dict(dorsum=v["dorsal_width_reduction"] / 100, base=v["alar_width_reduction"] / 100,
+                         tip=v["tip_refinement"] / 100, hump=v["dorsal_hump_reduction"] / 1000,
+                         rot=v["tip_rotation"], proj=v["tip_projection"] / 1000,
+                         domes=v["tip_refinement"] * per / 1000)
+    return out
+
+
 def ss(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
     return t * t * (3 - 2 * t)

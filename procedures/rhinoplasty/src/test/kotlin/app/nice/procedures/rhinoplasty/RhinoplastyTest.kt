@@ -30,8 +30,8 @@ class RhinoplastyTest {
         val hump = config.parameter(Rhinoplasty.DORSAL_HUMP)
         assertEquals(0f to 4f, hump.min to hump.max)
         assertEquals(-5f to 15f, config.parameter(Rhinoplasty.TIP_ROTATION).let { it.min to it.max })
-        assertEquals(3.5f, config.presets.getValue(PresetLevel.PRONOUNCED)[Rhinoplasty.DORSAL_HUMP])
-        assertEquals(-1f, config.presets.getValue(PresetLevel.MODERATE)[Rhinoplasty.TIP_PROJECTION])
+        assertEquals(3f, config.presets.getValue(PresetLevel.PRONOUNCED)[Rhinoplasty.DORSAL_HUMP])
+        assertEquals(0.8f, config.presets.getValue(PresetLevel.MODERATE)[Rhinoplasty.TIP_PROJECTION])
     }
 
     @Test

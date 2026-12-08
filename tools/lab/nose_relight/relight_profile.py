@@ -162,7 +162,7 @@ def main(asset, path, out_dir):
     n_cur, cov = render(P)
     # 5. light on the visible template skin (inside the person, not too dark)
     blur = cv2.GaussianBlur(lin, (0, 0), 2.0)
-    sel = cov & (person > 0) & (lin.mean(2) > 0.02) & (n_cur[..., 2] > 0.2)
+    sel = cov & (inside > 0) & (lin.mean(2) > 0.02) & (n_cur[..., 2] > 0.2)
     B = R.sh_basis(n_cur)
     coef = []
     for ch in range(3):
@@ -179,7 +179,15 @@ def main(asset, path, out_dir):
     S_cur = shade(n_cur)
     ext_r = 0.25 * L
     rows = {}
-    for name, st in NS.STYLES.items():
+    styles = NS.styles_from_procedure(os.environ["NICE_PRESETS"]) if os.environ.get("NICE_PRESETS") else NS.STYLES
+    export = os.environ.get("NICE_EXPORT")  # port check: inputs and full results for the Kotlin lab
+    if export:
+        os.makedirs(export, exist_ok=True)
+        np.savetxt(os.path.join(export, "profile_chain.txt"), chain)
+        np.savetxt(os.path.join(export, "profile_contour.txt"), c)
+        with open(os.path.join(export, "profile_meta.txt"), "w") as f:
+            f.write(f"{iN} {iS} {facing}\n")
+    for name, st in styles.items():
         Pt = to_photo(NS.deform(V, C, st))
         D = Pt - P
         fld, fcov = R3.splat(P, D[:, :2], (hgt, wid), normals(P)[:, 2] > -0.5)
@@ -206,6 +214,9 @@ def main(asset, path, out_dir):
         q = cv2.GaussianBlur(q.astype(np.float32), (0, 0), 2.0)[..., None]
         ratio = warp * (1 + trust * (q - 1))
         rows[name] = (warp, ratio)
+        if export:
+            Image.fromarray((np.clip(ratio, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(
+                os.path.join(export, f"py_profile_{name}.png"))
 
     # outputs
     nN, nS = chain[iN], chain[iS]

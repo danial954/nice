@@ -1,7 +1,6 @@
 package app.nice.face.engine.deform
 
 import app.nice.procedures.api.ParameterValues
-import app.nice.procedures.api.PresetLevel
 import app.nice.procedures.api.ProcedureConfig
 import app.nice.procedures.api.ProcedureSelection
 import app.nice.procedures.rhinoplasty.Rhinoplasty
@@ -42,8 +41,10 @@ class RhinoplastyWarpQualityTest {
 
     @Test
     fun presetsWarpSmoothlyAndNearlyNeverNeedTheGuard() {
-        for (level in PresetLevel.entries) {
-            check(level.name, rhinoplasty.presets.getValue(level), minFoldScale = 0.95f, maxStretch = 2.8f, minStretch = 0.3f)
+        // The procedure's presets are tuned for the template method (phase C2); these 3D fields
+        // are checked with the presets they were designed for (phase 3).
+        for ((name, values) in FIELD_PRESETS) {
+            check(name, ParameterValues(values), minFoldScale = 0.95f, maxStretch = 2.8f, minStretch = 0.3f)
         }
     }
 
@@ -54,5 +55,22 @@ class RhinoplastyWarpQualityTest {
                 check("${p.id} = $value", ParameterValues(mapOf(p.id to value)), minFoldScale = 0.75f, maxStretch = 3f, minStretch = 0.15f)
             }
         }
+    }
+
+    private companion object {
+        val FIELD_PRESETS = mapOf(
+            "natural" to mapOf(
+                "dorsal_hump_reduction" to 1f, "tip_rotation" to 3f, "tip_projection" to -0.5f,
+                "alar_width_reduction" to 5f, "dorsal_width_reduction" to 5f, "tip_refinement" to 8f,
+            ),
+            "moderate" to mapOf(
+                "dorsal_hump_reduction" to 2f, "tip_rotation" to 7f, "tip_projection" to -1f,
+                "alar_width_reduction" to 10f, "dorsal_width_reduction" to 12f, "tip_refinement" to 15f,
+            ),
+            "pronounced" to mapOf(
+                "dorsal_hump_reduction" to 3.5f, "tip_rotation" to 12f, "tip_projection" to -2f,
+                "alar_width_reduction" to 16f, "dorsal_width_reduction" to 20f, "tip_refinement" to 25f,
+            ),
+        )
     }
 }

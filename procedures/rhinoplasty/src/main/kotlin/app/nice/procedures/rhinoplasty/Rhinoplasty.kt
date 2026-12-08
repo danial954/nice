@@ -2,6 +2,7 @@ package app.nice.procedures.rhinoplasty
 
 import app.nice.face.geometry.Vec3
 import app.nice.face.geometry.smoothstep
+import app.nice.face.geometry.template.NoseTemplate
 import app.nice.face.geometry.warp.ImageField
 import app.nice.procedures.api.CaptureView
 import app.nice.procedures.api.Displacements
@@ -17,6 +18,7 @@ import app.nice.procedures.api.ProcedureConfig
 import app.nice.procedures.api.ProcedureId
 import app.nice.procedures.api.ProfileDeformable
 import app.nice.procedures.api.ProfileGeometry
+import app.nice.procedures.api.TemplateDeformable
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -44,7 +46,7 @@ import kotlin.math.sqrt
  * is zero far from the nose and continuous; the engine evaluates them on the visible surface.
  * Limits, presets and every shape constant come from `assets/procedures/rhinoplasty.json`.
  */
-class Rhinoplasty(private val config: ProcedureConfig) : Procedure, ProfileDeformable {
+class Rhinoplasty(private val config: ProcedureConfig) : Procedure, ProfileDeformable, TemplateDeformable {
     init {
         require(config.id == ID) { "Not a rhinoplasty config: ${config.id}" }
         PARAMETER_IDS.forEach { config.parameter(it) } // every parameter the fields read must exist
@@ -65,6 +67,11 @@ class Rhinoplasty(private val config: ProcedureConfig) : Procedure, ProfileDefor
 
     private val tune = Tuning(config)
     private val profile = RhinoplastyProfile(config)
+    private val template = RhinoplastyTemplate(config)
+
+    /** The operation on the nose template (photo studio); see [RhinoplastyTemplate]. */
+    override fun deformTemplate(template: NoseTemplate, values: ParameterValues): FloatArray =
+        this.template.deform(template, values)
 
     /** The same operation on a profile photo (image plane); see [RhinoplastyProfile]. */
     override fun profileField(profile: ProfileGeometry, values: ParameterValues): ImageField? =

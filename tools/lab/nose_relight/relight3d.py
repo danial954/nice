@@ -98,13 +98,13 @@ def main(asset, path, out_dir):
     hgt, wid = lin.shape[:2]
     lm_full = R.landmarks(img)
     lm = lm_full[:468]
+    frame = R.NoseFrame(lm_full)
     P, Mlin = rbf_place(V, C[c_ok], lm[c_ok])
     scale = abs(np.linalg.det(Mlin)) ** (1 / 3)
     # underside of the nose (nostrils, columella base): taken from the photo, not re-shaded
     VN = vertex_normals(V, T)
     tz = (C[NS.NASION, 1] - V[:, 1]) / (C[NS.NASION, 1] - C[NS.SUBNASALE, 1])
     under = ((VN[:, 1] > 0.35) & (tz > 0.7)).astype(np.float64)
-    frame = R.NoseFrame(lm_full)
 
     def render(Pu):
         N = vertex_normals(Pu, T)
@@ -119,7 +119,7 @@ def main(asset, path, out_dir):
     n_cur, cov = render(P)
     # lighting fit on the skin
     face_valid = cov
-    skin = R.skin_mask(lm, (hgt, wid), face_valid)
+    skin = R.skin_mask(lm, (hgt, wid), face_valid, erode=0.087 * frame.L)
     blur = cv2.GaussianBlur(lin, (0, 0), 2.0)
     B = R.sh_basis(n_cur)
     sel = skin & (lin.mean(2) > 0.02)
@@ -148,7 +148,12 @@ def main(asset, path, out_dir):
     base = cv2.GaussianBlur(albedo, (0, 0), frame.hw * 0.4)
 
     rows, smaps = [], {}
-    for name, st in NS.STYLES.items():
+    styles = NS.styles_from_procedure(os.environ["NICE_PRESETS"]) if os.environ.get("NICE_PRESETS") else NS.STYLES
+    export = os.environ.get("NICE_EXPORT")  # port check: inputs and full results for the Kotlin lab
+    if export:
+        os.makedirs(export, exist_ok=True)
+        np.savetxt(os.path.join(export, "front_landmarks.txt"), lm_full)
+    for name, st in styles.items():
         Db = NS.deform(V, C, st) - V
         D = Db @ Mlin.T
         Pt = P + D
@@ -181,6 +186,9 @@ def main(asset, path, out_dir):
         ratio = nos * warp + (1 - nos) * ratio
         freq = nos * warp + (1 - nos) * freq
         outs = [lin] + [region * o + (1 - region) * lin for o in (warp, ratio, freq)]
+        if export:
+            Image.fromarray((np.clip(outs[2], 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)).save(
+                os.path.join(export, f"py_front_{name}.png"))
         rows.append((name, [np.clip(o, 0, 1) ** (1 / 2.2) for o in outs]))
         smaps[name] = S_tgt
 

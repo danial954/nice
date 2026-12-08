@@ -176,7 +176,9 @@ def invert(dx, dy, iters=25):
     return sx, sy
 
 
-def skin_mask(lm, shape, valid):
+def skin_mask(lm, shape, valid, erode=None):
+    """Face skin for the light fit: `valid` minus eyes, brows and lips, eroded by `erode` px
+    (default 1.2 % of the image's long side; relight3d passes 0.087 nose lengths)."""
     m = valid.astype(np.uint8)
     C = vision.FaceLandmarksConnections
     for group in (C.FACE_LANDMARKS_LEFT_EYE, C.FACE_LANDMARKS_RIGHT_EYE, C.FACE_LANDMARKS_LEFT_EYEBROW,
@@ -184,7 +186,7 @@ def skin_mask(lm, shape, valid):
         idx = sorted({c.start for c in group} | {c.end for c in group})
         hull = cv2.convexHull(lm[idx, :2].astype(np.int32))
         cv2.fillConvexPoly(m, hull, 0)
-    ero = int(max(shape) * 0.012)
+    ero = int(max(shape) * 0.012) if erode is None else int(erode)
     m = cv2.erode(m, np.ones((ero, ero), np.uint8))
     return m.astype(bool)
 

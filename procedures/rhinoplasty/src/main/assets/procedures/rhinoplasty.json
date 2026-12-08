@@ -14,9 +14,9 @@
     { "id": "tip_refinement", "labelKey": "rhinoplasty_param_tip_refinement", "unit": "PERCENT", "min": 0, "max": 30, "default": 0 }
   ],
   "presets": {
-    "NATURAL": { "dorsal_hump_reduction": 1, "tip_rotation": 3, "tip_projection": -0.5, "alar_width_reduction": 5, "dorsal_width_reduction": 5, "tip_refinement": 8 },
-    "MODERATE": { "dorsal_hump_reduction": 2, "tip_rotation": 7, "tip_projection": -1, "alar_width_reduction": 10, "dorsal_width_reduction": 12, "tip_refinement": 15 },
-    "PRONOUNCED": { "dorsal_hump_reduction": 3.5, "tip_rotation": 12, "tip_projection": -2, "alar_width_reduction": 16, "dorsal_width_reduction": 20, "tip_refinement": 25 }
+    "NATURAL": { "dorsal_hump_reduction": 1, "tip_rotation": 6, "tip_projection": 0.4, "alar_width_reduction": 6, "dorsal_width_reduction": 8, "tip_refinement": 10 },
+    "MODERATE": { "dorsal_hump_reduction": 2, "tip_rotation": 10, "tip_projection": 0.8, "alar_width_reduction": 10, "dorsal_width_reduction": 14, "tip_refinement": 14 },
+    "PRONOUNCED": { "dorsal_hump_reduction": 3, "tip_rotation": 15, "tip_projection": 1, "alar_width_reduction": 13, "dorsal_width_reduction": 20, "tip_refinement": 18 }
   },
   "measurements": [
     { "id": "nasolabial_angle", "labelKey": "rhinoplasty_measure_nasolabial_angle", "views": ["PROFILE"] },
@@ -64,6 +64,40 @@
     "profile_tip_back_edge_mm": 10,
     "profile_tip_reach_core": 1.15,
     "profile_tip_reach_edge": 1.9,
-    "profile_region_inner_fraction": 0.8
+    "profile_region_inner_fraction": 0.8,
+    "template_dorsum_start": 0.15,
+    "template_dorsum_end": 0.65,
+    "template_dorsum_soft": 0.2,
+    "template_dorsum_half_width": 0.5,
+    "template_base_start": 0.72,
+    "template_base_end": 1.0,
+    "template_base_soft": 0.2,
+    "template_tip_start": 0.7,
+    "template_tip_end": 0.95,
+    "template_tip_soft": 0.15,
+    "template_tip_half_width": 0.5,
+    "template_narrow_fade_start": 1.0,
+    "template_narrow_fade_end": 1.25,
+    "template_front_plane_in_mm": -2,
+    "template_front_plane_out_mm": 12,
+    "template_hump_start": 0.1,
+    "template_hump_length": 0.62,
+    "template_hump_power": 1.5,
+    "template_hump_lateral_start": 0.5,
+    "template_hump_lateral_end": 1.1,
+    "template_rotation_pivot_back_mm": 6,
+    "template_rotation_centre": 0.88,
+    "template_rotation_width": 0.22,
+    "template_rotation_lateral_start": 0.9,
+    "template_rotation_lateral_end": 1.6,
+    "template_rotation_fade_start": 1.05,
+    "template_rotation_fade_end": 1.3,
+    "template_lobule_centre": 0.85,
+    "template_lobule_width": 0.12,
+    "template_lobule_lateral": 0.45,
+    "template_dome_lateral": 0.2,
+    "template_dome_up": 0.03,
+    "template_dome_radius": 0.17,
+    "template_domes_mm_per_percent": 0.03
   }
 }
