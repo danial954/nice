@@ -1,11 +1,11 @@
 """Nose styles on a profile photo: silhouette warp plus re-shading (lab experiment).
 
 Usage (repo root, lab venv):
-  python -I tools/lab/nose_relight/relight_profile.py <mpfb_face.npz> <profile.jpg> <out_dir>
+  python -I tools/lab/nose_relight/relight_profile.py <nose_template.bin> <profile.jpg> <out_dir>
 
   1. Photo outline: person segmentation -> refined contour -> face-side chain -> N, Sn
      (tools/lab/accuracy/silhouette.py). Prn = the outline point farthest in front of N-Sn.
-  2. Template side view: the MPFB face (relight3d.py's npz) projected along the lateral axis;
+  2. Template side view: the MPFB face (nose_template.bin) projected along the lateral axis;
      its outline is found the same way (N, Sn from the canonical landmarks).
   3. Fit: similarity from the template's nose outline (N->Prn->Sn, resampled by arc length) to
      the photo's, plus a smooth 2D Gaussian-RBF correction, so the two outlines coincide.
@@ -29,15 +29,16 @@ import mediapipe as mp  # noqa: E402,F401
 import nose_styles as NS  # noqa: E402
 import relight as R  # noqa: E402
 import relight3d as R3  # noqa: E402
+import template_asset as TA  # noqa: E402
 import silhouette as S  # noqa: E402
 from mediapipe.tasks.python import BaseOptions, vision  # noqa: E402
 
 RES = 0.0002  # template raster: metres per pixel
 
 
-def side_view(Vb, facing, side=1.0):
-    """Blender canonical -> (forward along the facing direction, down, towards the camera)."""
-    return np.stack([-Vb[:, 1] * facing, -Vb[:, 2], Vb[:, 0] * side], -1)
+def side_view(V, facing, side=1.0):
+    """Template space -> (forward along the facing direction, down, towards the camera)."""
+    return np.stack([V[:, 2] * facing, V[:, 1], V[:, 0] * side], -1)
 
 
 def resample(arc, n):
@@ -95,12 +96,9 @@ class Fit2D:
         return out
 
 
-def main(npz, path, out_dir):
+def main(asset, path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    d = np.load(npz)
-    Vb, T, Cb = d["verts"].astype(np.float64), d["tris"], d["canon"].astype(np.float64)
-    if "vis" in d:
-        T = T[d["vis"][T].all(1)]
+    V, T, C, _ = TA.read(asset)  # template space
 
     img = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
     hgt, wid = img.shape[:2]
@@ -111,6 +109,9 @@ def main(npz, path, out_dir):
     with vision.ImageSegmenter.create_from_options(opts) as seg:
         person = MR.segment(seg, img)
     c, border = S.refined_contour(img, person, edge_radius=max(4.0, 0.012 * wid))
+    # the person at the refined (edge-snapped) outline, sharper than the segmenter's mask
+    inside = np.zeros((hgt, wid), np.float32)
+    cv2.fillPoly(inside, [np.round(c).astype(np.int32)], 1.0)
     chains = S.face_chains(c, border)
     facing = S.facing_from_contour(chains, wid)
     chain = max(chains, key=lambda ch: (np.sign(ch[:, 0].mean() - ch[0, 0]) == facing, len(ch)))
@@ -121,7 +122,7 @@ def main(npz, path, out_dir):
     L = np.linalg.norm(ph_prn - chain[iN])
 
     # 2. template outline (raster in template units)
-    Q = side_view(Vb, facing)
+    Q = side_view(V, facing)
     lo = Q[:, :2].min(0) - 0.005
     q2 = (Q[:, :2] - lo) / RES
     shp = tuple(int(v) + 20 for v in q2.max(0)[::-1])
@@ -129,7 +130,7 @@ def main(npz, path, out_dir):
     _, tcov = R3.splat(np.c_[q2, Q[:, 2] / RES], np.ones((len(Q), 1)), shp, Nq[:, 2] > -0.2, 4.0)
     cnts, _ = cv2.findContours(tcov.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     tc = max(cnts, key=cv2.contourArea)[:, 0, :].astype(float)
-    cq = (side_view(Cb, facing)[:, :2] - lo) / RES
+    cq = (side_view(C, facing)[:, :2] - lo) / RES
     jN = int(np.argmin(np.linalg.norm(tc - cq[NS.NASION], axis=1)))
     jS = int(np.argmin(np.linalg.norm(tc - cq[NS.SUBNASALE], axis=1)))
     tp_up, tp_dn, _ = nose_arcs(tc, jN, jS, facing)
@@ -144,7 +145,7 @@ def main(npz, path, out_dir):
         xy = fit((Qx[:, :2] - lo) / RES)
         return np.c_[xy, Qx[:, 2] / RES * scale]
 
-    P = to_photo(Vb)
+    P = to_photo(V)
 
     # Normal orientation: decided once, on the camera-side half of the undeformed template (a
     # side view has mean n_z ~ 0, so vertex_normals' automatic flip is unstable between meshes).
@@ -191,7 +192,7 @@ def main(npz, path, out_dir):
     ext_r = 0.25 * L
     rows = {}
     for name, st in NS.STYLES.items():
-        Pt = to_photo(NS.deform(Vb, Cb, st))
+        Pt = to_photo(NS.deform(V, C, st))
         D = Pt - P
         fld, fcov = R3.splat(P, D[:, :2], (hgt, wid), normals(P)[:, 2] > -0.5)
         # 4. extend beyond the template outline, fading out
@@ -205,11 +206,16 @@ def main(npz, path, out_dir):
         rm = lambda a: cv2.remap(a.astype(np.float32), sx, sy, cv2.INTER_LINEAR)  # noqa: E731
         warp = rm(lin)
         n_tgt, tcv = render(Pt)
-        q = np.clip(shade(n_tgt) / rm(S_cur), 0.6, 1.7)
+        # brightness-only ratio (per-channel ratios tint the surface)
+        q = np.clip(shade(n_tgt).mean(2) / rm(S_cur).mean(2), 0.6, 1.7)
         trust = (tcv & (rm(cov.astype(np.float32)) > 0.5)).astype(np.float32)
         trust *= R.smoothstep(0.15, 0.45, n_tgt[..., 2])
-        trust = cv2.GaussianBlur(trust, (0, 0), 2.0)[..., None]
-        q = cv2.GaussianBlur(q.astype(np.float32), (0, 0), 2.0)
+        trust = cv2.GaussianBlur(trust, (0, 0), 2.0)
+        # never re-shade the background: the blurred ratio would leave a light fringe in front
+        # of the moved outline
+        trust *= R.smoothstep(0.6, 1.0, rm(inside))
+        trust = trust[..., None]
+        q = cv2.GaussianBlur(q.astype(np.float32), (0, 0), 2.0)[..., None]
         ratio = warp * (1 + trust * (q - 1))
         rows[name] = (warp, ratio)
 

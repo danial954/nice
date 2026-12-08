@@ -1,5 +1,6 @@
-"""Nose styles as 3D deformations of the template, in canonical space (metres, Blender axes:
-x = lateral, -y = towards the camera, z = up). Pure numpy: used by Blender (preview) and the lab.
+"""Nose styles as 3D deformations of the template, in template space (metres, image-like axes:
+x = right (subject's left), y = down, z = towards the camera; template_asset.py). Pure numpy: the
+lab reference for the app's port (TemplateStyles.kt); Blender previews use deform_blender().
 
 A style is a dict of amounts. Values are calibrated on published outcome data (Dec 7, 2026) and
 still need the consulting surgeon's limits (procedure JSON) — not final:
@@ -39,21 +40,25 @@ def band(x, a, b, soft):
 
 
 def prof(v):
-    """Magnitude profile across the nose: grows to the edge (v = 1), decays to 0 at v = 2."""
-    return np.where(v < 1, v, 1 - ss(1.0, 2.0, v))
+    """Magnitude profile across the nose: 0 on the midline, 1 at the edge (v = 1), 0 again from
+    v = 2. C1-smooth (no slope jump at v = 1: a kink there becomes a crease on the nose)."""
+    v = np.abs(v)
+    rise = np.sin(0.5 * np.pi * np.minimum(v, 1.0))
+    fall = 0.5 * (1 + np.cos(np.pi * np.clip(v - 1.0, 0.0, 1.0)))
+    return np.where(v <= 1, rise, fall)
 
 
 def deform(verts, canon, style):
-    """Returns target positions for template vertices `verts` (N,3)."""
+    """Target positions for template vertices `verts` (N,3); `canon` = the template's 468 landmarks."""
     p = style
-    zN, zS = canon[NASION, 2], canon[SUBNASALE, 2]
+    yN, yS = canon[NASION, 1], canon[SUBNASALE, 1]
     hw = abs(canon[ALAR[1], 0] - canon[ALAR[0], 0]) / 2
     x, y, z = verts[:, 0], verts[:, 1], verts[:, 2]
-    t = (zN - z) / (zN - zS)
+    t = (y - yN) / (yS - yN)  # 0 at the nasion, 1 at the subnasale
     u = np.abs(x) / hw
     sgn = np.sign(x)
     # only the nose surface (in front of the cheek plane), not the eyes or the lip
-    front = 1 - ss(canon[ALAR[0], 1] - 0.002, canon[ALAR[0], 1] + 0.012, y)
+    front = 1 - ss(-0.002, 0.012, canon[ALAR[0], 2] - z)
     out = verts.copy()
 
     # 1. narrowing (dorsum, alar base, tip lobule)
@@ -66,24 +71,37 @@ def deform(verts, canon, style):
 
     # 2. dorsal line: take the hump down (move back), most in the middle third
     hump = np.sin(np.pi * np.clip((t - 0.1) / 0.62, 0, 1)) ** 1.5
-    out[:, 1] += p["hump"] * hump * (1 - ss(0.5, 1.1, u)) * front
+    out[:, 2] -= p["hump"] * hump * (1 - ss(0.5, 1.1, u)) * front
 
     # 3. tip rotation about a pivot behind the subnasale, weighted to the lobule
-    piv = canon[SUBNASALE].copy()
-    piv[1] += 0.006
+    py, pz = canon[SUBNASALE, 1], canon[SUBNASALE, 2] - 0.006
     a = np.radians(p["rot"])
     w = np.exp(-((t - 0.88) / 0.22) ** 2) * (1 - ss(0.9, 1.6, u)) * front * (1 - ss(1.05, 1.3, t))
-    dy, dz = y - piv[1], z - piv[2]
+    dy, dz = y - py, z - pz
     ca, sa = np.cos(a * w), np.sin(a * w)
-    # rotate towards +z (tip up): the front (-y) side moves up
-    out[:, 1] += (dy * ca + dz * sa) - dy
-    out[:, 2] += (-dy * sa + dz * ca) - dz
+    # tip up: the front (+z) side moves up (-y)
+    out[:, 1] += (dy * ca - dz * sa) - dy
+    out[:, 2] += (dy * sa + dz * ca) - dz
 
     # 4. projection and tip definition
     lob = np.exp(-((t - 0.85) / 0.12) ** 2 - (u / 0.45) ** 2) * front
-    out[:, 1] -= p["proj"] * lob
+    out[:, 2] += p["proj"] * lob
     for s in (-1, 1):
-        dc = canon[PRONASALE] + np.array([s * hw * 0.2, 0.0, (zN - zS) * 0.03])
+        dc = canon[PRONASALE] + np.array([s * hw * 0.2, (yN - yS) * 0.03, 0.0])
         d = np.linalg.norm(verts - dc, axis=1)
-        out[:, 1] -= p["domes"] * np.exp(-(d / (hw * 0.17)) ** 2) * front
+        out[:, 2] += p["domes"] * np.exp(-(d / (hw * 0.17)) ** 2) * front
     return out
+
+
+def to_img(p):
+    """Blender axes -> template space."""
+    return np.stack([p[..., 0], -p[..., 2], -p[..., 1]], -1)
+
+
+def from_img(p):
+    return np.stack([p[..., 0], -p[..., 2], -p[..., 1]], -1)
+
+
+def deform_blender(verts_b, canon_b, style):
+    """deform() for vertices in Blender axes (previews in Blender)."""
+    return from_img(deform(to_img(verts_b), to_img(canon_b), style))

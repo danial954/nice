@@ -45,3 +45,22 @@ python -I tools/lab/accuracy/detect.py ../Nice-samples/phase-c
 # 3. Report:
 python -I tools/lab/accuracy/evaluate.py ../Nice-samples/phase-c --out tools/lab/accuracy/reports/<date>.md
 ```
+
+## Nose template + re-shading lab (phase C2)
+
+The reference implementation of the app's template method (`tools/lab/nose_relight/`). The
+Kotlin port must match it; outputs go to `Nice-samples/phase-c/_lab/` (never into git).
+
+```bash
+# 1. Template: Blender 4.x + MPFB extension, three steps (see the docstring of mpfb_template.py):
+#    STAGE="render" in Blender -> landmarks in the lab venv -> STAGE="export" in Blender
+python -I tools/lab/nose_relight/mpfb_template.py landmarks %TEMP%/nose
+# 2. App asset (template space, visible surface only, landmark flags):
+python -I tools/lab/nose_relight/template_asset.py %TEMP%/nose/mpfb_face.npz
+# 3. Styles on the owner's photos (front: landmarks + RBF; profile: outline match):
+python -I tools/lab/nose_relight/relight3d.py face/engine/src/main/assets/nose_template.bin <front.jpg> <out_dir>
+python -I tools/lab/nose_relight/relight_profile.py face/engine/src/main/assets/nose_template.bin <profile.jpg> <out_dir>
+```
+
+`nose_styles.py` holds the style deformations (template space); `NICE_DEBUG=1` makes
+`relight3d.py` write the shading-ratio and normal maps.

@@ -1,13 +1,12 @@
 """Nose re-shading with the dense Blender template (front view).
 
 Usage (repo root, lab venv):
-  python -I tools/lab/nose_relight/relight3d.py <face_hd.npz> <front.jpg> <out_dir>
+  python -I tools/lab/nose_relight/relight3d.py <nose_template.bin> <front.jpg> <out_dir>
 
-  1. Template (blender_template.py) = MediaPipe canonical mesh, subdivided, with generic nose
-     detail. Every template vertex is embedded in a canonical triangle (barycentric + offset
-     along the interpolated normal), so it follows the user's 468 landmarks.
-  2. Styles (nose_styles.py) deform the template in canonical space; the change is mapped to the
-     photo with the affine fit canonical -> landmarks.
+  1. Template = the MPFB face (mpfb_template.py -> template_asset.py), placed on the photo by an
+     affine fit of its 468 landmarks to the photo's plus a Gaussian-RBF correction (rbf_place).
+  2. Styles (nose_styles.py) deform the template in template space; the change is mapped to the
+     photo with the linear part of the fit.
   3. The template is splatted into the image (z-buffer) -> normal maps for the current and the
      target nose -> shading with spherical-harmonics light fitted on the skin.
   4. warp / ratio / freq outputs as in relight.py, composited only where the template moved.
@@ -22,11 +21,7 @@ from PIL import Image, ImageOps
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nose_styles as NS  # noqa: E402
 import relight as R  # noqa: E402
-
-
-def to_img(p):
-    """Blender canonical axes -> image-like axes (x right, y down, z towards the camera)."""
-    return np.stack([p[..., 0], -p[..., 2], -p[..., 1]], -1)
+import template_asset as TA  # noqa: E402
 
 
 def vertex_normals(P, T):
@@ -38,42 +33,6 @@ def vertex_normals(P, T):
     if vn[:, 2].mean() < 0:  # towards the camera
         vn = -vn
     return vn
-
-
-def embed(V, C, CT, k=12):
-    """For each V: (triangle, l1, l2, h) with V = A + l1 (B-A) + l2 (C-A) + h n_interp."""
-    CN = vertex_normals(C, CT)
-    cent = C[CT].mean(1)
-    best = np.zeros((len(V), 4))
-    for s in range(0, len(V), 4000):
-        v = V[s:s + 4000]
-        d = ((v[:, None, :] - cent[None]) ** 2).sum(-1)
-        cand = np.argsort(d, axis=1)[:, :k]
-        score = np.full(len(v), np.inf)
-        res = np.zeros((len(v), 4))
-        for j in range(k):
-            t = CT[cand[:, j]]
-            A, B, Cc = C[t[:, 0]], C[t[:, 1]], C[t[:, 2]]
-            # interpolated normal at the projection is unknown; use the triangle's mean normal
-            n = CN[t].mean(1)
-            M = np.stack([B - A, Cc - A, n], -1)
-            sol = np.linalg.solve(M, (v - A)[..., None])[..., 0]
-            l1, l2, h = sol.T
-            out = np.maximum(0, -l1) + np.maximum(0, -l2) + np.maximum(0, l1 + l2 - 1)
-            sc = out * 10 + np.abs(h) / (np.linalg.norm(B - A, axis=1) + 1e-9)
-            better = sc < score
-            score[better] = sc[better]
-            res[better] = np.stack([cand[better, j], l1[better], l2[better], h[better]], 1)
-        best[s:s + 4000] = res
-    return best
-
-
-def place(emb, L, CT, scale):
-    t = CT[emb[:, 0].astype(int)]
-    LN = vertex_normals(L, CT)
-    A, B, Cc = L[t[:, 0]], L[t[:, 1]], L[t[:, 2]]
-    n = LN[t].mean(1)
-    return A + emb[:, 1:2] * (B - A) + emb[:, 2:3] * (Cc - A) + emb[:, 3:4] * n * scale
 
 
 def rbf_place(V, C, L, sigma=0.012, lam=0.3):
@@ -130,20 +89,16 @@ def splat(P, attrs, shape, keep, tol=2.0):
     return out[..., :K], cov
 
 
-def main(npz, path, out_dir):
+def main(asset, path, out_dir):
     os.makedirs(out_dir, exist_ok=True)
-    d = np.load(npz)
-    Vb, T, Cb, CT = d["verts"].astype(np.float64), d["tris"], d["canon"].astype(np.float64), d["canon_tris"]
-    V, C = to_img(Vb), to_img(Cb)
-    if "vis" in d:  # drop inner surfaces (eye sockets, mouth cavity): they leak through sparse skin
-        T = T[d["vis"][T].all(1)]
+    V, T, C, c_ok = TA.read(asset)  # template space, visible surface only
 
     img = np.asarray(ImageOps.exif_transpose(Image.open(path)).convert("RGB"))
     lin = (img.astype(np.float32) / 255.0) ** 2.2
     hgt, wid = lin.shape[:2]
     lm_full = R.landmarks(img)
     lm = lm_full[:468]
-    P, Mlin = rbf_place(V, C, lm)
+    P, Mlin = rbf_place(V, C[c_ok], lm[c_ok])
     scale = abs(np.linalg.det(Mlin)) ** (1 / 3)
     # underside of the nose (nostrils, columella base): taken from the photo, not re-shaded
     VN = vertex_normals(V, T)
@@ -194,8 +149,8 @@ def main(npz, path, out_dir):
 
     rows, smaps = [], {}
     for name, st in NS.STYLES.items():
-        Db = NS.deform(Vb, Cb, st) - Vb
-        D = to_img(Db) @ Mlin.T
+        Db = NS.deform(V, C, st) - V
+        D = Db @ Mlin.T
         Pt = P + D
         moved = np.linalg.norm(Db, axis=1) > 2e-5
         # forward displacement field on the source image, then inverted
@@ -210,8 +165,15 @@ def main(npz, path, out_dir):
                                   (0, 0), frame.hw * 0.08)[..., None]
         warp = rm(lin)
         # shading change is smooth; blurring the ratio hides splat edges of the template
-        q = np.clip(S_tgt / rm(S_cur), 0.6, 1.7).astype(np.float32)
-        ratio = warp * cv2.GaussianBlur(q, (0, 0), 2.0)
+        # brightness-only ratio: per-channel ratios tint the moved surface (orange / blue casts)
+        q = np.clip(S_tgt.mean(2) / rm(S_cur).mean(2), 0.6, 1.7).astype(np.float32)
+        if os.environ.get("NICE_DEBUG"):
+            dbg = {"q": np.clip((q - 0.6) / 1.1, 0, 1), "region": region[..., 0],
+                   "n_tgt": n_tgt * 0.5 + 0.5, "n_cur": n_cur * 0.5 + 0.5}
+            for k, a in dbg.items():
+                Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(
+                    os.path.join(out_dir, f"dbg_{name}_{k}.png"))
+        ratio = warp * cv2.GaussianBlur(q, (0, 0), 2.0)[..., None]
         freq = rm(base) * S_tgt * rm(detail)
         und, _ = splat(Pt, under[:, None], (hgt, wid), vertex_normals(Pt, T)[:, 2] > -1)
         und = cv2.GaussianBlur(np.clip(und[..., 0] * 1.5, 0, 1).astype(np.float32), (0, 0), 1.5)
