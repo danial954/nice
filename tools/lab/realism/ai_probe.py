@@ -34,7 +34,25 @@ PROMPTS = {
           "slightly smeared. Re-render ONLY the nose so it looks like a real photograph: keep its exact outline, "
           "size and shape, restore natural skin texture, pores and stubble, and shading and highlights that match "
           "the lighting of the rest of the face. Do not change anything else."),
+    # guided, front: the look of an operated nose, not a smaller copy of the old one
+    "D": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to show a finished "
+          "rhinoplasty but looks smeared. Re-render ONLY the nose as a clearly operated, refined nose, keeping the "
+          "outline and width of this guide: a narrow, straight bridge with two clean parallel highlight lines "
+          "(dorsal aesthetic lines); a small, sculpted, non-fleshy tip with two distinct tip highlights (tip-defining "
+          "points) and a thin, slightly upturned lobule; a narrow straight columella; thin, delicate nostril rims "
+          "and small symmetric oval nostrils. Natural skin texture, the same skin tone and lighting as the face. "
+          "Keep every mole, freckle and pore outside the nose. Do not change anything outside the mask."),
+    # guided, profile: keep the bold target line
+    "E": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to a strongly "
+          "operated profile (a scooped, slightly concave bridge and a clearly upturned, refined tip) but looks "
+          "smeared. Re-render ONLY the nose as a real photograph with EXACTLY this outline - do not make it more "
+          "conservative: a smooth concave bridge, a small sculpted tip pointing upward, a short straight "
+          "columella. Natural skin texture, the same skin tone and lighting as the face. Keep the background "
+          "behind the nose plain and identical. Do not change anything outside the mask."),
 }
+
+GUIDE = os.environ.get("NICE_GUIDE", "kt_{view}_fancy.png")  # the template result the model is guided by
+GROW = float(os.environ.get("NICE_MASK_GROW", "0.06"))  # mask margin, share of the crop
 
 
 def key():
@@ -47,7 +65,7 @@ def key():
 
 def load(d, view):
     orig = np.asarray(Image.open(os.path.join(d, f"{view}.jpg")).convert("RGB"))
-    tpl = np.asarray(Image.open(os.path.join(d, f"kt_{view}_fancy.png")).convert("RGB"))
+    tpl = np.asarray(Image.open(os.path.join(d, GUIDE.format(view=view))).convert("RGB"))
     return orig, tpl
 
 
@@ -68,7 +86,7 @@ def mask_for(diff, box):
     """Where the model may draw: the template's change, grown by 6 % of the crop (the nose and its edge)."""
     x0, y0, side = box
     m = Image.fromarray((diff[y0:y0 + side, x0:x0 + side] * 255).astype(np.uint8))
-    grow = max(3, int(side * 0.06)) | 1
+    grow = max(3, int(side * GROW)) | 1
     m = m.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.MaxFilter(grow))
     return m
 

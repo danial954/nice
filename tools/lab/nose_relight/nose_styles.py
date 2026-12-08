@@ -27,6 +27,8 @@ STYLES = {
     "natural": dict(dorsum=0.08, base=0.06, tip=0.10, hump=0.0010, rot=6.0, proj=0.0004, domes=0.0002),
     "semi": dict(dorsum=0.14, base=0.10, tip=0.14, hump=0.0020, rot=10.0, proj=0.0008, domes=0.0004),
     "fancy": dict(dorsum=0.20, base=0.13, tip=0.18, hump=0.0030, rot=15.0, proj=0.0010, domes=0.0006),
+    # owner (Dec 8, 2026): "fancy" should look clearly operated, beyond a natural lasting result
+    "bold": dict(dorsum=0.28, base=0.17, tip=0.30, hump=0.0050, rot=25.0, proj=0.0005, domes=0.0010),
 }
 
 
