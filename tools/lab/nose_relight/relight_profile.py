@@ -194,12 +194,12 @@ def main(asset, path, out_dir):
     # profile targets (nasolabial angle, Simons ratio, dorsal line) -> rot / proj / hump per photo
     solved = {}
     for k in list(styles):
-        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C, chain)
+        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C, chain, img, inside)
         if info:
-            solved[k] = {p: float(styles[k][p]) for p in ("rot", "proj", "hump")}
+            solved[k] = {p: float(styles[k].get(p, 0.0)) for p in ("rot", "proj", "hump", "rim", "defn")}
             print(k, "measured", {a: round(b, 3) for a, b in info["measured"].items()},
                   "reached", {a: round(b, 3) for a, b in info["reached"].items()},
-                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000),
+                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm, rim %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000, styles[k].get("rim", 0) * 1000),
                   "| limit hit:", info["limited"] or "none")
     if os.environ.get("NICE_EXPORT") and solved:  # the front view uses the same values
         import json
@@ -228,6 +228,13 @@ def main(asset, path, out_dir):
         rm = lambda a: cv2.remap(a.astype(np.float32), sx, sy, cv2.INTER_LINEAR)  # noqa: E731
         warp = rm(lin)
         n_tgt, tcv = render(Pt)
+        # background pulled into the new nose (the notch between columella and lip): pixels on the
+        # target surface that came from outside the person are filled from the skin around them
+        bg = (tcv & (rm(inside) < 0.5)).astype(np.uint8)
+        if bg.any():
+            bg = cv2.dilate(bg, np.ones((3, 3), np.uint8), iterations=2)
+            g8 = (np.clip(warp, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+            warp = (cv2.inpaint(g8, bg, max(3.0, 0.03 * L), cv2.INPAINT_TELEA).astype(np.float32) / 255) ** 2.2
         # brightness-only ratio (per-channel ratios tint the surface)
         q = np.clip(shade(n_tgt).mean(2) / rm(S_cur).mean(2), 0.6, 1.7)
         trust = (tcv & (rm(cov.astype(np.float32)) > 0.5)).astype(np.float32)

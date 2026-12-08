@@ -1215,3 +1215,19 @@ fixes. Sheet: `port_g/styles_profile.png`. Still needed: 3–5 consenting people
   `solve` reports hits. Second nose: natural rot −4.4° (tip down: NLA 107 > 102), proj −3.0 mm …
   fancy −6.0 (limit). Owner: proj −6.0 (limit) in ALL three styles → profiles nearly identical.
   Sheet `_lab/two_noses_profile.png`. Open decision for the owner (see conversation).
+- **Owner decision (Dec 8): option 2** — one shared projection target for all styles (Simons 1.05);
+  styles differ in style features (rotation 102/106/110°, dorsal line 0/−0.008/−0.02, tip
+  definition `defn` 0.3/0.6/1.0); the nostril is a correctness range shared by all.
+- Tip definition in profile (`defn`): around the tip the lobule is pulled back in proportion to the
+  smoothed height distance from Prn (slope 0.25 at defn 1) → supratip break + flatter infratip.
+- Nostril in profile: `profile_targets.nostril` — dark area inside the face (eroded person mask:
+  the shadow under the tip touches the outline, the nostril does not), threshold adapted to the
+  darkest part (soft light). Visible height ⊥ columella line / N–Prn: owner 0.168 (a little tip
+  shadow included), second nose 0.081. Range 0.05–0.09 (2–4 mm show on ~45 mm), solved with `rim`
+  (alar rim down/up, ±3 mm, ala only u 0.45–1.05) jointly with the other targets.
+- Folds in the side view (triangle orientation in (z, y), side-facing only): ~200 → ~40 (owner, rim
+  and deprojection both at their limits) / 0–7 (second nose). Fixes: rim fade 1.0–1.35 and ramp
+  on the ala only; deprojection lobule width 0.3 in t; dorsum-follow lateral fade smooth
+  (exp(−(u/1.4)²)) — a steep fade tucked the ala into the alar groove.
+- Background pulled into the new nose (notch between columella and lip) is inpainted from the skin
+  around it in the profile warp. Sheets `_lab/tip_nostril.png`, `_lab/two_noses_profile2.png`.

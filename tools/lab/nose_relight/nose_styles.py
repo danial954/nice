@@ -26,23 +26,28 @@ STYLES = {
     #            rot (deg, tip up), proj (m, tip forward), domes (m, tip-defining points),
     #            thick (alar lobule thinning, share), colu (columella narrowing, share),
     #            alar_ic (target alar width / inner-canthal distance; sets base per photo, see resolve),
+    #            defn (tip definition in profile, style choice), rim (alar rim down, m; solved from
+    #            the visible nostril, a correctness target shared by all styles),
     #            nla / simons / line (profile targets, two-sided; male values — women about +5° nla;
+    #            simons is one shared aesthetic target; the styles differ in rotation, line, defn;
     #            set rot / proj / hump per photo,
     #            profile_targets.py; rot / proj / hump below are the fallback without a profile)
     # Owner (Dec 8, 2026): front changes must not be conservative and semi / fancy must differ
     # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
     "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
                     hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003,
-                    nla=102.0, simons=1.15, line=0.0),
+                    nla=102.0, simons=1.05, line=0.0, defn=0.3),
     "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
                  hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006,
-                 nla=106.0, simons=1.08, line=-0.008),
+                 nla=106.0, simons=1.05, line=-0.008, defn=0.6),
     "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
                   hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010,
-                  nla=110.0, simons=1.00, line=-0.02),
+                  nla=110.0, simons=1.05, line=-0.02, defn=1.0),
 }
 
 
+DEP_T_WIDTH, DEP_FADE = 0.3, (0.9, 1.02)  # deprojection: lobule width in t, fade to the subnasale
+DEFN_SLOPE = 0.25  # backward pull per unit height distance from the tip at defn = 1
 # alar lobule thinning: inward ramp across the lobule (u0 -> u1), back to zero at u2 (cheek)
 THICK_U = (0.5, 1.0, 1.5)
 BASE_RANGE = (-0.15, 0.35)  # negative = the alar base is widened (two-sided target)
@@ -188,12 +193,28 @@ def deform(verts, canon, style):
     else:
         # deprojection moves the whole lobule, columella and the alae's front back (the tip
         # structure is set back), not only a spot at the tip (that would dent it)
-        # (zero at the subnasale: the columella shortens, the lip junction stays)
-        dep = np.exp(-((t - 0.86) / 0.2) ** 2 - (u / 0.9) ** 2) * front * (1 - ss(0.9, 1.02, t))
+        # (zero at the subnasale: the columella shortens, the lip junction stays; wide across, so
+        # the whole ala moves back with the tip and the fade lies on the cheek — a narrow one
+        # tucked the ala into the alar groove)
+        dep = np.exp(-((t - 0.86) / DEP_T_WIDTH) ** 2 - (u / 1.4) ** 2) * front * (1 - ss(*DEP_FADE, t))
         # the dorsum follows: lowered in proportion to the distance from the radix, so the dorsal
         # line stays straight towards the new tip (else the hump term has to dig the upper bridge)
-        follow = np.clip(t / 0.86, 0, 1) * (1 - ss(0.6, 1.4, u)) * front * (1 - ss(0.9, 1.02, t))
+        follow = np.clip(t / 0.86, 0, 1) * np.exp(-(u / 1.4) ** 2) * front * (1 - ss(*DEP_FADE, t))
         out[:, 2] += p["proj"] * np.maximum(dep, follow)
+    # 5. tip definition in profile: above and below the tip the lobule is pulled back in
+    # proportion to the (smoothed) height distance from the tip -> a defined point instead of a
+    # hemisphere: supratip break above, a flatter infratip lobule below
+    if p.get("defn", 0.0):
+        e = 0.003
+        dyp = np.sqrt((y - canon[PRONASALE, 1]) ** 2 + e ** 2) - e
+        wdef = np.exp(-((t - 0.88) / 0.14) ** 2) * (1 - ss(0.5, 0.9, u)) * front
+        out[:, 2] -= p["defn"] * DEFN_SLOPE * dyp * wdef
+    # 6. alar rim: the lower edge of the ala moves down (positive) or up; the columella stays,
+    # so the nostril seen in profile closes or opens (columellar show)
+    if p.get("rim", 0.0):
+        # (faded out slowly below the rim: a short fade made the layers under the ala cross)
+        wr = ss(0.78, 0.95, t) * (1 - ss(1.0, 1.35, t)) * ss(0.45, 0.7, u) * (1 - ss(1.05, 1.35, u))
+        out[:, 1] += p["rim"] * wr
     for s in (-1, 1):
         dc = canon[PRONASALE] + np.array([s * hw * 0.2, (yN - yS) * 0.03, 0.0])
         d = np.linalg.norm(verts - dc, axis=1)
