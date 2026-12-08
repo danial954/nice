@@ -199,7 +199,8 @@ def main(asset, path, out_dir):
             solved[k] = {p: float(styles[k][p]) for p in ("rot", "proj", "hump")}
             print(k, "measured", {a: round(b, 3) for a, b in info["measured"].items()},
                   "reached", {a: round(b, 3) for a, b in info["reached"].items()},
-                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000))
+                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000),
+                  "| limit hit:", info["limited"] or "none")
     if os.environ.get("NICE_EXPORT") and solved:  # the front view uses the same values
         import json
         with open(os.path.join(os.environ["NICE_EXPORT"], "profile_params.json"), "w") as f:

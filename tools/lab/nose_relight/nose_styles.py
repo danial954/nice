@@ -26,25 +26,26 @@ STYLES = {
     #            rot (deg, tip up), proj (m, tip forward), domes (m, tip-defining points),
     #            thick (alar lobule thinning, share), colu (columella narrowing, share),
     #            alar_ic (target alar width / inner-canthal distance; sets base per photo, see resolve),
-    #            nla / min_rot / simons / line (profile targets; set rot / proj / hump per photo,
+    #            nla / simons / line (profile targets, two-sided; male values — women about +5° nla;
+    #            set rot / proj / hump per photo,
     #            profile_targets.py; rot / proj / hump below are the fallback without a profile)
     # Owner (Dec 8, 2026): front changes must not be conservative and semi / fancy must differ
     # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
     "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
                     hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003,
-                    nla=100.0, min_rot=3.0, simons=1.42, line=0.0),
+                    nla=102.0, simons=1.15, line=0.0),
     "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
                  hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006,
-                 nla=105.0, min_rot=6.0, simons=1.32, line=-0.008),
+                 nla=106.0, simons=1.08, line=-0.008),
     "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
                   hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010,
-                  nla=110.0, min_rot=10.0, simons=1.22, line=-0.02),
+                  nla=110.0, simons=1.00, line=-0.02),
 }
 
 
 # alar lobule thinning: inward ramp across the lobule (u0 -> u1), back to zero at u2 (cheek)
 THICK_U = (0.5, 1.0, 1.5)
-BASE_MAX = 0.35
+BASE_RANGE = (-0.15, 0.35)  # negative = the alar base is widened (two-sided target)
 
 
 def alar_ic_ratio(lm):
@@ -58,7 +59,7 @@ def alar_ic_ratio(lm):
 def resolve(style, ratio=None, canon=None):
     """Per-photo base narrowing: the share that brings the alar width (canonical landmarks 129 /
     358 after the whole deformation, so the tip squeeze and lobule thinning count too) to
-    alar_ic x the inner-canthal distance; clamped to [0, BASE_MAX]. Without a measured ratio or
+    alar_ic x the inner-canthal distance, in either direction; within BASE_RANGE. Without a measured ratio or
     the template landmarks: the style's base."""
     st = dict(style)
     st.setdefault("thick", 0.0)
@@ -73,9 +74,12 @@ def resolve(style, ratio=None, canon=None):
         q = deform(pts, canon, dict(st, base=base))
         return abs(q[1, 0] - q[0, 0]) / w0
 
-    lo, hi = 0.0, BASE_MAX
+    lo, hi = BASE_RANGE
     if kept(lo) <= want:
-        st["base"] = 0.0
+        st["base"] = lo
+        return st
+    if kept(hi) >= want:
+        st["base"] = hi
         return st
     for _ in range(40):
         mid = (lo + hi) / 2

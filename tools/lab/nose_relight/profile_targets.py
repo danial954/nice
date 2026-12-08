@@ -3,8 +3,7 @@
 Like the alar width in the front view (nose_styles.resolve), every profile style names a target
 instead of a fixed amount, and the amount is solved on the person's own profile:
 
-  nla      nasolabial angle Cm-Sn-Ls, degrees (norm: men 90-105, women 95-110). The tip rotates up by
-           (target - measured), at least min_rot: a tip that is already turned up is not turned more.
+  nla      nasolabial angle Cm-Sn-Ls, degrees (norm: men 90-105, women 95-110).
   simons   tip projection Sn-Prn : Sn-Ls (Simons; norm about 1.0). Solved with the projection
            parameter (negative = the tip moves back towards the face).
   line     dorsal line: height of the hump point K above the N-Prn line, share of N-Prn
@@ -13,17 +12,18 @@ instead of a fixed amount, and the amount is solved on the person's own profile:
 The measured values come from the photo outline (accuracy/silhouette.profile_points); the change
 each parameter makes comes from the template's canonical landmarks (and the template vertex at K)
 deformed and mapped to the photo with the same fit as the edit, so measurement and edit agree.
-Values are proposals for the consulting surgeon; limits below.
+Every target is two-sided (owner, Dec 8): a style is a target nose with aesthetic proportions and
+each photo is moved towards it in whatever direction that takes (a tip can go forward, as in tip
+augmentation, or back). The ranges below are technical limits of the template, not aesthetic
+choices; solve() reports which were hit. Values are proposals for the consulting surgeon.
 """
 import numpy as np
 
 import nose_styles as NS
 
-ROT_MAX = 25.0  # degrees
-# metres; targets are one-sided: a tip already at or below its target is never pushed forward
-# (tip augmentation is another procedure). Found on a second nose (Commons, Dec 8).
-PROJ_RANGE = (-0.006, 0.0)
-HUMP_MAX = 0.008  # metres
+ROT_RANGE = (-10.0, 25.0)  # degrees (negative = tip down)
+PROJ_RANGE = (-0.006, 0.004)  # metres (negative = tip back, positive = forward)
+HUMP_RANGE = (-0.003, 0.008)  # metres (negative = the dorsum is raised)
 NASION, PRONASALE, SUBNASALE = 168, 1, 2
 
 
@@ -127,8 +127,10 @@ def solve(style, pts, facing, to_photo, V, C, chain=None):
         return m["line"] + (h1 - h0) / L
 
     for _ in range(3):  # the three interact a little (rotation shortens Sn-Prn, ...)
-        st["rot"] = max(st.get("min_rot", 0.0), _bisect(nla_of, 0.0, ROT_MAX, st["nla"], True))
+        st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True)
         st["proj"] = _bisect(simons_of, *PROJ_RANGE, st["simons"], True)
-        st["hump"] = _bisect(line_of, 0.0, HUMP_MAX, st["line"], False)
+        st["hump"] = _bisect(line_of, *HUMP_RANGE, st["line"], False)
     got = dict(nla=nla_of(st["rot"]), simons=simons_of(st["proj"]), line=line_of(st["hump"]))
-    return st, dict(measured=m, reached=got)
+    limited = [k for k, r in (("rot", ROT_RANGE), ("proj", PROJ_RANGE), ("hump", HUMP_RANGE))
+               if min(abs(st[k] - r[0]), abs(st[k] - r[1])) < 1e-6 * max(1.0, abs(r[1]))]
+    return st, dict(measured=m, reached=got, limited=limited)

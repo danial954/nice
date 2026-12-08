@@ -1206,3 +1206,12 @@ Measured: NLA 107°, Simons 1.35, hump 1 %, columella-lobular angle 42°, lobule
 Solved: natural rot 3° / proj 0 / hump 0.3 mm; semi 6° / −1.0 / 0.7; fancy 10° / −3.2 / 1.4 —
 smaller changes than the owner's (1.60, 5.8 %), as intended. Owner's values unchanged by the
 fixes. Sheet: `port_g/styles_profile.png`. Still needed: 3–5 consenting people (front + profile).
+- **Owner correction (Dec 8):** tip augmentation is normal (e.g. Filipino noses); a style is a target
+  nose with aesthetic proportions and each photo moves towards it in either direction. The
+  one-sided projection was wrong; the real bug was that "natural" (Simons 1.42) was a halfway value,
+  not an aesthetic target. Now every target is two-sided and aesthetic: Simons 1.15 / 1.08 / 1.00,
+  NLA 102 / 106 / 110 (male; women ≈ +5°), line 0 / −0.008 / −0.02, `min_rot` removed. Ranges are
+  only technical template limits (rot −10…25°, proj −6…+4 mm, hump −3…8 mm, alar base −15…35 %);
+  `solve` reports hits. Second nose: natural rot −4.4° (tip down: NLA 107 > 102), proj −3.0 mm …
+  fancy −6.0 (limit). Owner: proj −6.0 (limit) in ALL three styles → profiles nearly identical.
+  Sheet `_lab/two_noses_profile.png`. Open decision for the owner (see conversation).
