@@ -1,0 +1,154 @@
+"""Phase D probe: can a hosted image model make the nose edit photorealistic? (lab only)
+
+Compares, on one photo of the owner (inputs exported by the template lab, see port_check.py):
+  A  the template method alone (kt_<view>_fancy.png)
+  B  the image model alone: original crop + nose mask + a text description of the change
+  C  the image model guided by the template: the template result + nose mask + "make it real"
+Every model output is composited onto the original only inside the (feathered) mask.
+
+Usage (repo root, lab venv; the key is read from NICE_IMAGE_API_KEY or %USERPROFILE%/.nice/image_api_key,
+never from the repository):
+  python -I tools/lab/realism/ai_probe.py <port_dir> <view front|profile> <mode B|C> <model> [quality]
+Writes ai_<view>_<mode>_<model>.png (composited) and sheet_<view>.png into <port_dir>.
+Face photos and outputs stay out of git; only the owner's own photos are sent (owner's consent, Dec 8, 2026).
+"""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+BASE = "https://api.gapgpt.ir/v1"
+CROP = 1024
+
+PROMPTS = {
+    "B": ("Photo edit of a real photograph. Change ONLY the nose inside the masked area: show the natural result "
+          "of a well-done rhinoplasty - a slimmer, straight nasal bridge, slightly narrower nostrils and a refined, "
+          "slightly upturned tip. Keep the person's identity, skin tone, skin texture, pores, stubble, lighting and "
+          "everything outside the nose exactly the same. Photorealistic, no retouching look."),
+    "C": ("Photo edit of a real photograph. The nose in the masked area has already been reshaped but looks "
+          "slightly smeared. Re-render ONLY the nose so it looks like a real photograph: keep its exact outline, "
+          "size and shape, restore natural skin texture, pores and stubble, and shading and highlights that match "
+          "the lighting of the rest of the face. Do not change anything else."),
+}
+
+
+def key():
+    k = os.environ.get("NICE_IMAGE_API_KEY")
+    if not k:
+        with open(os.path.join(os.environ["USERPROFILE"], ".nice", "image_api_key"), encoding="utf-8") as f:
+            k = f.read().strip()
+    return k
+
+
+def load(d, view):
+    orig = np.asarray(Image.open(os.path.join(d, f"{view}.jpg")).convert("RGB"))
+    tpl = np.asarray(Image.open(os.path.join(d, f"kt_{view}_fancy.png")).convert("RGB"))
+    return orig, tpl
+
+
+def crop_box(orig, tpl):
+    """Square around the edited region (from the template's change), 2.2x its size."""
+    diff = np.abs(orig.astype(int) - tpl.astype(int)).max(2) > 4
+    ys, xs = np.where(diff)
+    cy, cx = (ys.min() + ys.max()) / 2, (xs.min() + xs.max()) / 2
+    side = int(max(ys.max() - ys.min(), xs.max() - xs.min()) * 2.2)
+    h, w = orig.shape[:2]
+    side = min(side, h, w)
+    x0 = int(np.clip(cx - side / 2, 0, w - side))
+    y0 = int(np.clip(cy - side / 2, 0, h - side))
+    return x0, y0, side, diff
+
+
+def mask_for(diff, box):
+    """Where the model may draw: the template's change, grown by 6 % of the crop (the nose and its edge)."""
+    x0, y0, side = box
+    m = Image.fromarray((diff[y0:y0 + side, x0:x0 + side] * 255).astype(np.uint8))
+    grow = max(3, int(side * 0.06)) | 1
+    m = m.filter(ImageFilter.MaxFilter(grow)).filter(ImageFilter.MaxFilter(grow))
+    return m
+
+
+def align(out, ref, mask):
+    """Image models re-draw the whole crop slightly shifted / scaled: register their output to the
+    input on the pixels outside the edit mask (affine, OpenCV ECC) before compositing."""
+    import cv2
+
+    g = lambda a: cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2GRAY).astype(np.float32) / 255  # noqa: E731
+    keep = (cv2.dilate((mask > 0).astype(np.uint8), np.ones((15, 15), np.uint8)) == 0).astype(np.uint8)
+    warp = np.eye(2, 3, dtype=np.float32)
+    try:
+        _, warp = cv2.findTransformECC(g(ref), g(out), warp, cv2.MOTION_AFFINE,
+                                       (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6), keep, 5)
+    except cv2.error as e:
+        print("alignment failed, unaligned:", e)
+        return out
+    print("alignment: shift %.1f, %.1f px, scale %.3f" % (warp[0, 2], warp[1, 2], np.sqrt(abs(np.linalg.det(warp[:, :2])))))
+    h, w = ref.shape[:2]
+    return cv2.warpAffine(out, warp, (w, h), flags=cv2.INTER_LINEAR + cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REFLECT)
+
+
+def call(model, image_png, mask_png, prompt, quality):
+    cmd = ["curl", "-s", "-m", "300", f"{BASE}/images/edits", "-H", f"Authorization: Bearer {key()}",
+           "-F", f"model={model}", "-F", f"image=@{image_png};type=image/png", "-F", f"mask=@{mask_png};type=image/png",
+           "--form-string", f"prompt={prompt}", "-F", f"size={CROP}x{CROP}", "-F", "n=1"]
+    if quality:
+        cmd += ["-F", f"quality={quality}"]
+    out = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8").stdout
+    try:
+        d = json.loads(out)
+    except json.JSONDecodeError:
+        raise SystemExit(f"not JSON: {out[:500]}")
+    if "data" not in d:
+        raise SystemExit(f"API error: {json.dumps(d)[:800]}")
+    item = d["data"][0]
+    if item.get("b64_json"):
+        raw = base64.b64decode(item["b64_json"])
+    else:
+        raw = subprocess.run(["curl", "-s", "-m", "120", item["url"]], capture_output=True).stdout
+    print("usage:", json.dumps(d.get("usage")))
+    return Image.open(__import__("io").BytesIO(raw)).convert("RGB")
+
+
+def main(d, view, mode, model, quality=None):
+    orig, tpl = load(d, view)
+    x0, y0, side, diff = crop_box(orig, tpl)
+    src = orig if mode == "B" else tpl
+    crop = Image.fromarray(src[y0:y0 + side, x0:x0 + side]).resize((CROP, CROP), Image.LANCZOS)
+    m = mask_for(diff, (x0, y0, side)).resize((CROP, CROP), Image.BILINEAR)
+    tmp = tempfile.mkdtemp()
+    ip, mp_ = os.path.join(tmp, "image.png"), os.path.join(tmp, "mask.png")
+    crop.save(ip)
+    rgba = crop.convert("RGBA")
+    a = 255 - np.asarray(m)  # OpenAI convention: transparent = may be edited
+    rgba.putalpha(Image.fromarray(a.astype(np.uint8)))
+    rgba.save(mp_)
+    name = f"ai_{view}_{mode}_{model.replace('/', '_')}.png"
+    raw_path = os.path.join(d, "raw_" + name)
+    if os.environ.get("NICE_REUSE") and os.path.exists(raw_path):  # recomposite without a new call
+        out = Image.open(raw_path).convert("RGB")
+    else:
+        out = call(model, ip, mp_, PROMPTS[mode], quality).resize((side, side), Image.LANCZOS)
+        out.save(raw_path)
+    out = Image.fromarray(align(np.asarray(out), src[y0:y0 + side, x0:x0 + side], np.asarray(mask_for(diff, (x0, y0, side)))))
+    # composite onto the ORIGINAL only inside the feathered mask
+    feather = np.asarray(mask_for(diff, (x0, y0, side)).filter(ImageFilter.GaussianBlur(side * 0.015))).astype(float)[..., None] / 255
+    res = orig.copy().astype(float)
+    region = res[y0:y0 + side, x0:x0 + side]
+    res[y0:y0 + side, x0:x0 + side] = region * (1 - feather) + np.asarray(out).astype(float) * feather
+    Image.fromarray(res.clip(0, 255).astype(np.uint8)).save(os.path.join(d, name))
+    # sheet: original | template | every AI result so far (crops)
+    tiles = [orig, tpl] + [np.asarray(Image.open(os.path.join(d, f)).convert("RGB"))
+                           for f in sorted(os.listdir(d)) if f.startswith(f"ai_{view}_")]
+    sheet = np.hstack([t[y0:y0 + side, x0:x0 + side] for t in tiles])
+    Image.fromarray(sheet).save(os.path.join(d, f"sheet_{view}.png"))
+    print("saved", name, "| sheet order: original, template, then",
+          [f for f in sorted(os.listdir(d)) if f.startswith(f"ai_{view}_")])
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
