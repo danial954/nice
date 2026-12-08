@@ -942,3 +942,19 @@ Open:
 
 Assumptions: one template for all users (fitted per photo); lighting = 2nd-order SH per channel;
 the camera sees the template's +x side in profile (styles are symmetric).
+
+### Owner decision (Dec 7, 2026): the template method replaces C2 "target profile"
+
+The owner accepted the template + re-shading results (front and profile) and chose this method
+for the app. Next session (handoff):
+1. Write the plan for porting it to the app (phase C2 redefined): template asset (MPFB face,
+   CC0) bundled with the app, per-photo fit (front: landmarks + RBF; profile: outline match),
+   style deformations from the procedure JSON (no hard-coded limits), splat/normal render and
+   SH ratio re-shading on the device (Kotlin; GL or CPU), Roborazzi screenshots, unit tests for
+   the fit, deformation and shading maths. Show the plan to the owner before coding.
+2. Put the MPFB → `mpfb_face.npz` export into git as a Blender script (it was run inline via
+   MCP; the transcript of the Dec 7 laptop session has the code). The template's 3D landmarks
+   come from MediaPipe on a render of it, ray-cast to the mesh; `vis` from a 7-direction
+   visibility ray-cast.
+3. Fix the known artefacts (front fancy: sidewall line, pinched tip; profile fancy: light
+   fringe in front of the tip). Build 25 is still untested on the phone — ask the owner.
