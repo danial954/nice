@@ -153,6 +153,7 @@ private fun PhotoArea(photo: PhotoUi, showPoints: Boolean, onRetake: () -> Unit,
                 WarpedPhoto(
                     bitmap = photo.bitmap,
                     mesh = photo.mesh,
+                    patch = photo.patch,
                     showOriginal = holding,
                     points = if (showPoints) photo.points else emptyList(),
                     focus = photo.focus,
@@ -305,14 +306,26 @@ private fun NoSet(onCapture: () -> Unit, modifier: Modifier) {
 @Composable
 private fun DebugLine(photo: PhotoUi) {
     val text = when (photo) {
-        is PhotoUi.Ready -> stringResource(
-            R.string.studio_debug_info,
-            photo.bitmap.width,
-            photo.bitmap.height,
-            photo.analysisMillis,
-            photo.points.size,
-            photo.mesh?.foldScale ?: 1f,
-        )
+        is PhotoUi.Ready -> if (photo.templateMillis != null) {
+            stringResource(
+                R.string.studio_debug_template,
+                photo.bitmap.width,
+                photo.bitmap.height,
+                photo.analysisMillis,
+                photo.points.size,
+                photo.templateMillis,
+                photo.editMillis,
+            )
+        } else {
+            stringResource(
+                R.string.studio_debug_info,
+                photo.bitmap.width,
+                photo.bitmap.height,
+                photo.analysisMillis,
+                photo.points.size,
+                photo.mesh?.foldScale ?: 1f,
+            )
+        }
         else -> return
     }
     Text(

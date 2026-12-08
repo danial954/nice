@@ -19,20 +19,27 @@ internal object Planes {
         val k = FloatArray(2 * r + 1) { i -> val t = (i - r) / sigma; exp(-0.5f * t * t) }
         val sum = k.sum()
         for (i in k.indices) k[i] /= sum
+        // horizontal: each row padded by reflection, then the symmetric kernel
         val tmp = FloatArray(src.size)
+        val pad = FloatArray(w + 2 * r)
         for (y in 0 until h) {
             val row = y * w
+            for (i in pad.indices) pad[i] = src[row + reflect(i - r, w)]
             for (x in 0 until w) {
-                var s = 0f
-                for (i in k.indices) s += k[i] * src[row + reflect(x + i - r, w)]
+                var s = k[r] * pad[x + r]
+                for (i in 0 until r) s += k[i] * (pad[x + i] + pad[x + 2 * r - i])
                 tmp[row + x] = s
             }
         }
+        // vertical: whole rows at a time (cache friendly)
         val out = FloatArray(src.size)
-        for (y in 0 until h) for (x in 0 until w) {
-            var s = 0f
-            for (i in k.indices) s += k[i] * tmp[reflect(y + i - r, h) * w + x]
-            out[y * w + x] = s
+        for (y in 0 until h) {
+            val o = y * w
+            for (i in 0..2 * r) {
+                val ki = k[i]
+                val srcRow = reflect(y + i - r, h) * w
+                for (x in 0 until w) out[o + x] += ki * tmp[srcRow + x]
+            }
         }
         return out
     }

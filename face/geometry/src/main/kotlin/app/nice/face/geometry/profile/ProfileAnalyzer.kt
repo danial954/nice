@@ -1,11 +1,43 @@
 package app.nice.face.geometry.profile
 
+import app.nice.face.geometry.Vec2
 import kotlin.math.sign
 
 /** An axis-aligned pixel box (left/top inclusive, right/bottom exclusive). */
 data class PixelBox(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val width: Int get() = right - left
     val height: Int get() = bottom - top
+}
+
+/**
+ * What [ProfileAnalyzer.trace] found: the points, the face-side outline chain they lie on and the
+ * closed person outline (edge-snapped), all in the same pixels.
+ */
+class ProfileTrace(
+    val landmarks: ProfileLandmarks,
+    val chainX: FloatArray,
+    val chainY: FloatArray,
+    val contourX: FloatArray,
+    val contourY: FloatArray,
+) {
+    /** Index of the chain point nearest to [p] (e.g. the nasion), or null if the point is missing. */
+    fun chainIndex(p: ProfilePoint): Int? {
+        val q = landmarks[p] ?: return null
+        var best = -1
+        var bd = Float.MAX_VALUE
+        for (i in chainX.indices) {
+            val d = (chainX[i] - q.x) * (chainX[i] - q.x) + (chainY[i] - q.y) * (chainY[i] - q.y)
+            if (d < bd) { bd = d; best = i }
+        }
+        return best.takeIf { it >= 0 }
+    }
+
+    /** The same trace with every coordinate mapped by x · s + dx, y · s + dy. */
+    fun mapped(s: Float, dx: Float, dy: Float) = ProfileTrace(
+        ProfileLandmarks(landmarks.points.mapValues { (_, v) -> Vec2(v.x * s + dx, v.y * s + dy) }, landmarks.facing),
+        FloatArray(chainX.size) { chainX[it] * s + dx }, FloatArray(chainY.size) { chainY[it] * s + dy },
+        FloatArray(contourX.size) { contourX[it] * s + dx }, FloatArray(contourY.size) { contourY[it] * s + dy },
+    )
 }
 
 /**
@@ -54,7 +86,16 @@ object ProfileAnalyzer {
         facingHint: Float? = null,
         outlineConfig: OutlineConfig = OutlineConfig(),
         pointsConfig: ProfilePointsConfig = ProfilePointsConfig(),
-    ): ProfileLandmarks? {
+    ): ProfileLandmarks? = trace(image, mask, facingHint, outlineConfig, pointsConfig)?.landmarks
+
+    /** [analyze] with the outline it was found on (crop pixels). */
+    fun trace(
+        image: RgbImage,
+        mask: ProbabilityMask,
+        facingHint: Float? = null,
+        outlineConfig: OutlineConfig = OutlineConfig(),
+        pointsConfig: ProfilePointsConfig = ProfilePointsConfig(),
+    ): ProfileTrace? {
         val outline = ProfileOutline.trace(image, mask, outlineConfig) ?: return null
         if (outline.onBorder.count { !it } <= MIN_OUTLINE_POINTS) return null
         val chains = outline.chains()
@@ -64,7 +105,8 @@ object ProfileAnalyzer {
             compareBy<Pair<FloatArray, FloatArray>> { (x, _) -> sign(x.average().toFloat() - x[0]) == facing }
                 .thenBy { it.first.size },
         )
-        return ProfilePoints.find(chain.first, chain.second, facing, pointsConfig)
+        val landmarks = ProfilePoints.find(chain.first, chain.second, facing, pointsConfig)
+        return ProfileTrace(landmarks, chain.first, chain.second, outline.x, outline.y)
     }
 
     private const val MIN_OUTLINE_POINTS = 50

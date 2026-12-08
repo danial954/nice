@@ -47,6 +47,8 @@ internal object Splat {
         val zd = Planes.dilate(zb, w, h, 3)
         val k = channels + 1
         val acc = Array(k) { FloatArray(w * h) }
+        val wts = FloatArray(4)
+        val idx = IntArray(4)
         for (v in 0 until n) {
             if (!ok[v]) continue
             val x = positions[v * 3]
@@ -58,8 +60,8 @@ internal object Splat {
             val y0 = floor(y).toInt()
             val fx = x - x0
             val fy = y - y0
-            val wts = floatArrayOf((1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy)
-            val idx = intArrayOf(y0 * w + x0, y0 * w + x0 + 1, (y0 + 1) * w + x0, (y0 + 1) * w + x0 + 1)
+            wts[0] = (1 - fx) * (1 - fy); wts[1] = fx * (1 - fy); wts[2] = (1 - fx) * fy; wts[3] = fx * fy
+            idx[0] = y0 * w + x0; idx[1] = idx[0] + 1; idx[2] = idx[0] + w; idx[3] = idx[2] + 1
             for (q in 0 until 4) {
                 for (c in 0 until channels) acc[c][idx[q]] += attrs[v * channels + c] * wts[q]
                 acc[channels][idx[q]] += wts[q]

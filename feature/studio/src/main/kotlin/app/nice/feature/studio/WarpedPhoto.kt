@@ -30,10 +30,12 @@ import kotlin.math.min
 import android.graphics.Canvas as AndroidCanvas
 
 /**
- * The still (or its [focus] region), fitted into the available space, with the edit drawn on top: the warp region is
- * cut out of the still once and drawn as a bitmap mesh (texture = the region's regular grid,
- * vertices = the displaced nodes). Border nodes never move, so there is no seam; with
- * [showOriginal] only the untouched still is drawn.
+ * The still (or its [focus] region), fitted into the available space, with the edit drawn on top:
+ * the template method's [patch] (edited pixels, drawn at their place — the patch's border pixels
+ * are unchanged, so there is no seam) or, as a fallback, the grid warp: the warp region cut out
+ * of the still once and drawn as a bitmap mesh (texture = the region's regular grid, vertices =
+ * the displaced nodes; border nodes never move). With [showOriginal] only the untouched still is
+ * drawn.
  */
 @Composable
 internal fun WarpedPhoto(
@@ -41,6 +43,7 @@ internal fun WarpedPhoto(
     mesh: WarpMesh?,
     showOriginal: Boolean,
     modifier: Modifier = Modifier,
+    patch: PhotoPatch? = null,
     points: List<Vec2> = emptyList(),
     /** The part of the still to fill the view with (the face); null shows the whole still. */
     focus: PixelBox? = null,
@@ -64,7 +67,9 @@ internal fun WarpedPhoto(
             c.translate(left, top)
             c.scale(scale, scale)
             c.drawBitmap(bitmap, 0f, 0f, paint)
-            if (!showOriginal && mesh != null && region != null && vertices != null) {
+            if (!showOriginal && patch != null) {
+                c.drawBitmap(patch.bitmap, patch.left.toFloat(), patch.top.toFloat(), paint)
+            } else if (!showOriginal && mesh != null && region != null && vertices != null) {
                 c.drawBitmapMesh(region, mesh.size - 1, mesh.size - 1, vertices, 0, null, 0, paint)
             }
             c.restore()

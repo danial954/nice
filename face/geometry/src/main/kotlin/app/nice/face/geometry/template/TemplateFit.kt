@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
@@ -47,9 +48,27 @@ class FrontPlacement internal constructor(
 ) : TemplatePlacement {
     override val scale: Float = Math.cbrt(abs(det3(linear))).toFloat()
 
+    // RBF centres binned in a grid of cells as wide as the cutoff radius: a vertex only needs the
+    // centres of its own and the neighbouring cells.
+    private val cell = sqrt(RBF_CUTOFF) * sigma
+    private val minX = (0 until centres.size / 3).minOf { centres[it * 3] }
+    private val minY = (0 until centres.size / 3).minOf { centres[it * 3 + 1] }
+    private val cols = ((0 until centres.size / 3).maxOf { centres[it * 3] } - minX).div(cell).toInt() + 1
+    private val rows = ((0 until centres.size / 3).maxOf { centres[it * 3 + 1] } - minY).div(cell).toInt() + 1
+    private val bins: Array<IntArray> = run {
+        val lists = Array(cols * rows) { ArrayList<Int>() }
+        for (c in 0 until centres.size / 3) lists[cellOf(centres[c * 3], centres[c * 3 + 1])] += c
+        Array(lists.size) { lists[it].toIntArray() }
+    }
+
+    private fun cellOf(x: Double, y: Double): Int {
+        val cx = ((x - minX) / cell).toInt().coerceIn(0, cols - 1)
+        val cy = ((y - minY) / cell).toInt().coerceIn(0, rows - 1)
+        return cy * cols + cx
+    }
+
     override fun place(positions: FloatArray): FloatArray {
         val out = FloatArray(positions.size)
-        val nc = centres.size / 3
         val inv = 1.0 / (sigma * sigma)
         val cutoff = RBF_CUTOFF * sigma * sigma
         for (v in 0 until positions.size / 3) {
@@ -59,14 +78,19 @@ class FrontPlacement internal constructor(
             var ox = linear[0] * x + linear[1] * y + linear[2] * z + offset[0]
             var oy = linear[3] * x + linear[4] * y + linear[5] * z + offset[1]
             var oz = linear[6] * x + linear[7] * y + linear[8] * z + offset[2]
-            for (c in 0 until nc) {
-                val dx = x - centres[c * 3]
-                val dy = y - centres[c * 3 + 1]
-                val dz = z - centres[c * 3 + 2]
-                val d2 = dx * dx + dy * dy + dz * dz
-                if (d2 > cutoff) continue
-                val k = exp(-d2 * inv)
-                ox += k * weights[c * 3]; oy += k * weights[c * 3 + 1]; oz += k * weights[c * 3 + 2]
+            val cx = floor((x - minX) / cell).toInt()
+            val cy = floor((y - minY) / cell).toInt()
+            for (by in cy - 1..cy + 1) for (bx in cx - 1..cx + 1) {
+                if (bx < 0 || by < 0 || bx >= cols || by >= rows) continue
+                for (c in bins[by * cols + bx]) {
+                    val dx = x - centres[c * 3]
+                    val dy = y - centres[c * 3 + 1]
+                    val dz = z - centres[c * 3 + 2]
+                    val d2 = dx * dx + dy * dy + dz * dz
+                    if (d2 > cutoff) continue
+                    val k = exp(-d2 * inv)
+                    ox += k * weights[c * 3]; oy += k * weights[c * 3 + 1]; oz += k * weights[c * 3 + 2]
+                }
             }
             out[v * 3] = ox.toFloat(); out[v * 3 + 1] = oy.toFloat(); out[v * 3 + 2] = oz.toFloat()
         }
@@ -81,8 +105,8 @@ class FrontPlacement internal constructor(
     }
 
     private companion object {
-        /** Kernel terms below exp(−25) are skipped. */
-        const val RBF_CUTOFF = 25.0
+        /** Kernel terms below exp(−9) (beyond 3σ; weights are a few pixels, so < 0.01 px) are skipped. */
+        const val RBF_CUTOFF = 9.0
 
         fun det3(m: DoubleArray) =
             m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])

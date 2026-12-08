@@ -8,6 +8,7 @@ import app.nice.face.geometry.Vec2
 import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.profile.ProfileLandmarks
 import app.nice.face.geometry.profile.ProfilePoint
+import app.nice.face.geometry.profile.ProfileTrace
 import app.nice.face.geometry.warp.GridWarp
 import app.nice.face.geometry.warp.ImageField
 import app.nice.face.geometry.warp.WarpMesh
@@ -28,6 +29,8 @@ enum class StudioViewKind { FRONT, OBLIQUE, PROFILE }
  * @property landmarks Face Landmarker points (x, y, z per point, z on the x scale), un-mirrored;
  *   null if no face was found (full profiles).
  * @property profile soft-tissue profile points from the person outline (profile view only).
+ * @property profileTrace the outline those points were found on (profile view only; the
+ *   template method fits to it).
  */
 class StillGeometry(
     val kind: StudioViewKind,
@@ -35,6 +38,7 @@ class StillGeometry(
     val height: Int,
     val landmarks: FloatArray?,
     val profile: ProfileLandmarks?,
+    val profileTrace: ProfileTrace? = null,
 ) {
     /** True when the photo has what its view needs to be edited. */
     val editable: Boolean

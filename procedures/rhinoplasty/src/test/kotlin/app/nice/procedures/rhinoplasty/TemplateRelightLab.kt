@@ -7,17 +7,18 @@ import app.nice.face.geometry.template.ProfileRelight
 import app.nice.procedures.api.PresetLevel
 import app.nice.procedures.api.ProcedureConfig
 import org.junit.Assume.assumeTrue
-import java.awt.image.BufferedImage
 import java.io.File
-import javax.imageio.ImageIO
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertNotNull
 
 /**
  * Port check of the template method against the lab (off-device; photos never enter git).
- * `tools/lab/nose_relight` run with NICE_EXPORT=<dir> writes the inputs (front.jpg + its
- * landmarks, profile.jpg + its outline) and the lab's results `py_*.png`; this writes the
- * Kotlin results `kt_*.png` next to them. Run with `-PniceLab=<dir>`; skipped otherwise.
+ * `tools/lab/nose_relight` run with NICE_EXPORT=<dir> writes the inputs (front.argb + its
+ * landmarks, profile.argb + its outline) and the lab's results `py_*.png`; this writes the
+ * Kotlin results `kt_*.argb` next to them; `port_check.py <dir>` compares. Run with
+ * `-PniceLab=<dir>`; skipped otherwise. Images are raw ARGB (Android unit tests have no codecs).
  */
 class TemplateRelightLab {
     private val dir = System.getProperty("nice.lab")?.let(::File)
@@ -33,10 +34,10 @@ class TemplateRelightLab {
     }
 
     private fun load(name: String): Triple<IntArray, Int, Int> {
-        val img = ImageIO.read(File(dir, name))
-        val px = IntArray(img.width * img.height)
-        img.getRGB(0, 0, img.width, img.height, px, 0, img.width)
-        return Triple(px, img.width, img.height)
+        val b = ByteBuffer.wrap(File(dir, name).readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        val w = b.int
+        val h = b.int
+        return Triple(IntArray(w * h) { b.int }, w, h)
     }
 
     private fun numbers(name: String) = File(dir, name).readLines().filter { it.isNotBlank() }.map { l ->
@@ -44,15 +45,16 @@ class TemplateRelightLab {
     }
 
     private fun save(px: IntArray, w: Int, h: Int, name: String) {
-        val img = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-        img.setRGB(0, 0, w, h, px, 0, w)
-        ImageIO.write(img, "png", File(dir, name))
+        val b = ByteBuffer.allocate(8 + px.size * 4).order(ByteOrder.LITTLE_ENDIAN)
+        b.putInt(w).putInt(h)
+        for (p in px) b.putInt(p)
+        File(dir, name).writeBytes(b.array())
     }
 
     @Test
     fun front() {
         assumeTrue(dir != null && File(dir, "front_landmarks.txt").exists())
-        val (px, w, h) = load("front.jpg")
+        val (px, w, h) = load("front.argb")
         val lm = numbers("front_landmarks.txt").flatten().toFloatArray()
         val t0 = System.nanoTime()
         val relight = assertNotNull(FrontRelight.create(template, px, w, h, lm))
@@ -62,14 +64,14 @@ class TemplateRelightLab {
             val edit = assertNotNull(relight.edit(rhinoplasty.deformTemplate(template, config.presets.getValue(level))))
             val patch = assertNotNull(NoseComposite.apply(px, w, h, edit))
             println("front $name: edit+composite ${(System.nanoTime() - t1) / 1_000_000} ms, roi ${edit.roi}")
-            save(applied(px, w, patch), w, h, "kt_front_$name.png")
+            save(applied(px, w, patch), w, h, "kt_front_$name.argb")
         }
     }
 
     @Test
     fun profile() {
         assumeTrue(dir != null && File(dir, "profile_chain.txt").exists())
-        val (px, w, h) = load("profile.jpg")
+        val (px, w, h) = load("profile.argb")
         val chain = numbers("profile_chain.txt")
         val contour = numbers("profile_contour.txt")
         val meta = numbers("profile_meta.txt").first()
@@ -89,7 +91,7 @@ class TemplateRelightLab {
             val edit = assertNotNull(relight.edit(rhinoplasty.deformTemplate(template, config.presets.getValue(level))))
             val patch = assertNotNull(NoseComposite.apply(px, w, h, edit))
             println("profile $name: edit+composite ${(System.nanoTime() - t1) / 1_000_000} ms, roi ${edit.roi}")
-            save(applied(px, w, patch), w, h, "kt_profile_$name.png")
+            save(applied(px, w, patch), w, h, "kt_profile_$name.argb")
         }
     }
 

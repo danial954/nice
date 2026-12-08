@@ -29,4 +29,5 @@
     <!-- Debug builds only. -->
     <string name="studio_debug_points" translatable="false">نقاط</string>
     <string name="studio_debug_info" translatable="false">%1$d×%2$d · %3$d ms · %4$d pts · fold %5$.2f</string>
+    <string name="studio_debug_template" translatable="false">%1$d×%2$d · %3$d ms · %4$d pts · tpl %5$d ms · edit %6$d ms</string>
 </resources>

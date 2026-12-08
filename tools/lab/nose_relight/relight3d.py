@@ -20,6 +20,7 @@ from PIL import Image, ImageOps
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nose_styles as NS  # noqa: E402
+import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
 import template_asset as TA  # noqa: E402
 
@@ -153,6 +154,7 @@ def main(asset, path, out_dir):
     if export:
         os.makedirs(export, exist_ok=True)
         np.savetxt(os.path.join(export, "front_landmarks.txt"), lm_full)
+        PC.write_argb(os.path.join(export, "front.argb"), img)
     for name, st in styles.items():
         Db = NS.deform(V, C, st) - V
         D = Db @ Mlin.T

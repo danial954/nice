@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "accuracy"))
 import measure_refs as MR  # noqa: E402
 import mediapipe as mp  # noqa: E402,F401
 import nose_styles as NS  # noqa: E402
+import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
 import relight3d as R3  # noqa: E402
 import template_asset as TA  # noqa: E402
@@ -184,6 +185,7 @@ def main(asset, path, out_dir):
     if export:
         os.makedirs(export, exist_ok=True)
         np.savetxt(os.path.join(export, "profile_chain.txt"), chain)
+        PC.write_argb(os.path.join(export, "profile.argb"), img)
         np.savetxt(os.path.join(export, "profile_contour.txt"), c)
         with open(os.path.join(export, "profile_meta.txt"), "w") as f:
             f.write(f"{iN} {iS} {facing}\n")

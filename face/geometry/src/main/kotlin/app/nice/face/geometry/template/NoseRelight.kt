@@ -25,6 +25,8 @@ data class RelightConfig(
     val lightBlurPx: Float = 2f,
     val lightMinValue: Float = 0.02f,
     val lightTrimPercentile: Float = 85f,
+    /** The light is fitted on every n-th pixel in x and y (the fit is smooth; 4× faster at 2). */
+    val lightSampleStride: Int = 2,
     val ratioBlurPx: Float = 2f,
     val ratioMin: Float = 0.6f,
     val ratioMax: Float = 1.7f,
@@ -158,7 +160,6 @@ abstract class NoseRelight internal constructor(
     protected val template: NoseTemplate,
     protected val config: RelightConfig,
     val canvas: Canvas,
-    internal val image: WorkImage,
     /** Template vertices on the canvas (x, y, depth px). */
     internal val placed: FloatArray,
 ) {
@@ -187,10 +188,11 @@ abstract class NoseRelight internal constructor(
     }
 
     /** Light fit + brightness map; null if the light could not be fitted. */
-    internal fun fitLight(n: Array<FloatArray>, selected: BooleanArray): Pair<ShLight, FloatArray>? {
+    internal fun fitLight(image: WorkImage, n: Array<FloatArray>, selected: BooleanArray): Pair<ShLight, FloatArray>? {
         val values = Array(3) { Planes.blur(image.rgb[it], w, h, config.lightBlurPx) }
         val lum = image.luminance()
-        val sel = BooleanArray(w * h) { selected[it] && lum[it] > config.lightMinValue }
+        val k = config.lightSampleStride
+        val sel = BooleanArray(w * h) { selected[it] && lum[it] > config.lightMinValue && (it % w) % k == 0 && (it / w) % k == 0 }
         val light = ShLight.fit(n[0], n[1], n[2], values, sel, config.lightTrimPercentile) ?: return null
         val bright = FloatArray(w * h) { light.brightness(n[0][it], n[1][it], n[2][it]) }
         return light to bright
@@ -296,7 +298,6 @@ class FrontRelight private constructor(
     template: NoseTemplate,
     config: RelightConfig,
     canvas: Canvas,
-    image: WorkImage,
     placed: FloatArray,
     private val placement: FrontPlacement,
     private val frame: NoseFrame,
@@ -305,7 +306,7 @@ class FrontRelight private constructor(
     private val brightness: FloatArray,
     private val light: ShLight,
     private val nostril: FloatArray,
-) : NoseRelight(template, config, canvas, image, placed) {
+) : NoseRelight(template, config, canvas, placed) {
 
     override fun edit(deformed: FloatArray): RelightEdit? {
         val n = template.vertexCount
@@ -341,14 +342,15 @@ class FrontRelight private constructor(
         }
         val qb = Planes.blur(q, rw, rh, config.ratioBlurPx)
 
-        // region: where the template moved
+        // region (where the template moved) and the underside, splatted together
         val all = BooleanArray(n) { true }
-        val reg = Splat.splat(pt, FloatArray(n) { if (moved[it]) 1f else 0f }, 1, rw, rh, all).values[0]
+        val both = Splat.splat(pt, FloatArray(n * 2) { if (it % 2 == 0) (if (moved[it / 2]) 1f else 0f) else underside[it / 2] }, 2, rw, rh, all)
+        val reg = both.values[0]
         val regMask = FloatArray(rw * rh) { if (reg[it] > config.regionThreshold) 1f else 0f }
         val region = Planes.blur(Planes.dilate(regMask, rw, rh, config.regionDilatePx), rw, rh, regionSigma)
 
         // nostrils and the underside keep the photo's shading
-        val und = Splat.splat(pt, underside, 1, rw, rh, all).values[0]
+        val und = both.values[1]
         val undB = Planes.blur(FloatArray(rw * rh) { (und[it] * config.undersideGain).coerceIn(0f, 1f) }, rw, rh, config.undersideBlurPx)
         val nos = remapCanvas(nostril, roi, sx, sy)
         val gain = FloatArray(rw * rh) { i ->
@@ -403,15 +405,15 @@ class FrontRelight private constructor(
             }
 
             val placedNormals = cameraFacingNormals(placed, template.triangles)
-            val proto = object : NoseRelight(template, config, canvas, image, placed) {
+            val proto = object : NoseRelight(template, config, canvas, placed) {
                 override fun edit(deformed: FloatArray): RelightEdit? = null
             }
             val (nCur, cov) = proto.render(placed, placedNormals, w, h)
             val skin = skinMask(lm, cov, w, h, (config.skinErodeNoseLengths * frame.length).toInt())
-            val (light, brightness) = proto.fitLight(nCur, skin) ?: return null
+            val (light, brightness) = proto.fitLight(image, nCur, skin) ?: return null
             val nostril = nostrilMask(image, frame, config)
             return FrontRelight(
-                template, config, canvas, image, placed, placement, frame, placedNormals, underside, brightness, light, nostril,
+                template, config, canvas, placed, placement, frame, placedNormals, underside, brightness, light, nostril,
             )
         }
 
@@ -450,7 +452,6 @@ class ProfileRelight private constructor(
     template: NoseTemplate,
     config: RelightConfig,
     canvas: Canvas,
-    image: WorkImage,
     placed: FloatArray,
     private val placement: ProfilePlacement,
     private val noseLength: Float,
@@ -459,7 +460,7 @@ class ProfileRelight private constructor(
     private val covered: FloatArray,
     private val inside: FloatArray,
     private val light: ShLight,
-) : NoseRelight(template, config, canvas, image, placed) {
+) : NoseRelight(template, config, canvas, placed) {
 
     private fun normals(positions: FloatArray): FloatArray =
         vertexNormals(positions, template.triangles).also { n -> if (flip < 0) for (i in n.indices) n[i] = -n[i] }
@@ -565,14 +566,14 @@ class ProfileRelight private constructor(
             val flip = if (count > 0 && sum / count < 0) -1f else 1f
             val normals = n0.also { if (flip < 0) for (i in it.indices) it[i] = -it[i] }
 
-            val proto = object : NoseRelight(template, config, canvas, image, placed) {
+            val proto = object : NoseRelight(template, config, canvas, placed) {
                 override fun edit(deformed: FloatArray): RelightEdit? = null
             }
             val (nCur, cov) = proto.render(placed, normals, w, h)
             val sel = BooleanArray(w * h) { cov[it] && inside[it] > 0f && nCur[2][it] > config.profileLightMinZ }
-            val (light, brightness) = proto.fitLight(nCur, sel) ?: return null
+            val (light, brightness) = proto.fitLight(image, nCur, sel) ?: return null
             return ProfileRelight(
-                template, config, canvas, image, placed, placement, config.profileNoseLengthPx, flip, brightness,
+                template, config, canvas, placed, placement, config.profileNoseLengthPx, flip, brightness,
                 FloatArray(w * h) { if (cov[it]) 1f else 0f }, inside, light,
             )
         }

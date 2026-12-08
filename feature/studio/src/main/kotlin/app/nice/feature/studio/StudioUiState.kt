@@ -20,6 +20,9 @@ internal enum class NoseStyle(val preset: PresetLevel) {
 
 internal enum class PhotoProblem { NO_FACE, NO_PROFILE, UNREADABLE }
 
+/** Edited pixels drawn over the still at ([left], [top]) in still pixels. */
+internal class PhotoPatch(val bitmap: Bitmap, val left: Int, val top: Int)
+
 /** What the photo area shows. */
 internal sealed interface PhotoUi {
     data object None : PhotoUi
@@ -28,9 +31,13 @@ internal sealed interface PhotoUi {
     data object Analysing : PhotoUi
 
     /**
-     * @property mesh the warp for the current values; null when nothing moves.
+     * @property patch the edited nose (template method) for the current values; null when
+     *   nothing changes or the template could not be fitted.
+     * @property mesh the grid warp, only when the template could not be fitted (fallback).
      * @property points detected points (debug overlay only).
      * @property focus the face region the photo area is filled with.
+     * @property templateMillis fitting the template (once per still); null without a template.
+     * @property editMillis the last edit.
      */
     data class Ready(
         val bitmap: Bitmap,
@@ -39,6 +46,9 @@ internal sealed interface PhotoUi {
         val analysisMillis: Long,
         /** The face region shown (forehead to chin); null shows the whole still. */
         val focus: PixelBox? = null,
+        val patch: PhotoPatch? = null,
+        val templateMillis: Long? = null,
+        val editMillis: Long = 0,
     ) : PhotoUi
 
     data class Failed(val bitmap: Bitmap?, val problem: PhotoProblem) : PhotoUi

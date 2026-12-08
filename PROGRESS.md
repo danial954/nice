@@ -958,3 +958,51 @@ for the app. Next session (handoff):
    visibility ray-cast.
 3. Fix the known artefacts (front fancy: sidewall line, pinched tip; profile fancy: light
    fringe in front of the tip). Build 25 is still untested on the phone — ask the owner.
+
+## Phase C2 — template method in the app (Dec 7, 2026)
+
+Plan (approved by the owner, CPU first; GPU only if the phone measures > ~3 s): 0) lab prep,
+1) pure-Kotlin core, 2) CPU render + re-shading, 3) studio integration, 4) tests, 5) build 26.
+
+### Done
+
+- **Step 0 (lab)**: `mpfb_template.py` (reproducible MPFB template: render → MediaPipe → ray-cast →
+  crop, subdivision ×2, visibility; output identical to the Dec 7 export), `template_asset.py` →
+  `face/engine/src/main/assets/nose_template.bin` (v2: visible surface 36 726 vertices, 465/468
+  usable landmarks, side outline; 879 KB). Styles in template space (identical output). Artefact
+  fixes: C1-smooth narrowing profile (the slope jump made crease lines and the pinched tip),
+  brightness-only ratio (no colour casts), profile ratio only inside the person (no light fringe).
+  The rejected canonical-mesh `blender_template.py` was removed.
+- **Steps 1–2 (core)**: `:face:geometry/template` (see ARCHITECTURE → Template method);
+  `TemplateDeformable` + `RhinoplastyTemplate` (all shape constants in `rhinoplasty.json`
+  `template_*`). Presets = the lab's calibrated styles (natural / semi / fancy).
+- **Port check** on the owner's photos (`TemplateRelightLab` vs the lab, off git): mean
+  difference 0.3–0.4 grey levels, p95 1. Laptop timings (JVM, warm): analysis ≈ 1.2 s per still,
+  edit ≈ 0.3 s per value change (after: faster blur, binned RBF, light fit on every 2nd pixel).
+- **Step 3 (studio)**: `StillTemplateEditor` (engine) fits once per view and edits per value
+  change (latest values when the job gets the lock; same values not recomputed); `PhotoPatch`
+  drawn over the still; grid warp only as a fallback; debug line shows `tpl` / `edit` ms.
+- Tests: fits, image operations, splat, SH, rhinoplasty template (meaning, symmetry, locality,
+  clamping, parity with the lab); screenshots now use the template method on the synthetic stills.
+
+### Open (C2)
+
+- Owner test of build 26 on the phone: is the edit natural on front / oblique / profile; `tpl` and
+  `edit` times (if `edit` is well above ~1 s, show the previous result while dragging or move the
+  render to GPU).
+- Build 25 (face-filling view) was never confirmed on the phone; build 26 includes it.
+- Oblique view uses the front fit unchanged (not checked on real photos yet).
+- Style limits still need the consulting surgeon (procedure JSON).
+- The old 3D fields (`Rhinoplasty.displacements`, `RhinoplastyProfile`) are now only the fallback;
+  remove once the template method has proven itself on the phone.
+
+### Assumptions (C2)
+
+- The template code lives in `:face:geometry/template` (not a new `:face:template` module as
+  planned): it is pure face math like the rest of `:face:geometry`; no new module wiring.
+- One template for every user; processing at the lab's scale (front: N–Sn = 162.6 px, profile:
+  N–Prn = 136.3 px) so every lab constant transfers; full resolution only in the final composite.
+- Skin erosion for the light fit = 0.087 nose lengths (the lab used 1.2 % of the image size; same
+  value on the lab photo). The lab now matches the app (profile light fit inside the outline).
+- `tip_projection` presets are now positive (tip slightly forward, counteracting rotation, as
+  calibrated in the lab); domes = tip refinement × 0.03 mm.

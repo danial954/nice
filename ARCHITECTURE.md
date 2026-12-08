@@ -14,7 +14,8 @@ iOS or cross-platform shell.
 :core:data                repositories, DataStore (settings); Room + network from later phases
 :core:testing             test-only: Roborazzi/Robolectric screenshot helpers (captureNiceScreen)
 :core:config              remote config + feature flags (phase 7)
-:face:geometry            pure Kotlin: Vec2/Vec3/Mat4, falloff, angles, FacePose (+ measurements later)
+:face:geometry            pure Kotlin: Vec2/Vec3/Mat4, falloff, angles, FacePose, profile outline,
+                          grid warp, nose template method (template/)
 :face:capture             pure Kotlin: guided-capture rules (views, quality checks, distance, sweep)
 :face:engine              camera, MediaPipe, smoothing, mesh, shaders, export (no Compose!)
 :procedures:api           pure Kotlin: the Procedure plugin contract + ProcedureRegistry
@@ -194,6 +195,38 @@ capture set (CaptureStore, latest) ─► StudioAnalyzer (per view, once; :face:
   only) → `detect.py` (MP / MPC / SIL) → `evaluate.py` (report vs thresholds fixed in
   `points.py`; reports with numbers only in `reports/`); `export_port.py` + `ProfilePortLab`
   check the Kotlin port against it.
+
+### Template method (phase C2)
+
+The studio's nose edit since C2 (the C1 grid warp remains only as a fallback when the template
+cannot be fitted). Port of the lab `tools/lab/nose_relight` (the reference implementation;
+`TemplateRelightLab` checks the port on the owner's photos: mean difference 0.3–0.4 grey levels).
+
+```
+nose_template.bin (engine assets; MPFB face, CC0; built by mpfb_template.py + template_asset.py)
+StillTemplateEditor.prepare (once per still, :face:engine/still)
+   front / oblique ─► FrontFit: affine + Gaussian RBF of the template's 468 landmarks onto the
+                      photo's (outliers left out)
+   profile        ─► ProfileFit: the template's side outline (in the asset) matched to the
+                      photo's N → Prn → Sn outline (similarity + 2D RBF)
+   ─► canvas at the processing scale (nose as long as in the lab photos: every lab constant holds)
+   ─► normal map of the placed template (z-buffered splat) ─► SH light fitted on the skin
+StillTemplateEditor.edit (per set of values)
+   TemplateDeformable.deformTemplate (rhinoplasty: RhinoplastyTemplate, constants "template_*")
+   ─► FrontRelight / ProfileRelight.edit: forward field splat → inverted; target normal map;
+      gain = S_target / S_current (brightness only); nostrils/underside keep the photo
+   ─► RelightEdit (ROI of the canvas) ─► NoseComposite: still pixels at full resolution
+   ─► EditedPatch ─► PhotoPatch drawn over the still (WarpedPhoto)
+```
+
+- `:face:geometry/template` (pure Kotlin): `NoseTemplate`, `FrontFit` / `ProfileFit`,
+  `Planes` (OpenCV-equivalent blur, morphology, remap, field inversion, distance transform),
+  `Splat`, `ShLight`, `FrontRelight` / `ProfileRelight` (`RelightConfig`: lab tunables),
+  `NoseComposite`.
+- `:procedures:api` `TemplateDeformable`: target positions of the template vertices (template
+  space: x right, y down, z towards the camera, metres). Presets are the lab's calibrated styles.
+- `ProfileAnalyzer.trace` keeps the outline (`ProfileTrace` in `StillGeometry.profileTrace`).
+- Debug line: `size · analysis ms · pts · tpl ms (fit) · edit ms`.
 
 ## Face pipeline (phases 2–3, live — superseded as the product path)
 

@@ -10,11 +10,10 @@ import android.os.Build
 import android.util.Log
 import app.nice.face.engine.FaceTrackerConfig
 import app.nice.face.engine.StillAnalyzer
-import app.nice.face.geometry.Vec2
 import app.nice.face.geometry.profile.ProbabilityMask
 import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.profile.ProfileAnalyzer
-import app.nice.face.geometry.profile.ProfileLandmarks
+import app.nice.face.geometry.profile.ProfileTrace
 import app.nice.face.geometry.profile.RgbImage
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.ByteBufferExtractor
@@ -55,12 +54,12 @@ class StudioAnalyzer(
         val started = System.nanoTime()
         val bitmap = decodeHead(file, kind, longSide) ?: StillAnalyzer.decodeUpright(file, longSide) ?: return null
         val landmarks = runCatching { landmarks(bitmap) }.onFailure { Log.w(TAG, "Face Landmarker failed", it) }.getOrNull()
-        val profile = if (kind == StudioViewKind.PROFILE) {
+        val trace = if (kind == StudioViewKind.PROFILE) {
             runCatching { profile(bitmap, landmarks, maxProfileCrop) }.onFailure { Log.w(TAG, "Profile analysis failed", it) }.getOrNull()
         } else {
             null
         }
-        val geometry = StillGeometry(kind, bitmap.width, bitmap.height, landmarks, profile)
+        val geometry = StillGeometry(kind, bitmap.width, bitmap.height, landmarks, trace?.landmarks, trace)
         return StudioPhoto(bitmap, geometry, (System.nanoTime() - started) / NANOS_PER_MILLI)
     }
 
@@ -137,7 +136,7 @@ class StudioAnalyzer(
         return points
     }
 
-    private fun profile(bitmap: Bitmap, landmarks: FloatArray?, maxCrop: Int): ProfileLandmarks? = run {
+    private fun profile(bitmap: Bitmap, landmarks: FloatArray?, maxCrop: Int): ProfileTrace? = run {
         val whole = personMask(bitmap) ?: return@run null
         val box = ProfileAnalyzer.headBox(whole) ?: return@run null
         if (box.width < MIN_CROP || box.height < MIN_CROP) return@run null
@@ -156,12 +155,8 @@ class StudioAnalyzer(
             work.getPixels(pixels, 0, work.width, 0, 0, work.width, work.height)
             val image = RgbImage.fromArgb(pixels, work.width, work.height)
             val facingHint = landmarks?.let { if (it[NOSE_TIP * 3] > meanX(it)) 1f else -1f }
-            ProfileAnalyzer.analyze(image, mask, facingHint)?.let { found ->
-                val points = found.points.mapValues { (_, p) ->
-                    Vec2(box.left + p.x / scale, box.top + p.y / scale)
-                }
-                ProfileLandmarks(points, found.facing)
-            }
+            // crop pixels → still pixels
+            ProfileAnalyzer.trace(image, mask, facingHint)?.mapped(1f / scale, box.left.toFloat(), box.top.toFloat())
         } finally {
             if (work !== crop) work.recycle()
             if (crop !== bitmap) crop.recycle()

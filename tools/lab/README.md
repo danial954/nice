@@ -64,3 +64,7 @@ python -I tools/lab/nose_relight/relight_profile.py face/engine/src/main/assets/
 
 `nose_styles.py` holds the style deformations (template space); `NICE_DEBUG=1` makes
 `relight3d.py` write the shading-ratio and normal maps.
+
+Port check (lab vs the app's Kotlin, steps in the docstring of `port_check.py`): the lab with
+`NICE_PRESETS` (the app's presets) and `NICE_EXPORT=<dir>` writes the inputs and its results,
+`TemplateRelightLab` (`-PniceLab=<dir>`) the Kotlin results, `port_check.py <dir>` compares them.

@@ -12,13 +12,14 @@ import androidx.compose.ui.Modifier
 import app.nice.core.testing.NiceScreenshot
 import app.nice.core.testing.captureNiceScreen
 import app.nice.face.engine.still.StillGeometry
-import app.nice.face.engine.still.StillWarpBuilder
+import app.nice.face.engine.still.StillTemplateEditor
 import app.nice.face.engine.still.StudioViewKind
 import app.nice.face.geometry.CanonicalFaceMesh
 import app.nice.face.geometry.Vec2
 import app.nice.face.geometry.profile.ProfileLandmarks
 import app.nice.face.geometry.profile.ProfilePoint
-import app.nice.face.geometry.warp.WarpMesh
+import app.nice.face.geometry.profile.ProfileTrace
+import app.nice.face.geometry.template.NoseTemplate
 import app.nice.procedures.api.ParameterValues
 import app.nice.procedures.api.ProcedureConfig
 import app.nice.procedures.api.ProcedureSelection
@@ -34,7 +35,8 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Studio states with synthetic stills (no real faces in the repository): a shaded canonical face
  * mesh for the front view and a drawn profile for the profile view, edited by the real
- * rhinoplasty fields through the real [StillWarpBuilder].
+ * rhinoplasty through the real template method ([StillTemplateEditor], the engine's template
+ * asset).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -80,6 +82,7 @@ class StudioScreenshotTest {
                         WarpedPhoto(
                             bitmap = photo.bitmap,
                             mesh = photo.mesh,
+                            patch = photo.patch,
                             showOriginal = original,
                             modifier = Modifier.weight(1f).fillMaxSize(),
                         )
@@ -119,12 +122,22 @@ class StudioScreenshotTest {
 
     private fun ready(kind: StudioViewKind, style: NoseStyle, values: ParameterValues = values(style)): StudioUiState {
         val (bitmap, geometry) = if (kind == StudioViewKind.PROFILE) profileStill to profileGeometry else frontStill to frontGeometry
-        val mesh: WarpMesh? = StillWarpBuilder(listOf(rhinoplasty)).build(geometry, listOf(ProcedureSelection(rhinoplasty.id, values)))
+        val argb = IntArray(bitmap.width * bitmap.height).also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
+        val relight = checkNotNull(editor.prepare(geometry, argb)) { "template fit failed on the synthetic $kind still" }
+        val edited = checkNotNull(
+            editor.edit(relight, geometry, listOf(ProcedureSelection(rhinoplasty.id, values))) { r ->
+                IntArray(r.width * r.height).also { bitmap.getPixels(it, 0, r.width, r.left, r.top, r.width, r.height) }
+            },
+        )
+        val patch = PhotoPatch(Bitmap.createBitmap(edited.pixels, edited.width, edited.height, Bitmap.Config.ARGB_8888), edited.left, edited.top)
         val points = geometry.profile?.points?.values?.toList()
             ?: geometry.landmarks!!.let { lm -> List(lm.size / 3) { Vec2(lm[it * 3], lm[it * 3 + 1]) } }
         return StudioUiState(
             loading = false, views = views, selected = kind, style = style, values = values,
-            photo = PhotoUi.Ready(bitmap, mesh, points, analysisMillis = 850, focus = geometry.focusBox()),
+            photo = PhotoUi.Ready(
+                bitmap, mesh = null, points, analysisMillis = 850, focus = geometry.focusBox(),
+                patch = patch, templateMillis = 640, editMillis = 210,
+            ),
         )
     }
 
@@ -136,6 +149,11 @@ class StudioScreenshotTest {
                 Rhinoplasty.ID,
             ),
         )
+
+        val editor: StillTemplateEditor by lazy {
+            val template = java.io.File("../../face/engine/src/main/assets/${NoseTemplate.ASSET}").inputStream().use { NoseTemplate.read(it) }
+            StillTemplateEditor(template, listOf(rhinoplasty))
+        }
 
         const val W = 900
         const val H = 1200
@@ -202,7 +220,33 @@ class StudioScreenshotTest {
                 ProfilePoint.PRONASALE to p(171f, 141f), ProfilePoint.COLUMELLA to p(163f, 152f), ProfilePoint.SUBNASALE to p(146f, 158f),
                 ProfilePoint.LABRALE_SUPERIUS to p(151f, 176f), ProfilePoint.POGONION to p(146f, 228f), ProfilePoint.MENTON to p(129f, 246f),
             )
-            StillGeometry(StudioViewKind.PROFILE, W, H, null, ProfileLandmarks(points, facing = 1f))
+            val landmarks = ProfileLandmarks(points, facing = 1f)
+            // The drawn outline, densely sampled: it is both the closed contour and the face chain.
+            val outline = profileOutline()
+            val xs = FloatArray(outline.size) { outline[it].x }
+            val ys = FloatArray(outline.size) { outline[it].y }
+            StillGeometry(StudioViewKind.PROFILE, W, H, null, landmarks, ProfileTrace(landmarks, xs, ys, xs, ys))
+        }
+
+        /** The Catmull–Rom outline of [profileAnchors], ~1 px apart. */
+        private fun profileOutline(): List<Vec2> {
+            val pts = profileAnchors.map { (x, y) -> p(x, y) }
+            val out = ArrayList<Vec2>()
+            for (i in pts.indices) {
+                val p0 = pts[(i - 1 + pts.size) % pts.size]; val p1 = pts[i]; val p2 = pts[(i + 1) % pts.size]; val p3 = pts[(i + 2) % pts.size]
+                val c1 = Vec2(p1.x + (p2.x - p0.x) / 6f, p1.y + (p2.y - p0.y) / 6f)
+                val c2 = Vec2(p2.x - (p3.x - p1.x) / 6f, p2.y - (p3.y - p1.y) / 6f)
+                val steps = max(2, p1.distanceTo(p2).toInt())
+                for (k in 0 until steps) {
+                    val t = k.toFloat() / steps
+                    val u = 1 - t
+                    out += Vec2(
+                        u * u * u * p1.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * p2.x,
+                        u * u * u * p1.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * p2.y,
+                    )
+                }
+            }
+            return out
         }
 
         val profileStill: Bitmap by lazy {
