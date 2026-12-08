@@ -151,6 +151,13 @@ def main(asset, path, out_dir):
 
     rows, smaps = [], {}
     styles = NS.styles_from_procedure(os.environ["NICE_PRESETS"]) if os.environ.get("NICE_PRESETS") else NS.STYLES
+    # profile values solved on the same person's profile photo (relight_profile.py), if exported
+    pp = os.path.join(os.environ.get("NICE_EXPORT", ""), "profile_params.json")
+    if os.path.exists(pp):
+        import json
+        with open(pp) as f:
+            solved = json.load(f)
+        styles = {k: dict(v, **solved.get(k, {})) for k, v in styles.items()}
     ratio = NS.alar_ic_ratio(lm_full)
     styles = {k: NS.resolve(v, ratio, C) for k, v in styles.items()}
     print("alar / inner-canthal", round(ratio, 3), "| base share:", {k: round(v["base"], 3) for k, v in styles.items()})

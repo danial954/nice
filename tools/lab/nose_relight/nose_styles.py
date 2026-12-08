@@ -25,15 +25,20 @@ STYLES = {
     #            dorsum/base/tip narrowing (fraction of half alar width), hump (m, dorsum back),
     #            rot (deg, tip up), proj (m, tip forward), domes (m, tip-defining points),
     #            thick (alar lobule thinning, share), colu (columella narrowing, share),
-    #            alar_ic (target alar width / inner-canthal distance; sets base per photo, see resolve)
+    #            alar_ic (target alar width / inner-canthal distance; sets base per photo, see resolve),
+    #            nla / min_rot / simons / line (profile targets; set rot / proj / hump per photo,
+    #            profile_targets.py; rot / proj / hump below are the fallback without a profile)
     # Owner (Dec 8, 2026): front changes must not be conservative and semi / fancy must differ
     # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
     "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
-                    hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003),
+                    hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003,
+                    nla=100.0, min_rot=3.0, simons=1.42, line=0.0),
     "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
-                 hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006),
+                 hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006,
+                 nla=105.0, min_rot=6.0, simons=1.32, line=-0.008),
     "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
-                  hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010),
+                  hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010,
+                  nla=110.0, min_rot=10.0, simons=1.22, line=-0.02),
 }
 
 
@@ -174,7 +179,17 @@ def deform(verts, canon, style):
 
     # 4. projection and tip definition
     lob = np.exp(-((t - 0.85) / 0.12) ** 2 - (u / 0.45) ** 2) * front
-    out[:, 2] += p["proj"] * lob
+    if p["proj"] >= 0:
+        out[:, 2] += p["proj"] * lob
+    else:
+        # deprojection moves the whole lobule, columella and the alae's front back (the tip
+        # structure is set back), not only a spot at the tip (that would dent it)
+        # (zero at the subnasale: the columella shortens, the lip junction stays)
+        dep = np.exp(-((t - 0.86) / 0.2) ** 2 - (u / 0.9) ** 2) * front * (1 - ss(0.9, 1.02, t))
+        # the dorsum follows: lowered in proportion to the distance from the radix, so the dorsal
+        # line stays straight towards the new tip (else the hump term has to dig the upper bridge)
+        follow = np.clip(t / 0.86, 0, 1) * (1 - ss(0.6, 1.4, u)) * front * (1 - ss(0.9, 1.02, t))
+        out[:, 2] += p["proj"] * np.maximum(dep, follow)
     for s in (-1, 1):
         dc = canon[PRONASALE] + np.array([s * hw * 0.2, (yN - yS) * 0.03, 0.0])
         d = np.linalg.norm(verts - dc, axis=1)

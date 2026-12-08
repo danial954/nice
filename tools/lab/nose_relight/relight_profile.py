@@ -28,6 +28,7 @@ import measure_refs as MR  # noqa: E402
 import mediapipe as mp  # noqa: E402,F401
 import guides as G  # noqa: E402
 import nose_styles as NS  # noqa: E402
+import profile_targets as PT  # noqa: E402
 import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
 import relight3d as R3  # noqa: E402
@@ -190,6 +191,19 @@ def main(asset, path, out_dir):
     ratio = NS.alar_ic_ratio(np.loadtxt(flm)) if os.path.exists(flm) else None
     styles = {k: NS.resolve(v, ratio, C) for k, v in styles.items()}
     print("alar / inner-canthal", ratio and round(ratio, 3), "| base share:", {k: round(v["base"], 3) for k, v in styles.items()})
+    # profile targets (nasolabial angle, Simons ratio, dorsal line) -> rot / proj / hump per photo
+    solved = {}
+    for k in list(styles):
+        styles[k], info = PT.solve(styles[k], pts, facing, to_photo, V, C)
+        if info:
+            solved[k] = {p: float(styles[k][p]) for p in ("rot", "proj", "hump")}
+            print(k, "measured", {a: round(b, 3) for a, b in info["measured"].items()},
+                  "reached", {a: round(b, 3) for a, b in info["reached"].items()},
+                  "| rot %.1f deg, proj %.2f mm, hump %.2f mm" % (styles[k]["rot"], styles[k]["proj"] * 1000, styles[k]["hump"] * 1000))
+    if os.environ.get("NICE_EXPORT") and solved:  # the front view uses the same values
+        import json
+        with open(os.path.join(os.environ["NICE_EXPORT"], "profile_params.json"), "w") as f:
+            json.dump(solved, f, indent=1)
     export = os.environ.get("NICE_EXPORT")  # port check: inputs and full results for the Kotlin lab
     if export:
         os.makedirs(export, exist_ok=True)

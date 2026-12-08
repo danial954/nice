@@ -1169,3 +1169,22 @@ changes not conservative, semi vs fancy clearly different. Lab `nose_styles.py`:
 - Sheets: `_lab/front_styles5.png` (template), `port_e/styles_photo.png` (reshaped photo).
 Next: owner look → W calls for the three styles (front) → port to the app (new parameters
 `alar_thickness_reduction`, `columella_narrowing`, alar target ratio; strings, JSON, tests).
+
+### Profile targets (Dec 8, 2026, lab only)
+
+Owner: natural changed too little in profile and the tip never moved towards the face. Cause:
+profile amounts were fixed (hump mm, rotation °) and `proj` was POSITIVE (tip forward) in every
+preset. New `tools/lab/nose_relight/profile_targets.py`: per-photo solve (bisection, 3 passes)
+of rot / proj / hump for targets measured on the photo outline (G, N, K, Prn, Cm, Sn, Ls):
+- nasolabial angle Cm–Sn–Ls: natural 100 / semi 105 / fancy 110, with a minimum rotation
+  3 / 6 / 10° (an already turned-up tip is not turned more); counts rotation only.
+- Simons ratio Sn–Prn : Sn–Ls (norm ≈ 1.0): 1.42 / 1.32 / 1.22 via `proj` (negative = back).
+- dorsal line (K above N–Prn, share of N–Prn): 0 / −0.008 / −0.02.
+Owner `me-1/profile-left`: NLA 103°, Simons 1.60, hump 5.8 %, nasofrontal 154° (not targeted yet).
+Solved: natural rot 3°, proj −2.6 mm, hump 3.2 mm; semi 6°, −4.6, 3.2; fancy 10°, −6.0 (limit;
+Simons reaches 1.29 instead of 1.22), 3.3 (template millimetres).
+Deformation changes (lab): deprojection (proj < 0) moves the whole lobule (t 0.86 ± 0.2, u < 0.9)
+back and fades to zero at the subnasale (columella shortens), and the dorsum follows in
+proportion to t (else the hump term dug ~8 mm into the upper bridge → grey patches).
+Solved values go to `profile_params.json` in the export dir; the front script uses them. Order:
+front (landmarks) → profile → front. Sheet: `port_e/styles_photo.png`.
