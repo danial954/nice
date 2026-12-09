@@ -119,6 +119,7 @@ def main(asset, path, out_dir):
     facing = S.facing_from_contour(chains, wid)
     chain = max(chains, key=lambda ch: (np.sign(ch[:, 0].mean() - ch[0, 0]) == facing, len(ch)))
     pts = S.profile_points(chain, facing)
+    pts["Sn"] = PT.subnasale_point(chain, pts, facing)  # an open mouth pulled Sn inside it
     iN = int(np.argmin(np.linalg.norm(chain - pts["N"], axis=1)))
     iS = int(np.argmin(np.linalg.norm(chain - pts["Sn"], axis=1)))
     ph_up, ph_dn, ph_prn = nose_arcs(chain, iN, iS, facing, closed=False)

@@ -1338,3 +1338,16 @@ Next steps:
    solver, 2D tip fillet, guide rendering (warp + normal map + nose mask), the relay for
    gpt-image-2 (key never in the APK), capture margin brow-to-chin, unit tests per measure.
 4. Revoke / top up the GapGPT key when the tests are done (two keys were pasted in chat).
+
+### Fifth profile (Dec 8, 2026, local only): smiling, mouth open (`_lab/port_k`)
+
+Owner asked to send another internet photo (other person's face) to the image model; not sent
+(same permission block; trying again with another face would sidestep it). Processed locally.
+- The outline's Sn landed inside the open mouth (on the teeth) → `subnasale_point`: keep the
+  outline's Sn unless it lies > 35 % of N–Prn from Cm; then the sharpest concave corner within 30 %
+  after Cm. Applied before the template fit in `relight_profile.py`. Other photos unchanged (a pure
+  corner rule moved Sn onto the columella on the fourth photo, so it is only the fallback).
+- Measured: NLA 116° (the smile pulls the lip back → NLA inflated), Simons 5.7 (ignored), Goode
+  0.634, hump 11 %. The tip is rotated slightly DOWN in all styles because of the inflated NLA.
+  **Capture must ask for a neutral, closed mouth** (lip measures are unreliable when smiling).
+Sheet of all four local profiles: `_lab/four_profiles.png`.

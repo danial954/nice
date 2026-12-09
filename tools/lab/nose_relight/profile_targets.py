@@ -109,6 +109,36 @@ def circle_radius(q):
     return float(np.sqrt(max(k + cx ** 2 + cy ** 2, 0.0)))
 
 
+def subnasale_point(chain, pts, facing):
+    """Sn: the outline's own, unless it lies more than 35 % of N-Prn from Cm (an open mouth); then the
+    sharpest concave corner of the outline within 30 % of N-Prn after Cm (where the
+    columella turns into the upper lip). The outline's own Sn is the deepest point before the lip,
+    which lands inside an open mouth (a smiling profile, Dec 8)."""
+    N, Prn, Cm = pts["N"], pts["Prn"], pts["Cm"]
+    L = float(np.linalg.norm(Prn - N))
+    if np.linalg.norm(pts["Sn"] - Cm) <= 0.35 * L:  # the outline's own Sn is plausible: keep it
+        return pts["Sn"]
+    ic = int(np.argmin(np.linalg.norm(chain - Cm, axis=1)))
+    ip = int(np.argmin(np.linalg.norm(chain - Prn, axis=1)))
+    step = 1 if ic > ip else -1  # walk away from the tip
+    s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(chain, axis=0), axis=1))]
+    h = 0.04 * L
+    best, score = None, 0.0
+    i = ic
+    while 0 < i < len(chain) - 1 and abs(s[i] - s[ic]) < 0.3 * L:
+        a_ = int(np.argmin(np.abs(s - (s[i] - step * h))))
+        b_ = int(np.argmin(np.abs(s - (s[i] + step * h))))
+        u, v = chain[i] - chain[a_], chain[b_] - chain[i]
+        if np.linalg.norm(u) > 0 and np.linalg.norm(v) > 0:
+            turn = np.arctan2(u[0] * v[1] - u[1] * v[0], u @ v)
+            # concave corner: the outline turns towards the face; sign depends on the walk direction
+            sc = -turn * step * facing
+            if sc > score:
+                best, score = chain[i], sc
+        i += step
+    return best if best is not None else pts["Sn"]
+
+
 def lip_point(chain, pts, facing):
     """Ls = the upper lip: the most forward outline point 8-38 % of N-Prn below Sn. The outline's own Ls is
     the most forward point within half a nose length, which lands on the lower lip when it sticks
