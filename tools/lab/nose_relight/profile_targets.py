@@ -350,7 +350,9 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
             return circle_radius(near + dirs * dr[:, None]) / L
     for _ in range(3):  # the three interact a little (rotation shortens Sn-Prn, ...)
         nla_ok = NLA_PLAUSIBLE[0] <= m["nla"] <= NLA_PLAUSIBLE[1]
-        st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True) if nla_ok else 0.0
+        # a style may give a range (owner, Dec 8: natural 95-110): inside it the tip is not rotated
+        want_nla = min(max(m["nla"], st["nla_range"][0]), st["nla_range"][1]) if "nla_range" in st else st["nla"]
+        st["rot"] = _bisect(nla_of, *ROT_RANGE, want_nla, True) if nla_ok else 0.0
         if proj is not None:
             st["proj"] = proj
         else:

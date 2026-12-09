@@ -1303,3 +1303,38 @@ new one; inside the model's mask); none of the lab profile work is in the app ye
   (was −5.4…−8), third +0.1 / −1.8 / −3.4, fourth −1.0 / −1.7 / −2.1. Sheet
   `_lab/three_profiles_goode.png`. Note: the third nose's natural still rotates the tip DOWN 8.6°
   (its NLA 110° > 102°).
+- Natural NLA is a range 95–110° (`nla_range`): inside it the tip is not rotated (third nose no
+  longer rotated down; owner 0.9°, fourth +7.3° from 88°).
+- Model round 7 (W, gpt-image-2, medium) on the OWNER's profile only, three styles
+  (`_lab/round7_owner.png`): photographic, graded natural → semi → fancy, tips less bulbous; natural
+  tip still a bit round. Sending the third / fourth photos (other people's faces) to the external
+  API was **blocked by the permission system** — needs the owner's explicit permission rule or
+  consenting subjects. Spent ≈ 0.2 USD; key credit left ≈ 0.65 USD.
+
+## Handoff for the next session (Dec 8, 2026, evening)
+
+State: all profile/front proportion work is **lab only** (`tools/lab/nose_relight/`:
+`nose_styles.py`, `profile_targets.py`, `tip2d.py`, `guides.py`, `relight_profile.py`,
+`relight3d.py`; `tools/lab/realism/ai_probe.py`). The app has only the fold-free dorsum/tip
+squeeze + rounded ridge + supratip blend (in `RhinoplastyTemplate`, CI green, build 34).
+Owner rule (important): **each style is a target nose with aesthetic proportions; two-sided;
+three clearly distinct styles; never halfway values; never one shared target.**
+Test set: owner `_lab/port_e` (front + profile), third `_lab/port_i`, fourth `_lab/port_j`
+(profile only; padded where the face does not touch the frame). Order of runs per set: front →
+profile → front (profile writes `profile_params.json`). Env: `NICE_EXPORT=<dir> NICE_GUIDES=1
+NICE_SPEC=0.8 NICE_SPEC_POWER=60`; model calls: `NICE_GUIDE=py_{view}_<style>.png
+NICE_EXTRA=nrm_{view}_<style>.png NICE_MASK=msk_{view}_<style>.png NICE_MASK_GROW=0.03`, mode W.
+Targets (proposals, consulting surgeon to confirm): front alar width / inner-canthal 1.06 / 0.98 /
+0.90, dorsum 10/20/30 %, alar thinning 8/18/22 %, columella 8/16/25 %; profile Goode 0.60 / 0.58 /
+0.56 (Simons only as a direction check), NLA 95–110 (range) / 106 / 110, dorsal line 0 / −0.008 /
+−0.02, tip radius 0.20 / 0.16 / 0.12 (2D fillet, own proposal), nostril show 0.05–0.09 (all styles).
+Next steps:
+1. Owner: look at `_lab/round7_owner.png`; decide on sending other faces (permission rule) or get
+   consenting subjects for front + profile.
+2. Remaining artefacts: halo along a moved dorsum outline (fourth); jagged nostril edge (third);
+   alar rim often at its 3 mm limit (owner, third); radius measure on re-segmented images noisy.
+3. Port the lab method to the app (phase D plan, show the owner first): per-photo measurement
+   (profile outline points, Ac, nostril, NLA lines, Goode), per-style targets in `rhinoplasty.json`,
+   solver, 2D tip fillet, guide rendering (warp + normal map + nose mask), the relay for
+   gpt-image-2 (key never in the APK), capture margin brow-to-chin, unit tests per measure.
+4. Revoke / top up the GapGPT key when the tests are done (two keys were pasted in chat).
