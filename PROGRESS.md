@@ -1292,3 +1292,14 @@ facing right, blue background; `_lab/port_j`, padded on the right only).
    port-check path keeps 0.6–1.7.
 Open: a light halo along the moved dorsum outline on the fourth photo (old outline just outside the
 new one; inside the model's mask); none of the lab profile work is in the app yet.
+- **Owner (Dec 8): tips moved too far back.** Cause: Simons alone (lip-dependent; a short lip
+  inflates it). Now projection targets the **Goode ratio** (tip's perpendicular distance from the
+  N–Ac line ÷ N–Prn, norm 0.55–0.60): natural 0.60 / semi 0.58 / fancy 0.56. Ac (alar crease) =
+  template landmark 358 placed by the outline fit, refined to the darkest valley nearby
+  (`alar_crease`; checked visually on three photos, `_lab/ac_check.png`). Measured Goode: owner
+  0.685, third 0.608, fourth 0.625. Simons only checks the direction when plausible (0.6–2.2);
+  third (3.3) ignored. Clinical cap 4 mm back / 3 mm forward (real, via an average N–Prn of 47 mm),
+  styles graded proportionally within it. Projection now: owner −2.5 / −3.0 / −3.4 template mm
+  (was −5.4…−8), third +0.1 / −1.8 / −3.4, fourth −1.0 / −1.7 / −2.1. Sheet
+  `_lab/three_profiles_goode.png`. Note: the third nose's natural still rotates the tip DOWN 8.6°
+  (its NLA 110° > 102°).

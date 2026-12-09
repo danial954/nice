@@ -163,6 +163,51 @@ def nla_lines(chain, pts):
 NLA_PLAUSIBLE = (70.0, 140.0)  # outside: the measurement is not trusted, the tip is not rotated
 
 
+AC_POINT = 358  # template landmark on the alar crease (camera side in the side view)
+# projection: Goode (Ac-based, lip-independent) is the target; Simons only checks the direction
+# when it is plausible (a short upper lip inflated it to 3.3 on a third profile)
+SIMONS_PLAUSIBLE = (0.6, 2.2)
+# clinical cap on moving the tip back / forward, real millimetres (consulting surgeon to confirm),
+# converted with an average N-Prn of 47 mm
+PROJ_REAL_MM = (4.0, 3.0)
+N_PRN_MM = 47.0
+
+
+def alar_crease(img, pts, facing, to_photo, C):
+    """Ac, the deepest point of the alar-facial groove in profile: the template's alar-crease
+    landmark (placed by the outline fit) as the first guess, then the darkest valley of the photo
+    near it (the crease is a shadow line behind the ala). Returns (point, refined?)."""
+    import cv2
+
+    L = float(np.linalg.norm(pts["Prn"] - pts["N"]))
+    g = to_photo(C[[AC_POINT]])[0, :2]
+    if img is None:
+        return g, False
+    lum = ((img.astype(np.float32) / 255) ** 2.2).mean(2)
+    rel = lum / np.maximum(cv2.GaussianBlur(lum, (0, 0), 0.08 * L), 1e-4)
+    rel = cv2.GaussianBlur(rel, (0, 0), max(1.0, 0.008 * L))
+    H, W = lum.shape
+    x0, x1 = int(max(g[0] - 0.10 * L, 0)), int(min(g[0] + 0.10 * L, W - 1))
+    y0, y1 = int(max(g[1] - 0.06 * L, 0)), int(min(g[1] + 0.06 * L, H - 1))
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return g, False
+    win = rel[y0:y1, x0:x1]
+    # a valley must be clearly darker than its surroundings
+    if win.min() > 0.9:
+        return g, False
+    yy, xx = np.unravel_index(int(np.argmin(win)), win.shape)
+    return np.array([x0 + xx, y0 + yy], float), True
+
+
+def goode(pts, Ac, facing):
+    """Goode ratio: projection of the tip from the line N-Ac (perpendicular distance) / N-Prn.
+    Norm 0.55-0.60."""
+    N, Prn = pts["N"], pts["Prn"]
+    d = Ac - N
+    n = np.array([d[1], -d[0]]) / np.linalg.norm(d)
+    return float(abs((Prn - N) @ n) / np.linalg.norm(Prn - N))
+
+
 def measure(pts, facing, chain=None):
     """The photo's own values: nasolabial angle, Simons ratio, hump height (share of N-Prn)."""
     N, Prn, Sn, Cm, Ls, K = (pts[k] for k in ("N", "Prn", "Sn", "Cm", "Ls", "K"))
@@ -215,7 +260,7 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
     P0 = to_photo(V)[:, :2]
     mid = np.abs(V[:, 0]) < 0.0015
     k_idx = np.flatnonzero(mid)[np.argmin(np.linalg.norm(P0[mid] - pts["K"], axis=1))]
-    probe = np.vstack([C[[NASION, PRONASALE, SUBNASALE]], V[k_idx], C[[RIM_POINT, COLUMELLA_POINT]]])
+    probe = np.vstack([C[[NASION, PRONASALE, SUBNASALE]], V[k_idx], C[[RIM_POINT, COLUMELLA_POINT, AC_POINT]]])
     q0 = to_photo(probe)[:, :2]
 
     def moved(s):
@@ -233,6 +278,20 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
         return m["nla"] + sign * np.degrees(nla(dict(st, rot=rot, proj=0.0, hump=0.0)))
 
     d0 = (q0[1] - q0[2]) / np.linalg.norm(q0[1] - q0[2])
+    Ac, _ = alar_crease(img, pts, facing, to_photo, C)
+    m["goode"] = goode(pts, Ac, facing)
+    sim_ok = SIMONS_PLAUSIBLE[0] <= m["simons"] <= SIMONS_PLAUSIBLE[1]
+
+    def proj_perp(q, ac):
+        d = ac - q[0]
+        n = np.array([d[1], -d[0]]) / np.linalg.norm(d)
+        if n[0] * facing < 0:
+            n = -n
+        return float((q[1] - q[0]) @ n)
+
+    def goode_of(proj):  # the photo's Goode + the template tip's change across the N-Ac line
+        q = moved(dict(st, proj=proj))
+        return m["goode"] + (proj_perp(q, Ac + q[6] - q0[6]) - proj_perp(q0, Ac)) / L
 
     def simons_of(proj):  # signed change along the original Sn->Prn direction: monotone in proj
         q = moved(dict(st, proj=proj))
@@ -292,7 +351,17 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
     for _ in range(3):  # the three interact a little (rotation shortens Sn-Prn, ...)
         nla_ok = NLA_PLAUSIBLE[0] <= m["nla"] <= NLA_PLAUSIBLE[1]
         st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True) if nla_ok else 0.0
-        st["proj"] = proj if proj is not None else _bisect(simons_of, *(proj_range or PROJ_RANGE), st["simons"], True)
+        if proj is not None:
+            st["proj"] = proj
+        else:
+            pr = proj_range or PROJ_RANGE
+            if "goode" in st:
+                st["proj"] = _bisect(goode_of, *pr, st["goode"], True)
+                # Simons, when plausible, must agree on the direction
+                if sim_ok and (st["proj"] < 0) != (m["simons"] > 1.0):
+                    st["proj"] = 0.0
+            else:
+                st["proj"] = _bisect(simons_of, *pr, st["simons"], True)
         st["hump"] = _bisect(line_of, *HUMP_RANGE, st["line"], False)
         if tip_on:
             st["defn"] = _bisect(tip_of, *DEFN_RANGE, st["tip_r"], False)
@@ -300,7 +369,7 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
             free = show_of(0.0)
             want = min(max(free, SHOW_RANGE[0]), SHOW_RANGE[1])
             st["rim"] = 0.0 if want == free else _bisect(show_of, *RIM_RANGE, want, False)
-    got = dict(nla=nla_of(st["rot"]), simons=simons_of(st["proj"]), line=line_of(st["hump"]))
+    got = dict(nla=nla_of(st["rot"]), simons=simons_of(st["proj"]), goode=goode_of(st["proj"]), line=line_of(st["hump"]))
     if show0 is not None:
         got["show"] = show_of(st["rim"])
     if tip_on:
@@ -318,9 +387,13 @@ def grade(styles, pts, facing, to_photo, V, C, chain=None, img=None, inside=None
     (owner, Dec 8: three different target noses, not three copies of the limit)."""
     free = {k: solve(st, pts, facing, to_photo, V, C, chain, img, inside, proj_range=PROJ_FREE)[0]["proj"]
             for k, st in styles.items()}
+    # clinical cap in template metres: real mm x (template N-Prn / average real N-Prn)
+    n_prn_m = float(np.linalg.norm(C[PRONASALE] - C[NASION]))
+    cap = (-PROJ_REAL_MM[0] / N_PRN_MM * n_prn_m, PROJ_REAL_MM[1] / N_PRN_MM * n_prn_m)
+    lo_cap, hi_cap = max(cap[0], PROJ_RANGE[0]), min(cap[1], PROJ_RANGE[1])
     worst = min(free.values()) if min(free.values()) < 0 else 0.0
     best = max(free.values()) if max(free.values()) > 0 else 0.0
-    f = min(1.0, PROJ_RANGE[0] / worst if worst else 1.0, PROJ_RANGE[1] / best if best else 1.0)
+    f = min(1.0, lo_cap / worst if worst else 1.0, hi_cap / best if best else 1.0)
     out = {}
     for k, st in styles.items():
         s2, info = solve(st, pts, facing, to_photo, V, C, chain, img, inside, proj=free[k] * f)

@@ -36,13 +36,13 @@ STYLES = {
     # clearly; fancy = the former lab "bold". Values are proposals for the consulting surgeon.
     "natural": dict(dorsum=0.10, base=0.06, alar_ic=1.06, tip=0.12, thick=0.08, colu=0.08,
                     hump=0.0010, rot=6.0, proj=0.0004, domes=0.0003,
-                    nla=102.0, simons=1.15, line=0.0, defn=0.3, tip_r=0.20),
+                    nla=102.0, simons=1.15, goode=0.60, line=0.0, defn=0.3, tip_r=0.20),
     "semi": dict(dorsum=0.20, base=0.10, alar_ic=0.98, tip=0.18, thick=0.18, colu=0.16,
                  hump=0.0025, rot=12.0, proj=0.0006, domes=0.0006,
-                 nla=106.0, simons=1.08, line=-0.008, defn=0.6, tip_r=0.16),
+                 nla=106.0, simons=1.08, goode=0.58, line=-0.008, defn=0.6, tip_r=0.16),
     "fancy": dict(dorsum=0.30, base=0.17, alar_ic=0.90, tip=0.24, thick=0.22, colu=0.25,
                   hump=0.0050, rot=22.0, proj=0.0005, domes=0.0010,
-                  nla=110.0, simons=1.00, line=-0.02, defn=1.0, tip_r=0.12),
+                  nla=110.0, simons=1.00, goode=0.56, line=-0.02, defn=1.0, tip_r=0.12),
 }
 
 
