@@ -29,6 +29,7 @@ import mediapipe as mp  # noqa: E402,F401
 import guides as G  # noqa: E402
 import nose_styles as NS  # noqa: E402
 import profile_targets as PT  # noqa: E402
+import tip2d as TD  # noqa: E402
 import port_check as PC  # noqa: E402
 import relight as R  # noqa: E402
 import relight3d as R3  # noqa: E402
@@ -227,9 +228,29 @@ def main(asset, path, out_dir):
         fade = np.exp(-(dist / ext_r) ** 2)[..., None]
         fld = np.where(fcov[..., None], fld, num / np.maximum(den, 1e-6) * fade).astype(np.float32)
         sx, sy = R.invert(np.ascontiguousarray(fld[..., 0]), np.ascontiguousarray(fld[..., 1]))
+        E = None
+        if "tip_r" in st:  # tip roundness on the 2D outline (tip2d.py), composed into the warp
+            fpts = np.clip(np.round(chain).astype(int), 0, [wid - 1, hgt - 1])
+            chain_t = chain + fld[fpts[:, 1], fpts[:, 0]]
+            Nt, St_ = chain_t[iN], chain_t[iS]
+            dn = St_ - Nt
+            nn = np.array([dn[1], -dn[0]]) / np.linalg.norm(dn)
+            lo_i, hi_i = sorted((iN, iS))
+            prn_t = lo_i + int(np.argmax(np.abs((chain_t[lo_i:hi_i + 1] - Nt) @ nn)))
+            r_before = TD.measured_radius(chain_t, prn_t, L)
+            fil, r_after = TD.fillet_for(chain_t, prn_t, L, st["tip_r"] * L, iN)
+            print(name, "tip radius / N-Prn: after main edit", r_before and round(r_before / L, 3),
+                  "-> fillet", r_after and round(r_after / L, 3), "target", st["tip_r"], "" if fil is not None else "(no fillet: lines not found)")
+            if fil is not None:
+                E = TD.displacement_field((hgt, wid), *fil, L)
+                sx, sy = TD.apply(sx, E), TD.apply(sy, E)
         rm = lambda a: cv2.remap(a.astype(np.float32), sx, sy, cv2.INTER_LINEAR)  # noqa: E731
         warp = rm(lin)
         n_tgt, tcv = render(Pt)
+        if E is not None:
+            n_tgt = TD.apply(n_tgt, E)
+            n_tgt /= np.maximum(np.linalg.norm(n_tgt, axis=2, keepdims=True), 1e-6)
+            tcv = TD.apply(tcv.astype(np.float32), E) > 0.5
         # background pulled into the new nose (the notch between columella and lip): pixels on the
         # target surface that came from outside the person are filled from the skin around them
         bg = (tcv & (rm(inside) < 0.5)).astype(np.uint8)
@@ -238,7 +259,10 @@ def main(asset, path, out_dir):
             g8 = (np.clip(warp, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
             warp = (cv2.inpaint(g8, bg, max(3.0, 0.03 * L), cv2.INPAINT_TELEA).astype(np.float32) / 255) ** 2.2
         # brightness-only ratio (per-channel ratios tint the surface)
-        q = np.clip(shade(n_tgt).mean(2) / rm(S_cur).mean(2), 0.6, 1.7)
+        # guides (phase D): a tighter ratio — up to 1.7x brightened orange skin into a saturated
+        # stripe where several mm of hump came off (Dec 8); the app's port check keeps 0.6-1.7
+        q_lim = (0.8, 1.25) if G.enabled() else (0.6, 1.7)
+        q = np.clip(shade(n_tgt).mean(2) / rm(S_cur).mean(2), *q_lim)
         trust = (tcv & (rm(cov.astype(np.float32)) > 0.5)).astype(np.float32)
         trust *= R.smoothstep(0.15, 0.45, n_tgt[..., 2])
         trust = cv2.GaussianBlur(trust, (0, 0), 2.0)
@@ -276,6 +300,8 @@ def main(asset, path, out_dir):
                         os.path.join(export, f"dbg_profile_{name}_{k}.png"))
             nwt = NS.nose_weight(V, C)[:, None]
             m1, _ = R3.splat(Pt, nwt, (hgt, wid), normals(Pt)[:, 2] > -1)
+            if E is not None:
+                m1 = TD.apply(m1[..., 0], E)[..., None]
             m0, _ = R3.splat(P, nwt, (hgt, wid), normals(P)[:, 2] > -1)
             G.save_mask(os.path.join(export, f"msk_profile_{name}.png"), m1[..., 0], m0[..., 0])
             G.save_normals(os.path.join(export, f"nrm_profile_{name}.png"), n_tgt,

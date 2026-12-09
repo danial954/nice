@@ -131,10 +131,43 @@ def lip_point(chain, pts, facing):
     return win[int(np.argmax(win[:, 0] * facing))]
 
 
-def measure(pts, facing):
+def _seg_dir(chain, a, b, trim=0.15):
+    """Direction (unit) of a line fitted to the outline between the points nearest a and b, from
+    the a end towards b, leaving out `trim` at both ends (the corners)."""
+    ia = int(np.argmin(np.linalg.norm(chain - a, axis=1)))
+    ib = int(np.argmin(np.linalg.norm(chain - b, axis=1)))
+    lo, hi = sorted((ia, ib))
+    seg = chain[lo:hi + 1]
+    if len(seg) >= 6:
+        k = int(len(seg) * trim)
+        seg = seg[k:len(seg) - k]
+    if len(seg) < 2:
+        d = b - a
+    else:
+        c = seg - seg.mean(0)
+        d = np.linalg.svd(c, full_matrices=False)[2][0]
+        if d @ (b - a) < 0:
+            d = -d
+    return d / np.linalg.norm(d)
+
+
+def nla_lines(chain, pts):
+    """Nasolabial angle between the columella (line fitted Sn->Cm) and the upper lip (chord Sn->Ls):
+    single points made it unreliable (a short lip, Cm on a round lobule; Dec 8)."""
+    u = _seg_dir(chain, pts["Sn"], pts["Cm"])
+    # lip: the chord Sn->Ls (a fit followed the notch right under Sn on a fourth profile)
+    v = (pts["Ls"] - pts["Sn"]) / np.linalg.norm(pts["Ls"] - pts["Sn"])
+    return float(np.degrees(np.arccos(np.clip(u @ v, -1, 1))))
+
+
+NLA_PLAUSIBLE = (70.0, 140.0)  # outside: the measurement is not trusted, the tip is not rotated
+
+
+def measure(pts, facing, chain=None):
     """The photo's own values: nasolabial angle, Simons ratio, hump height (share of N-Prn)."""
     N, Prn, Sn, Cm, Ls, K = (pts[k] for k in ("N", "Prn", "Sn", "Cm", "Ls", "K"))
-    return dict(nla=_angle(Cm, Sn, Ls), simons=float(np.linalg.norm(Prn - Sn) / np.linalg.norm(Ls - Sn)),
+    nla = nla_lines(chain, pts) if chain is not None else _angle(Cm, Sn, Ls)
+    return dict(nla=nla, simons=float(np.linalg.norm(Prn - Sn) / np.linalg.norm(Ls - Sn)),
                 line=_height(K, N, Prn, facing) / float(np.linalg.norm(Prn - N)))
 
 
@@ -174,7 +207,7 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
         pts = dict(pts, K=hump_point(chain, pts, facing), Ls=lip_point(chain, pts, facing))
     if not all(k in st for k in ("nla", "simons", "line")):
         return st, None
-    m = measure(pts, facing)
+    m = measure(pts, facing, chain)
     Ls, Sn_ph = pts["Ls"], pts["Sn"]
     sn_ls = float(np.linalg.norm(Ls - Sn_ph))
     L = float(np.linalg.norm(pts["Prn"] - pts["N"]))
@@ -221,7 +254,7 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
             q = moved(dict(st, rim=rim))
             return show0 + (abs((q[4] - q[5]) @ nr) - abs((q0[4] - q0[5]) @ nr)) / L
 
-    tip_on = chain is not None and "tip_r" in st
+    tip_on = False  # tip radius is set on the 2D outline (tip2d.py); solving defn for it failed (Dec 8)
     if tip_on:
         near = chain[np.linalg.norm(chain - pts["Prn"], axis=1) < 0.12 * L]
         m["tip_r"] = circle_radius(near) / L
@@ -257,7 +290,8 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
             dr = np.nan_to_num(r_new - r_old)[bin_of]
             return circle_radius(near + dirs * dr[:, None]) / L
     for _ in range(3):  # the three interact a little (rotation shortens Sn-Prn, ...)
-        st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True)
+        nla_ok = NLA_PLAUSIBLE[0] <= m["nla"] <= NLA_PLAUSIBLE[1]
+        st["rot"] = _bisect(nla_of, *ROT_RANGE, st["nla"], True) if nla_ok else 0.0
         st["proj"] = proj if proj is not None else _bisect(simons_of, *(proj_range or PROJ_RANGE), st["simons"], True)
         st["hump"] = _bisect(line_of, *HUMP_RANGE, st["line"], False)
         if tip_on:
@@ -273,6 +307,8 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
         got["tip_r"] = tip_of(st["defn"])
     limited = [k for k, r in (("rot", ROT_RANGE), ("proj", PROJ_RANGE), ("hump", HUMP_RANGE), ("rim", RIM_RANGE), ("defn", DEFN_RANGE))
                if min(abs(st[k] - r[0]), abs(st[k] - r[1])) < 1e-6 * max(1.0, abs(r[1]))]
+    if not NLA_PLAUSIBLE[0] <= m["nla"] <= NLA_PLAUSIBLE[1]:
+        limited.append("nla not trusted")
     return st, dict(measured=m, reached=got, limited=limited)
 
 

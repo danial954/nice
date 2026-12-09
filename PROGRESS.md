@@ -1268,3 +1268,27 @@ right frame edge (padding there made a false edge — pad only sides the face do
   4. Tip radius 0.19 → 0.25–0.28: the tip gets ROUNDER (confirms: tip roundness not solved).
   5. An orange stripe across the upper dorsum in all styles (re-shading where ~4 mm hump comes off).
 Sheet: `port_i/styles_profile.png`.
+
+### Fix round on three profiles (Dec 8, 2026; owner `port_e`, third `port_i`, fourth `port_j`)
+
+Owner: drop the Commons nose (`port_g`); test on his own photo, the third and a fourth (male,
+facing right, blue background; `_lab/port_j`, padded on the right only).
+1. **Nasolabial angle** from lines: columella = line fitted to the outline Sn→Cm (ends trimmed),
+   lip = chord Sn→Ls (a fit followed the notch under Sn on the fourth photo). Owner 103 → 95°
+   (tip now rotates UP 8 / 13 / 18°), third 118 → 105–110°, fourth 88° (up 14 / 18 / 23°).
+   Outside 70–140° the angle is not trusted and the tip is not rotated (`NLA_PLAUSIBLE`). The
+   third nose's "droop" is the lobule's shape, not the columella angle.
+2. **Tip roundness on the 2D outline** (`tip2d.py`): after the main edit, lines are fitted to the
+   outline on the bridge side (10–24 % of N–Prn from the tip) and the lobule underside (5–13 %);
+   the arc between them becomes a fillet; its radius is solved (bisection) so the test's measure
+   (circle fitted within 12 % of N–Prn around the tip, ÷ original N–Prn) reaches the style's
+   `tip_r` 0.20 / 0.16 / 0.12. The outline change spreads to nearby pixels (Gaussian, faded) and is
+   composed into the warp (image, normals, masks). Planned on the outline: owner 0.249 → 0.20 /
+   0.16 / 0.141; third 0.30 → 0.20 / 0.19 / 0.19 (side lines limit the fillet); fourth 0.21 →
+   0.19 / 0.16 / 0.12. Visually: tips clearly more defined on all three (`_lab/three_profiles.png`).
+   Re-segmenting the guide images to re-measure is noisy (Prn moves, fails on the fourth). The
+   old `defn` solve is off.
+3. **Orange stripe** on the dorsum: guides clip the shading ratio to 0.8–1.25 (was 0.6–1.7); the
+   port-check path keeps 0.6–1.7.
+Open: a light halo along the moved dorsum outline on the fourth photo (old outline just outside the
+new one; inside the model's mask); none of the lab profile work is in the app yet.
