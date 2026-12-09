@@ -109,6 +109,28 @@ def circle_radius(q):
     return float(np.sqrt(max(k + cx ** 2 + cy ** 2, 0.0)))
 
 
+def lip_point(chain, pts, facing):
+    """Ls = the upper lip: the most forward outline point 8-38 % of N-Prn below Sn. The outline's own Ls is
+    the most forward point within half a nose length, which lands on the lower lip when it sticks
+    out as far (found on a third profile, Dec 8)."""
+    N, Prn, Sn = pts["N"], pts["Prn"], pts["Sn"]
+    L = float(np.linalg.norm(Prn - N))
+    i0 = int(np.argmin(np.linalg.norm(chain - Sn, axis=1)))
+    seg = chain[i0:]
+    if len(seg) < 5:
+        return pts["Ls"]
+    down = seg[:, 1] - Sn[1]
+    seg = seg[(down >= 0) & (down < 0.6 * L)]
+    if len(seg) < 5:
+        return pts["Ls"]
+    # the upper lip lies 8-38 % of a nose length below Sn (upper lip ~30-40 % of N-Prn, the lower
+    # lip further down); its most forward point there (local bumps of the philtrum are smaller)
+    win = seg[(seg[:, 1] - Sn[1] > 0.08 * L) & (seg[:, 1] - Sn[1] < 0.38 * L)]
+    if len(win) == 0:
+        return pts["Ls"]
+    return win[int(np.argmax(win[:, 0] * facing))]
+
+
 def measure(pts, facing):
     """The photo's own values: nasolabial angle, Simons ratio, hump height (share of N-Prn)."""
     N, Prn, Sn, Cm, Ls, K = (pts[k] for k in ("N", "Prn", "Sn", "Cm", "Ls", "K"))
@@ -149,7 +171,7 @@ def solve(style, pts, facing, to_photo, V, C, chain=None, img=None, inside=None,
     """style with rot / proj / hump solved for the targets nla / simons / line (when present)."""
     st = dict(style)
     if chain is not None:
-        pts = dict(pts, K=hump_point(chain, pts, facing))
+        pts = dict(pts, K=hump_point(chain, pts, facing), Ls=lip_point(chain, pts, facing))
     if not all(k in st for k in ("nla", "simons", "line")):
         return st, None
     m = measure(pts, facing)

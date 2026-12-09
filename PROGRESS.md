@@ -1249,3 +1249,22 @@ fixes. Sheet: `port_g/styles_profile.png`. Still needed: 3–5 consenting people
 - Owner test photo `_lab/port_h` (close crop of a female profile): no brow and no upper lip — the
   nasion is above the frame (N landed mid-dorsum) and Ls fell on the padding; full test not
   possible. The app's capture must include brow to chin.
+
+### Generalisation test 3 (Dec 8, 2026): owner's photo of a large nose (`_lab/port_i`, no API)
+
+Male profile, big dorsal hump, drooping tip, black background, "BEFORE" label; face cut by the
+right frame edge (padding there made a false edge — pad only sides the face does not touch).
+- Point detection fine except Ls: the outline's Ls landed on the lower lip. New
+  `profile_targets.lip_point`: most forward point 8–38 % of N–Prn below Sn (owner and Commons
+  noses unchanged). Simons 1.12 → 3.30 (short upper lip, very large nose).
+- Measured: NLA 118°, Simons 3.30, hump 8.7 %, nostril show 0.238 (range 0.05–0.09).
+- Problems found:
+  1. Rotation went the wrong way: NLA 118 > target, so the tip was rotated DOWN (−10°, limit) on a
+     visibly drooping tip. The NLA from Cm–Sn–Ls is unreliable here (short lip, Cm on the round
+     lobule). Needs a sturdier columella / lip tangent (line fits, not single points) and a
+     plausibility check.
+  2. Projection wanted 12–14 mm → graded by 0.57 (all three styles stay distinct, as designed).
+  3. Nostril show stays 0.24 (rim at its 3 mm limit).
+  4. Tip radius 0.19 → 0.25–0.28: the tip gets ROUNDER (confirms: tip roundness not solved).
+  5. An orange stripe across the upper dorsum in all styles (re-shading where ~4 mm hump comes off).
+Sheet: `port_i/styles_profile.png`.
