@@ -3,6 +3,7 @@ import { fitFront, fitProfile, warp } from './lib.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const API = 'https://api.gapgpt.ir/v1/images/edits';
+const MODEL = 'gapgpt/qwen-image-2.1';
 const $ = (id) => document.getElementById(id);
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 const ctx2d = (c) => c.getContext('2d', { willReadFrequently: true });
@@ -28,7 +29,7 @@ const loadImage = (url) => new Promise((ok, fail) => { const i = new Image(); i.
 async function nose(id) {
   if (!noses[id]) {
     const meta = await (await fetch(`assets/noselib/${id}.json`)).json();
-    noses[id] = { ...meta, frontMap: await loadImage(`assets/noselib/${id}_front.png`), sideMap: await loadImage(`assets/noselib/${id}_side.png`) };
+    noses[id] = { ...meta, nostrilMap: await loadImage(`assets/noselib/${id}_nostrils.png`), frontMap: await loadImage(`assets/noselib/${id}_front.png`), sideMap: await loadImage(`assets/noselib/${id}_side.png`) };
   }
   return noses[id];
 }
@@ -200,9 +201,14 @@ async function render() {
     x: Math.round(Math.min(Math.max(b.x + (x0 + x1) / 2 - side / 2, 0), W - side)),
     y: Math.round(Math.min(Math.max(b.y + (y0 + y1) / 2 - side / 2, 0), H - side)),
   };
-  state.edit = { preview, box: b, mask, normals, crop, turned: state.view === 'profile' && a.turned };
+  state.edit = {
+    preview, box: b, mask, normals, crop, turned: state.view === 'profile' && a.turned,
+    // front: where the model's nostrils are, and the person's own nostril colour
+    nostrils: state.view === 'front' ? { image: n.nostrilMap, map: fit.map, colour: nostrilColour(photo, a.lm), blur: 0.01 * fit.L } : null,
+    L: fit.L,
+  };
   draw();
-  status(state.edit.turned ? 'سر کاملاً نیم‌رخ نیست؛ هوش مصنوعی فقط پیش‌نمایش را روتوش می‌کند.' : 'پیش‌نمایش سریع آماده است.', state.edit.turned);
+  status(state.edit.turned ? 'سر کاملاً نیم‌رخ نیست؛ برای نتیجه‌ی بهتر از پهلوی کامل عکس بگیرید.' : 'پیش‌نمایش سریع آماده است.', state.edit.turned);
 }
 
 function convexHull(points) {
@@ -210,6 +216,70 @@ function convexHull(points) {
   const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
   const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
   return half(p).concat(half(p.slice().reverse()));
+}
+
+/** The colour of the darkest spots around the base of the person's nose: their nostrils. */
+function nostrilColour(photo, lm) {
+  const s = lm[2], L = Math.hypot(lm[168].x - s.x, lm[168].y - s.y);
+  const d = ctx2d(photo).getImageData(s.x - 0.28 * L, s.y - 0.3 * L, 0.56 * L, 0.33 * L).data;
+  const px = [];
+  for (let i = 0; i < d.length; i += 4) px.push([d[i] + d[i + 1] + d[i + 2], d[i], d[i + 1], d[i + 2]]);
+  px.sort((p, q) => p[0] - q[0]);
+  const c = px[(px.length * 0.03) | 0];
+  return [c[1], c[2], c[3]];
+}
+
+/**
+ * What the image model gets: the preview crop with the 3D form painted in as light and shadow in
+ * the person's own skin colour, and (front) the model's nostrils darkened.
+ */
+function guide(edit, photo, mask) {
+  const { side, x, y } = edit.crop, b = edit.box;
+  if (edit.turned) return photo; // the 90-degree shading would not fit a turned head
+  const c = ctx2d(photo), img = c.getImageData(0, 0, side, side), d = img.data, N = side * side;
+  const light = [-0.2, -0.65, 0.73], len = Math.hypot(...light);
+  const shade = new Float32Array(N), inside = [];
+  for (let i = 0; i < N; i++) {
+    const u = (i % side) + x - b.x, v = ((i / side) | 0) + y - b.y;
+    let dot = 0.7;
+    if (u >= 0 && v >= 0 && u < b.w && v < b.h) {
+      const p = (v * b.w + u) * 4, n = edit.normals.data;
+      dot = ((n[p] / 127.5 - 1) * light[0] + (n[p + 1] / 127.5 - 1) * light[1] + (n[p + 2] / 127.5 - 1) * light[2]) / len;
+    }
+    shade[i] = 0.45 + 0.55 * Math.max(dot, 0);
+    if (mask[i] > 0.5) inside.push(shade[i]);
+  }
+  inside.sort((p, q) => p - q);
+  const median = inside[inside.length >> 1] || 1;
+  const soft = blur(shade, side, 1);
+  const r = (k) => Math.max(1, Math.round(k * edit.L));
+  // the mask pulled in a little, then feathered
+  const alpha = blur(blur(mask, side, 2).map((v) => (v > 0.99 ? 1 : 0)), side, r(0.02));
+  const out = [0, 1, 2].map((ch) => {
+    const lin = new Float32Array(N);
+    for (let i = 0; i < N; i++) lin[i] = (d[i * 4 + ch] / 255) ** 2.2;
+    const base = blur(lin, side, r(0.085)), fine = blur(lin, side, r(0.012));
+    for (let i = 0; i < N; i++) {
+      const grain = Math.min(Math.max(lin[i] / Math.max(fine[i], 1e-4), 0.9), 1.1);
+      const painted = base[i] * (soft[i] / median) * grain, a = alpha[i] * 0.85;
+      lin[i] = a * painted + (1 - a) * lin[i];
+    }
+    return lin;
+  });
+  for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) d[i * 4 + ch] = Math.min(out[ch][i], 1) ** (1 / 2.2) * 255;
+  if (edit.nostrils) {
+    const { image, map, colour } = edit.nostrils;
+    const layer = canvas(side, side), l = ctx2d(layer);
+    l.setTransform(map[0], map[1], map[2], map[3], map[4] - x, map[5] - y);
+    l.drawImage(image, 0, 0);
+    const ld = l.getImageData(0, 0, side, side).data, hole = new Float32Array(N);
+    for (let i = 0; i < N; i++) hole[i] = ld[i * 4 + 3] / 255;
+    const h = blur(hole, side, Math.max(1, Math.round(edit.nostrils.blur)));
+    for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) d[i * 4 + ch] = d[i * 4 + ch] * (1 - 0.9 * h[i]) + colour[ch] * 0.9 * h[i];
+  }
+  const result = canvas(side, side);
+  ctx2d(result).putImageData(img, 0, 0);
+  return result;
 }
 
 function cropMask(edit) {
@@ -247,21 +317,10 @@ async function generate() {
     const hd = h.getImageData(0, 0, side, side);
     mask.forEach((v, i) => { if (v > 0.5) hd.data[i * 4 + 3] = 0; });
     h.putImageData(hd, 0, 0);
-    const prompt = await (await fetch(`assets/noselib/${edit.turned ? 'prompt_retouch' : 'prompt'}.txt`)).text();
+    const prompt = await (await fetch('assets/noselib/prompt_retouch.txt')).text();
     const form = new FormData();
-    for (const [name, value] of Object.entries({ model: 'gpt-image-2', prompt: prompt.trim(), size: '1024x1024', n: '1', quality: 'medium' })) form.append(name, value);
-    if (edit.turned) form.append('image', await blob(scaled(photo)), 'image.png');
-    else {
-      const nm = canvas(side, side);
-      const nc = ctx2d(nm);
-      nc.fillStyle = 'rgb(128,128,128)';
-      nc.fillRect(0, 0, side, side);
-      const t = canvas(edit.box.w, edit.box.h);
-      ctx2d(t).putImageData(edit.normals, 0, 0);
-      nc.drawImage(t, edit.box.x - x, edit.box.y - y);
-      form.append('image[]', await blob(scaled(photo)), 'image.png');
-      form.append('image[]', await blob(scaled(nm)), 'normals.png');
-    }
+    for (const [name, value] of Object.entries({ model: MODEL, prompt: prompt.trim(), size: '1024x1024', n: '1', response_format: 'b64_json' })) form.append(name, value);
+    form.append('image', await blob(scaled(guide(edit, photo, mask))), 'image.png');
     form.append('mask', await blob(scaled(holed)), 'mask.png');
     const response = await fetch(API, { method: 'POST', headers: { Authorization: `Bearer ${apiKey}` }, body: form });
     const text = await response.text();
@@ -284,7 +343,8 @@ async function generate() {
     state.showPreview = false;
     status('عکس آماده شد. برای دیدن عکس اصلی، انگشت را روی عکس نگه دارید.');
   } catch (e) {
-    status(e instanceof TypeError ? 'ارتباط با سرور برقرار نشد.' : e.message, true);
+    console.error(e);
+    status(e instanceof TypeError ? `ارتباط با سرور برقرار نشد. (${e.message})` : e.message, true);
   } finally {
     state.busy = false;
     draw();
