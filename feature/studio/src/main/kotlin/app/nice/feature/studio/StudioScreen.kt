@@ -60,6 +60,7 @@ internal class StudioActions(
     val onGender: (NoseGender) -> Unit = {},
     val onForm: (NoseForm) -> Unit = {},
     val onGenerate: () -> Unit = {},
+    val onShowPreview: (Boolean) -> Unit = {},
     val onConsent: (Boolean) -> Unit = {},
 )
 
@@ -163,6 +164,22 @@ private fun LibraryControls(state: StudioUiState, actions: StudioActions) {
         onSelect = { actions.onForm(forms[it]) },
     )
     val ai = state.ai
+    if (state.headTurned) {
+        Text(
+            text = stringResource(R.string.studio_head_turned),
+            style = NiceTheme.typography.caption,
+            color = colors.warning,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (ai == AiUi.Done) {
+        PresetSegmentedControl(
+            options = listOf(stringResource(R.string.studio_show_ai), stringResource(R.string.studio_show_preview)),
+            selectedIndex = if (state.showPreview) 1 else 0,
+            onSelect = { actions.onShowPreview(it == 1) },
+        )
+    }
     if (ai == AiUi.Working) {
         Row(
             Modifier.fillMaxWidth(),

@@ -1452,3 +1452,13 @@ Assumptions: the owner's request overrides REVISION_V2 §8's relay server for th
 key is the user's own, typed on the phone). Open: relay server for real users; the rest of the new UI mockup
 (clinics, profile screens, before/after slider); women's noses untested on a real face; the Kotlin warp and
 composite are only unit-tested (no side-by-side check against the lab yet); costs per image ≈ 0.06 USD.
+
+### Owner test of build 47 (Dec 10): turned heads
+- Profile not fully sideways → the AI result was worse than the quick preview (the 90° normal map does not fit the
+  photo). Reproduced on `me-1/profile-right (2)` (landmarker yaw 62°; full profiles detect no face): sending only the
+  warped photo with a retouch prompt (lab mode R) kept the preview's shape; the normal-map request changed it
+  (2 calls). App: a face found in a profile still → retouch-only request (`prompt_retouch.txt`, no normals) + a note.
+- With a result, the user can switch between AI and quick preview.
+- Front: the library nose ignored head tilt (always vertical). The front fit now works along / across the nose axis
+  (nasion → subnasale): warp, normal-map placement and normal directions lean with the head.
+- Open: library noses rendered at the photo's real yaw (several angles) would let turned profiles use the 3D map.

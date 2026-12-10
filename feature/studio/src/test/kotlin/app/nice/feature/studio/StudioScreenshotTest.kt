@@ -66,6 +66,11 @@ class StudioScreenshotTest {
     }
 
     @Test
+    fun noseLibraryResultOnATurnedHead() = captureNiceScreen("studio_library_turned") {
+        Studio(ready(StudioViewKind.PROFILE, NoseStyle.NATURAL).copy(libraryMode = true, headTurned = true, ai = AiUi.Done))
+    }
+
+    @Test
     fun frontEdited() = captureNiceScreen("studio_front") {
         Studio(ready(StudioViewKind.FRONT, NoseStyle.FANCY))
     }

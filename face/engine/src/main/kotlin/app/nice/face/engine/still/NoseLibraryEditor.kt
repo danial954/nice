@@ -14,6 +14,8 @@ import app.nice.face.geometry.library.LibraryFitter
 import app.nice.face.geometry.library.LibraryNose
 import app.nice.face.geometry.profile.PixelBox
 import java.io.ByteArrayOutputStream
+import kotlin.math.cos
+import kotlin.math.sin
 import org.json.JSONObject
 
 /**
@@ -24,6 +26,8 @@ import org.json.JSONObject
  * @property mask 1 where the image model may repaint.
  * @property normals the new nose's surface directions as colours (grey elsewhere).
  * @property crop the square of the photo that is sent to the model.
+ * @property headTurned a profile still whose head is not fully sideways. The library's side view
+ *   is a 90° view, so the model is then only asked to retouch the preview.
  */
 class LibraryEdit(
     val preview: Bitmap,
@@ -31,10 +35,11 @@ class LibraryEdit(
     val mask: FloatArray,
     val normals: Bitmap,
     val crop: PixelBox,
+    val headTurned: Boolean = false,
 )
 
-/** The three PNG files of one image-model request. */
-class AiImages(val photo: ByteArray, val mask: ByteArray, val normals: ByteArray)
+/** One image-model request: its instructions and PNG files ([normals] only for exact views). */
+class AiImages(val prompt: String, val photo: ByteArray, val mask: ByteArray, val normals: ByteArray?)
 
 /**
  * The 3D nose library on stills (blocking: call from a background thread; not thread-safe):
@@ -46,8 +51,10 @@ class NoseLibraryEditor(context: Context) {
     private val noses = HashMap<String, LibraryNose>()
     private val maps = HashMap<String, Bitmap>()
 
-    /** Instructions for the image model. */
-    val prompt: String by lazy { assets.open("$DIR/prompt.txt").bufferedReader().use { it.readText() }.trim() }
+    private val prompt: String by lazy { text("prompt.txt") }
+    private val retouchPrompt: String by lazy { text("prompt_retouch.txt") }
+
+    private fun text(name: String) = assets.open("$DIR/$name").bufferedReader().use { it.readText() }.trim()
 
     /** Null when the photo does not have what its view needs (or the view is not supported). */
     fun edit(photo: StudioPhoto, noseId: String): LibraryEdit? {
@@ -78,15 +85,29 @@ class NoseLibraryEditor(context: Context) {
         val alpha = FloatArray(w * h) { Color.alpha(layerPixels[it]) / 255f }
         val mask = LibraryComposite.mask(alpha, fit)
         val normalPixels = IntArray(w * h) {
-            if (mask[it] > 0.5f && alpha[it] > 0.5f) layerPixels[it] or OPAQUE else GREY
+            if (mask[it] > 0.5f && alpha[it] > 0.5f) turn(layerPixels[it] or OPAQUE, fit.roll) else GREY
         }
         val normals = Bitmap.createBitmap(normalPixels, w, h, Bitmap.Config.ARGB_8888)
         layer.recycle()
         val crop = LibraryComposite.cropSquare(mask, box, preview.width, preview.height) ?: return null
-        return LibraryEdit(preview, box, mask, normals, crop)
+        // Face Landmarker finds no face in a full profile: when it does, the head is turned.
+        val headTurned = g.kind == StudioViewKind.PROFILE && g.landmarks != null
+        return LibraryEdit(preview, box, mask, normals, crop, headTurned)
     }
 
-    /** The photo square, its edit mask (transparent = repaint) and the normal map, as PNG. */
+    /** The direction stored in [color] (red = x, green = y) turned by [roll] radians in the image. */
+    private fun turn(color: Int, roll: Float): Int {
+        if (roll == 0f) return color
+        val x = Color.red(color) / 127.5f - 1f
+        val y = Color.green(color) / 127.5f - 1f
+        val c = cos(roll)
+        val s = sin(roll)
+        val r = ((c * x - s * y + 1f) * 127.5f + 0.5f).toInt().coerceIn(0, 255)
+        val gr = ((s * x + c * y + 1f) * 127.5f + 0.5f).toInt().coerceIn(0, 255)
+        return Color.rgb(r, gr, Color.blue(color))
+    }
+
+    /** The photo square, its edit mask (transparent = repaint) and, for exact views, the normal map. */
     fun request(edit: LibraryEdit): AiImages {
         val crop = edit.crop
         val side = crop.width
@@ -100,9 +121,10 @@ class NoseLibraryEditor(context: Context) {
             drawBitmap(edit.normals, (edit.box.left - crop.left).toFloat(), (edit.box.top - crop.top).toFloat(), null)
         }
         return AiImages(
+            prompt = if (edit.headTurned) retouchPrompt else prompt,
             photo = png(Bitmap.createBitmap(photo, side, side, Bitmap.Config.ARGB_8888)),
             mask = png(Bitmap.createBitmap(masked, side, side, Bitmap.Config.ARGB_8888)),
-            normals = png(normals),
+            normals = if (edit.headTurned) null else png(normals),
         )
     }
 

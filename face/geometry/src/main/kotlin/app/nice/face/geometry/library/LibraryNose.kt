@@ -66,6 +66,8 @@ data class MapToPhoto(val a: Float, val b: Float, val c: Float, val d: Float, va
  * @property cover photo points of the old nose base after the warp (front only): the image model
  *   may repaint there too.
  * @property silhouetteX, silhouetteY the person's outline after the warp (profile only).
+ * @property roll how far the nose leans in the photo (front only), radians, clockwise positive:
+ *   the normal map's directions are turned by this much.
  */
 class LibraryFit(
     val field: RbfField,
@@ -77,4 +79,5 @@ class LibraryFit(
     val cover: List<Vec2> = emptyList(),
     val silhouetteX: FloatArray? = null,
     val silhouetteY: FloatArray? = null,
+    val roll: Float = 0f,
 )

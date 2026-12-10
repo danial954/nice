@@ -31,6 +31,7 @@ internal fun StudioRoute(onBack: () -> Unit, onRetake: () -> Unit, showDebug: Bo
             onGender = viewModel::onGender,
             onForm = viewModel::onForm,
             onGenerate = viewModel::onGenerate,
+            onShowPreview = viewModel::onShowPreview,
             onConsent = viewModel::onConsent,
         ),
         showDebug = showDebug,

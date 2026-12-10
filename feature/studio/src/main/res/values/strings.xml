@@ -46,4 +46,7 @@
     <string name="studio_consent_body">برای ساخت عکس واقعی، برشی از میانه‌ی صورت شما به سرویس گپ‌جی‌پی‌تی فرستاده می‌شود و ممکن است توسط یک مدل خارج از ایران پردازش شود. Nice این عکس را روی سروری ذخیره نمی‌کند.</string>
     <string name="studio_consent_accept">موافقم، ارسال شود</string>
     <string name="studio_consent_cancel">انصراف</string>
+    <string name="studio_head_turned">سر کاملاً نیم‌رخ نیست، پس هوش مصنوعی فقط پیش‌نمایش را روتوش می‌کند. برای بهترین نتیجه از پهلوی کامل عکس بگیرید.</string>
+    <string name="studio_show_ai">هوش مصنوعی</string>
+    <string name="studio_show_preview">پیش‌نمایش سریع</string>
 </resources>

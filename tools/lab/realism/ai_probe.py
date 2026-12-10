@@ -106,6 +106,13 @@ PROMPTS = {
            "variation and soft realistic highlights, the same skin tone and lighting as the face. The second image "
            "is the surface-normal map of the same nose (red = facing right, green = facing down, blue = facing the "
            "camera) for reference only; never copy its colours. Do not change anything outside the mask."),
+    # R: head not in a full profile - no normal map (it is a 90 degree view), only retouch the warped photo
+    "R": ("Photo retouch of a real photograph of a person. The nose in the masked area was digitally reshaped; "
+          "its shape is already correct and final. Keep the outline, size, position, tip, nostril and the head's "
+          "angle EXACTLY as they are. Only make the reshaped nose look like an untouched photograph: even out any "
+          "stretching or smearing, keep natural skin texture, pores and stubble, and let the highlights and "
+          "shadows follow the new shape softly under the same lighting and skin tone. Do not redraw, move or "
+          "cover anything else, in particular not the eyes or eyebrows."),
     "LN": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to a finished, clearly "
            "operated rhinoplasty and re-lit for its new shape, but looks like a smooth render. The second image is "
            "a surface-normal map of this new nose (colour = 3D surface direction: red = facing right, green = facing "

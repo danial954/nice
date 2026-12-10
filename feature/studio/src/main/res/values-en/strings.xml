@@ -40,4 +40,7 @@
     <string name="studio_consent_body">To create the realistic photo, a crop of the middle of your face is sent to the GapGPT service and may be processed by a model outside Iran. Nice does not store it on a server.</string>
     <string name="studio_consent_accept">I agree, send it</string>
     <string name="studio_consent_cancel">Cancel</string>
+    <string name="studio_head_turned">The head is not fully sideways, so the AI only retouches the preview. For the best result take a full side photo.</string>
+    <string name="studio_show_ai">AI</string>
+    <string name="studio_show_preview">Quick preview</string>
 </resources>

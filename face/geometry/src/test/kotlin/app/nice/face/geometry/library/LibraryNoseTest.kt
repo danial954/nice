@@ -3,6 +3,8 @@ package app.nice.face.geometry.library
 import app.nice.face.geometry.Vec2
 import app.nice.face.geometry.profile.PixelBox
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -75,6 +77,36 @@ class LibraryNoseTest {
         assertEquals(0f, out.first().x)
         assertEquals(10f, out.last().y, 1e-4f)
         assertEquals(10f, out[2].x, 1e-4f)
+    }
+
+    @Test
+    fun frontNoseLeansWithTheHead() {
+        val angle = (10.0 * Math.PI / 180.0)
+        val lm = FloatArray(478 * 3)
+        // The same wide nose, turned 10° clockwise around (200, 175).
+        fun set(i: Int, x: Float, y: Float) {
+            val dx = x - 200f
+            val dy = y - 175f
+            lm[i * 3] = (200 + dx * cos(angle) - dy * sin(angle)).toFloat()
+            lm[i * 3 + 1] = (175 + dx * sin(angle) + dy * cos(angle)).toFloat()
+        }
+        for (i in 0 until 478) set(i, 200f, 175f)
+        set(168, 200f, 100f)
+        set(2, 200f, 250f)
+        val edges = listOf(188 to 412, 236 to 456, 198 to 420, 131 to 360, 49 to 279, 129 to 358)
+        edges.forEachIndexed { k, (l, r) ->
+            set(l, 120f, 130f + k * 20f)
+            set(r, 280f, 130f + k * 20f)
+        }
+        val fit = LibraryFitter.front(lm, nose, 400, 400)!!
+        assertEquals(angle.toFloat(), fit.roll, 1e-3f)
+        // The mesh's subnasale lands on the photo's, and its nasion on the photo's nasion.
+        val sn = fit.map.map(nose.frontOriginX, nose.frontOriginY - nose.subnasaleY * nose.pixelsPerUnit)
+        assertEquals(lm[2 * 3], sn.x, 0.01f)
+        assertEquals(lm[2 * 3 + 1], sn.y, 0.01f)
+        val na = fit.map.map(nose.frontOriginX, nose.frontOriginY - nose.nasionY * nose.pixelsPerUnit)
+        assertEquals(lm[168 * 3], na.x, 0.01f)
+        assertEquals(lm[168 * 3 + 1], na.y, 0.01f)
     }
 
     @Test

@@ -5,6 +5,7 @@ import app.nice.face.geometry.profile.PixelBox
 import app.nice.face.geometry.profile.ProfilePoint
 import app.nice.face.geometry.profile.ProfileTrace
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -132,7 +133,9 @@ object LibraryFitter {
 
     /**
      * Front: the nose edges move to the library nose's width at the same height (scaled by the
-     * photo's nasion–subnasale length). [landmarks]: MediaPipe points, x, y, z each, pixels.
+     * photo's nasion–subnasale length). Everything is measured along and across the nose's own
+     * axis (nasion → subnasale), so the library nose leans with a tilted head.
+     * [landmarks]: MediaPipe points, x, y, z each, pixels.
      */
     fun front(landmarks: FloatArray, nose: LibraryNose, width: Int, height: Int): LibraryFit? {
         fun point(i: Int) = Vec2(landmarks[i * 3], landmarks[i * 3 + 1])
@@ -141,50 +144,61 @@ object LibraryFitter {
         val s = point(SUBNASALE)
         val length = n.distanceTo(s)
         if (length < 8f || s.y <= n.y) return null
-        val cx = (n.x + s.x) / 2f
+        // Unit vectors down the nose and across it (towards the image's right).
+        val ax = (s.x - n.x) / length
+        val ay = (s.y - n.y) / length
+        val px = ay
+        val py = -ax
         val scale = length / (nose.nasionY - nose.subnasaleY)
         val points = ArrayList<Vec2>()
         val moves = ArrayList<Vec2>()
         for ((left, right) in EDGE) {
             for ((index, sign) in listOf(left to -1f, right to 1f)) {
                 val p = point(index)
-                val t = ((s.y - p.y) / (s.y - n.y)).coerceIn(0f, 1f)
-                val target = nose.halfWidthAt(t) * scale
-                val current = sign * (p.x - cx)
+                val along = (p.x - n.x) * ax + (p.y - n.y) * ay
+                val across = (p.x - n.x) * px + (p.y - n.y) * py
+                val t = (1f - along / length).coerceIn(0f, 1f)
+                val delta = sign * nose.halfWidthAt(t) * scale - across
                 points.add(p)
-                moves.add(Vec2(sign * (target - current), 0f))
+                moves.add(Vec2(px * delta, py * delta))
             }
         }
-        fun anchor(x: Float, y: Float) {
-            points.add(Vec2(x, y))
+        /** A fixed point [side] nose lengths across and [up] above the subnasale. */
+        fun anchor(side: Float, up: Float) {
+            points.add(Vec2(s.x + (px * side - ax * up) * length, s.y + (py * side - ay * up) * length))
             moves.add(Vec2(0f, 0f))
         }
         for (off in floatArrayOf(0.9f, 1.4f)) {
             for (k in floatArrayOf(-1f, 1f)) {
-                for (up in floatArrayOf(-0.5f, -0.2f, 0.2f, 0.5f, 0.9f)) anchor(cx + k * off * length, s.y - up * length)
+                for (up in floatArrayOf(-0.5f, -0.2f, 0.2f, 0.5f, 0.9f)) anchor(k * off, up)
             }
         }
-        anchor(cx, n.y - 0.3f * length)
-        anchor(cx, s.y + 0.45f * length)
-        anchor(cx - 0.3f * length, s.y + 0.45f * length)
-        anchor(cx + 0.3f * length, s.y + 0.45f * length)
+        anchor(0f, 1.3f)
+        anchor(0f, -0.45f)
+        anchor(-0.3f, -0.45f)
+        anchor(0.3f, -0.45f)
         val field = RbfField(points, moves, FRONT_SIGMA * length, FRONT_LAMBDA)
+        val cx = (n.x + s.x) / 2f
         val box = box(cx - 1.7f * length, s.y - 1.5f * length, cx + 1.7f * length, s.y + 0.8f * length, width, height) ?: return null
-        val p = nose.pixelsPerUnit
+        val k = scale / nose.pixelsPerUnit
+        val ox = nose.frontOriginX * k
+        val oy = nose.frontOriginY * k
+        val up = nose.subnasaleY * scale
+        // map pixel → mesh (x across, y up) → s + across·x − down·(y − subnasale)
         val map = MapToPhoto(
-            a = scale / p,
-            b = 0f,
-            c = cx - nose.frontOriginX * scale / p,
-            d = 0f,
-            e = scale / p,
-            f = s.y + nose.subnasaleY * scale - nose.frontOriginY * scale / p,
+            a = px * k,
+            b = ax * k,
+            c = s.x - px * ox - ax * oy + ax * up,
+            d = py * k,
+            e = ay * k,
+            f = s.y - py * ox - ay * oy + ay * up,
         )
         val cover = BASE.map { i ->
             val q = point(i)
             val d = field.at(q.x, q.y)
             Vec2(q.x + d.x, q.y + d.y)
         }
-        return LibraryFit(field, box, map, side = false, mirrored = false, noseLength = length, cover = cover)
+        return LibraryFit(field, box, map, side = false, mirrored = false, noseLength = length, cover = cover, roll = atan2(py, px))
     }
 
     private fun box(x0: Float, y0: Float, x1: Float, y1: Float, width: Int, height: Int): PixelBox? {

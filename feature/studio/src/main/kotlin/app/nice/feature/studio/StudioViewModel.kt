@@ -152,6 +152,12 @@ internal class StudioViewModel @Inject constructor(
         refresh()
     }
 
+    /** Switches between the model's result and the quick preview. */
+    fun onShowPreview(show: Boolean) {
+        _state.update { it.copy(showPreview = show) }
+        refresh(keepAi = true)
+    }
+
     /** "Make it real": needs a key, and the user's consent the first time. */
     fun onGenerate() {
         if (aiJob?.isActive == true) return
@@ -187,11 +193,12 @@ internal class StudioViewModel @Inject constructor(
             } else {
                 val images = withContext(Dispatchers.Default) { library.request(edit) }
                 val apiKey = preferences.aiApiKey.first()
-                when (val answer = imageEditor.edit(apiKey, library.prompt, images.photo, images.mask, images.normals)) {
+                when (val answer = imageEditor.edit(apiKey, images.prompt, images.photo, images.mask, images.normals)) {
                     is ImageEditResult.Success -> {
                         val composed = withContext(Dispatchers.Default) { library.compose(edit, answer.image) }
                         if (composed != null) {
                             aiResults[key] = composed
+                            _state.update { it.copy(showPreview = false) }
                             AiUi.Done
                         } else {
                             AiUi.Failed(AiProblem.SERVER)
@@ -266,12 +273,21 @@ internal class StudioViewModel @Inject constructor(
                     points = debugPoints(result.photo.geometry),
                     analysisMillis = result.photo.analysisMillis,
                     focus = result.photo.geometry.focusBox(),
-                    patch = result.library?.let { PhotoPatch(aiResults[key] ?: it.preview, 0, 0) } ?: result.edited?.patch,
+                    patch = result.library?.let { lib ->
+                        val ai = aiResults[key].takeUnless { _state.value.showPreview }
+                        PhotoPatch(ai ?: lib.preview, 0, 0)
+                    } ?: result.edited?.patch,
                     templateMillis = result.edited?.fitMillis,
                     editMillis = result.edited?.millis ?: 0,
                 )
             }
-            _state.update { if (it.selected == kind) it.copy(photo = ui, libraryMode = result?.library != null) else it }
+            _state.update {
+                if (it.selected != kind) {
+                    it
+                } else {
+                    it.copy(photo = ui, libraryMode = result?.library != null, headTurned = result?.library?.headTurned == true)
+                }
+            }
         }
     }
 

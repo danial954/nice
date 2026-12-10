@@ -96,6 +96,10 @@ internal data class StudioUiState(
     val gender: NoseGender = NoseGender.MALE,
     val form: NoseForm = NoseForm.NATURAL,
     val ai: AiUi = AiUi.Idle,
+    /** With a result from the model: show the quick preview instead. */
+    val showPreview: Boolean = false,
+    /** The profile still is not fully sideways. */
+    val headTurned: Boolean = false,
     /** Ask before the first photo is sent to the image service. */
     val askConsent: Boolean = false,
 ) {

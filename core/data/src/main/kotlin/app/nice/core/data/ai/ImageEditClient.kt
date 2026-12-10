@@ -26,9 +26,10 @@ sealed interface ImageEditResult {
 fun interface ImageEditor {
     /**
      * Sends one edit request: [photo] with [mask] (transparent = may be repainted) and the
-     * reference [normals], all PNG. Only call after the user agreed to send the photo.
+     * reference [normals] if there is one, all PNG. Only call after the user agreed to send the
+     * photo.
      */
-    suspend fun edit(apiKey: String, prompt: String, photo: ByteArray, mask: ByteArray, normals: ByteArray): ImageEditResult
+    suspend fun edit(apiKey: String, prompt: String, photo: ByteArray, mask: ByteArray, normals: ByteArray?): ImageEditResult
 }
 
 /**
@@ -42,7 +43,7 @@ internal class GapGptImageEditor @Inject constructor() : ImageEditor {
         prompt: String,
         photo: ByteArray,
         mask: ByteArray,
-        normals: ByteArray,
+        normals: ByteArray?,
     ): ImageEditResult = withContext(Dispatchers.IO) {
         try {
             send(apiKey, prompt, photo, mask, normals)
@@ -54,7 +55,7 @@ internal class GapGptImageEditor @Inject constructor() : ImageEditor {
         }
     }
 
-    private fun send(apiKey: String, prompt: String, photo: ByteArray, mask: ByteArray, normals: ByteArray): ImageEditResult {
+    private fun send(apiKey: String, prompt: String, photo: ByteArray, mask: ByteArray, normals: ByteArray?): ImageEditResult {
         val boundary = "nice-" + System.nanoTime()
         val body = ByteArrayOutputStream()
         fun text(name: String, value: String) {
@@ -75,9 +76,13 @@ internal class GapGptImageEditor @Inject constructor() : ImageEditor {
         text("size", SIZE)
         text("n", "1")
         text("quality", QUALITY)
-        // Several input images: the mask applies to the first.
-        file("image[]", "image.png", photo)
-        file("image[]", "normals.png", normals)
+        if (normals == null) {
+            file("image", "image.png", photo)
+        } else {
+            // Several input images: the mask applies to the first.
+            file("image[]", "image.png", photo)
+            file("image[]", "normals.png", normals)
+        }
         file("mask", "mask.png", mask)
         body.write("--$boundary--\r\n".toByteArray())
 
