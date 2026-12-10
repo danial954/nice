@@ -39,6 +39,16 @@ class UserPreferencesRepositoryTest {
     }
 
     @Test
+    fun apiKeyIsStoredWithoutWhitespace() = runTest(UnconfinedTestDispatcher()) {
+        val repo = repository(this)
+        assertEquals("", repo.aiApiKey.first())
+        repo.setAiApiKey(" sk-abc\n123 ")
+        assertEquals("sk-abc123", repo.aiApiKey.first())
+        repo.setAiApiKey("")
+        assertEquals("", repo.aiApiKey.first())
+    }
+
+    @Test
     fun unknownStoredValueFallsBackToDefault() {
         assertEquals(ThemeMode.DARK, "PURPLE".toThemeMode())
         assertEquals(ThemeMode.SYSTEM, "SYSTEM".toThemeMode())

@@ -13,4 +13,5 @@
     <string name="capture_do_hold_alone">Hold still</string>
     <string name="capture_review_title">Review photos</string>
     <string name="capture_review_continue">Continue</string>
+    <string name="capture_manual_shot">Take the photo now</string>
 </resources>

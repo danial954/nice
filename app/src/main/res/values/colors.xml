@@ -2,7 +2,6 @@
 <resources>
     <!-- Window / splash background before Compose draws. Light variant (not-night). -->
     <color name="nice_window_background">#FAF8F6</color>
-    <!-- Launcher icon: dark background with the champagne-rose profile line. -->
-    <color name="ic_launcher_background">#0E0F12</color>
-    <color name="ic_launcher_line">#F2B8A2</color>
+    <!-- Launcher icon: the dark background around the portrait artwork. -->
+    <color name="ic_launcher_background">#0C0C0F</color>
 </resources>

@@ -196,6 +196,21 @@ capture set (CaptureStore, latest) ─► StudioAnalyzer (per view, once; :face:
   `points.py`; reports with numbers only in `reports/`); `export_port.py` + `ProfilePortLab`
   check the Kotlin port against it.
 
+### Nose library + image model (Dec 10, 2026) — front and profile
+
+```
+assets/noselib/<id>.json + <id>_front.png / _side.png   (tools/lab/nose_library/export_app_assets.py)
+StudioViewModel ─► NoseLibraryEditor.edit (:face:engine/still)
+   LibraryFitter (:face:geometry/library): profile outline N→tip→Sn onto the library midline,
+   or front nose edges to the library widths ─► RbfField ─► FieldWarp  = instant preview
+   + nose mask and normal map of the library nose
+"make it real" ─► consent ─► NoseLibraryEditor.request (1024² photo, mask, normals)
+   ─► ImageEditor (:core:data/ai, GapGPT images/edits; the user's key from Settings)
+   ─► LibraryComposite.compose: aligned, feathered, inside the mask only
+```
+
+The three-quarter view still uses the template method below.
+
 ### Template method (phase C2)
 
 The studio's nose edit since C2 (the C1 grid warp remains only as a fallback when the template
@@ -376,5 +391,6 @@ interface Procedure {
 
 - No analytics, ads or crash-reporting SDKs.
 - `allowBackup=false` plus data-extraction rules that exclude everything.
-- Network only for remote config, clinic catalogue and contact requests (HTTPS).
-- Face images never leave the device except on explicit consent to send to a clinic.
+- Network only for remote config, clinic catalogue and contact requests, and — after the user's
+  consent — the mid-face crop sent to the image service (HTTPS).
+- Face images never leave the device except on explicit consent (a clinic, or the image service).

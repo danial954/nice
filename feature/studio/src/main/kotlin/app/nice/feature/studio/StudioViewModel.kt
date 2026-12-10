@@ -4,7 +4,14 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.util.Log
+import app.nice.core.data.ai.ImageEditError
+import app.nice.core.data.ai.ImageEditResult
+import app.nice.core.data.ai.ImageEditor
 import app.nice.core.data.capture.CaptureStore
+import app.nice.core.data.prefs.UserPreferencesRepository
+import app.nice.face.engine.still.LibraryEdit
+import app.nice.face.engine.still.NoseLibraryEditor
 import app.nice.face.capture.CaptureView
 import app.nice.face.engine.still.StillGeometry
 import app.nice.face.engine.still.StillTemplateEditor
@@ -32,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -43,14 +51,19 @@ import kotlinx.coroutines.withContext
  * (full-resolution landmarks; profile points and outline from the person mask), fits the nose
  * template to it once, and shows the nose re-drawn for the current style / intensity / fine-tune
  * values (template shape + re-shading, [StillTemplateEditor]). If the template cannot be fitted,
- * the grid warp of phase C1 is shown instead. The realism layer (phase D) comes later behind
- * `RealismEngine`.
+ * the grid warp of phase C1 is shown instead.
+ *
+ * Front and profile use the 3D nose library ([NoseLibraryEditor]): an instant on-device preview,
+ * and on request — after consent, with the user's own API key — a photorealistic version from the
+ * hosted image model.
  */
 @HiltViewModel
 internal class StudioViewModel @Inject constructor(
     @ApplicationContext context: Context,
     private val store: CaptureStore,
     registry: ProcedureRegistry,
+    private val preferences: UserPreferencesRepository,
+    private val imageEditor: ImageEditor,
 ) : ViewModel() {
     /** The MVP edits one procedure (rhinoplasty). */
     val procedure: Procedure = registry.all.first()
@@ -75,6 +88,14 @@ internal class StudioViewModel @Inject constructor(
     /** The last edit per view, so the same values are not computed twice. */
     private val lastEdit = HashMap<StudioViewKind, Pair<ParameterValues, Edited>>()
     private var job: Job? = null
+    private val library = NoseLibraryEditor(context)
+
+    /** Recent library previews (call holding [work]); null: the photo does not allow it. */
+    private val libraryEdits = LinkedHashMap<LibraryKey, LibraryEdit?>()
+
+    /** Results of the image model, kept while the studio is open (each one costs money). */
+    private val aiResults = ConcurrentHashMap<LibraryKey, Bitmap>()
+    private var aiJob: Job? = null
 
     private val _state = MutableStateFlow(StudioUiState(values = valuesFor(NoseStyle.NATURAL, 1f)))
     val state: StateFlow<StudioUiState> = _state.asStateFlow()
@@ -121,6 +142,86 @@ internal class StudioViewModel @Inject constructor(
     /** Fine-tune back to the chosen style and intensity. */
     fun onResetFineTune() = onIntensity(_state.value.intensity)
 
+    fun onGender(gender: NoseGender) {
+        _state.update { it.copy(gender = gender) }
+        refresh()
+    }
+
+    fun onForm(form: NoseForm) {
+        _state.update { it.copy(form = form) }
+        refresh()
+    }
+
+    /** "Make it real": needs a key, and the user's consent the first time. */
+    fun onGenerate() {
+        if (aiJob?.isActive == true) return
+        viewModelScope.launch {
+            when {
+                preferences.aiApiKey.first().isEmpty() -> _state.update { it.copy(ai = AiUi.Failed(AiProblem.NO_KEY)) }
+                !preferences.aiConsent.first() -> _state.update { it.copy(askConsent = true) }
+                else -> generate()
+            }
+        }
+    }
+
+    fun onConsent(accepted: Boolean) {
+        _state.update { it.copy(askConsent = false) }
+        if (!accepted) return
+        viewModelScope.launch {
+            preferences.setAiConsent(true)
+            generate()
+        }
+    }
+
+    private fun generate() {
+        if (aiJob?.isActive == true) return
+        val kind = _state.value.selected ?: return
+        val key = LibraryKey(kind, noseId(_state.value.gender, _state.value.form))
+        _state.update { it.copy(ai = AiUi.Working) }
+        aiJob = viewModelScope.launch {
+            val edit = withContext(Dispatchers.Default) {
+                work.withLock { photos[kind]?.let { libraryEdit(key, it) } }
+            }
+            val outcome: AiUi = if (edit == null) {
+                AiUi.Failed(AiProblem.SERVER)
+            } else {
+                val images = withContext(Dispatchers.Default) { library.request(edit) }
+                val apiKey = preferences.aiApiKey.first()
+                when (val answer = imageEditor.edit(apiKey, library.prompt, images.photo, images.mask, images.normals)) {
+                    is ImageEditResult.Success -> {
+                        val composed = withContext(Dispatchers.Default) { library.compose(edit, answer.image) }
+                        if (composed != null) {
+                            aiResults[key] = composed
+                            AiUi.Done
+                        } else {
+                            AiUi.Failed(AiProblem.SERVER)
+                        }
+                    }
+                    is ImageEditResult.Failure -> {
+                        Log.w(TAG, "Image service: ${answer.error} ${answer.detail}")
+                        AiUi.Failed(answer.error.toProblem())
+                    }
+                }
+            }
+            // The user may have switched view or nose meanwhile: then only refresh what is shown.
+            val shown = _state.value.let { s -> s.selected?.let { LibraryKey(it, noseId(s.gender, s.form)) } }
+            _state.update { it.copy(ai = if (shown == key) outcome else idleAi(shown)) }
+            if (shown == key && outcome == AiUi.Done) refresh(keepAi = true)
+        }
+    }
+
+    private fun idleAi(key: LibraryKey?): AiUi = if (key != null && aiResults.containsKey(key)) AiUi.Done else AiUi.Idle
+
+    /** The library preview of [photo] (call holding [work]). */
+    private fun libraryEdit(key: LibraryKey, photo: StudioPhoto): LibraryEdit? {
+        if (libraryEdits.containsKey(key)) return libraryEdits[key]
+        val edit = runCatching { library.edit(photo, key.nose) }.onFailure { Log.w(TAG, "Library nose failed", it) }.getOrNull()
+        libraryEdits[key] = edit
+        // Each preview holds a full photo: keep only a few.
+        while (libraryEdits.size > KEPT_PREVIEWS) libraryEdits.remove(libraryEdits.keys.first())
+        return edit
+    }
+
     fun onToggleFineTune() {
         _state.update { it.copy(fineTuneOpen = !it.fineTuneOpen) }
     }
@@ -129,9 +230,11 @@ internal class StudioViewModel @Inject constructor(
      * Analyses the selected still and fits the template if needed, then edits it for the current
      * values. Slider moves cancel waiting jobs; a job that gets the lock takes the latest values.
      */
-    private fun refresh() {
+    private fun refresh(keepAi: Boolean = false) {
         val kind = _state.value.selected ?: return
         val file = files[kind] ?: return
+        val key = LibraryKey(kind, noseId(_state.value.gender, _state.value.form))
+        if (!keepAi) _state.update { it.copy(ai = if (aiJob?.isActive == true) AiUi.Working else idleAi(key)) }
         job?.cancel()
         job = viewModelScope.launch {
             if (photos[kind] == null && kind !in unreadable) _state.update { it.copy(photo = PhotoUi.Analysing) }
@@ -145,27 +248,30 @@ internal class StudioViewModel @Inject constructor(
                             if (p != null) photos[kind] = p else unreadable += kind
                         }
                     }
-                    photo?.let { p -> p to if (p.geometry.editable) edited(kind, p) else null }
+                    photo?.let { p ->
+                        val fromLibrary = if (p.geometry.editable && kind != StudioViewKind.OBLIQUE) libraryEdit(key, p) else null
+                        Analysed(p, fromLibrary, if (p.geometry.editable && fromLibrary == null) edited(kind, p) else null)
+                    }
                 }
             }
             val ui = when {
                 result == null -> PhotoUi.Failed(null, PhotoProblem.UNREADABLE)
-                !result.first.geometry.editable -> PhotoUi.Failed(
-                    result.first.bitmap,
+                !result.photo.geometry.editable -> PhotoUi.Failed(
+                    result.photo.bitmap,
                     if (kind == StudioViewKind.PROFILE) PhotoProblem.NO_PROFILE else PhotoProblem.NO_FACE,
                 )
                 else -> PhotoUi.Ready(
-                    bitmap = result.first.bitmap,
-                    mesh = result.second?.mesh?.takeIf { it.deformed },
-                    points = debugPoints(result.first.geometry),
-                    analysisMillis = result.first.analysisMillis,
-                    focus = result.first.geometry.focusBox(),
-                    patch = result.second?.patch,
-                    templateMillis = result.second?.fitMillis,
-                    editMillis = result.second?.millis ?: 0,
+                    bitmap = result.photo.bitmap,
+                    mesh = result.edited?.mesh?.takeIf { it.deformed },
+                    points = debugPoints(result.photo.geometry),
+                    analysisMillis = result.photo.analysisMillis,
+                    focus = result.photo.geometry.focusBox(),
+                    patch = result.library?.let { PhotoPatch(aiResults[key] ?: it.preview, 0, 0) } ?: result.edited?.patch,
+                    templateMillis = result.edited?.fitMillis,
+                    editMillis = result.edited?.millis ?: 0,
                 )
             }
-            _state.update { if (it.selected == kind) it.copy(photo = ui) else it }
+            _state.update { if (it.selected == kind) it.copy(photo = ui, libraryMode = result?.library != null) else it }
         }
     }
 
@@ -206,6 +312,10 @@ internal class StudioViewModel @Inject constructor(
         return Fitted(relight, (System.nanoTime() - started) / NANOS_PER_MILLI)
     }
 
+    private data class LibraryKey(val view: StudioViewKind, val nose: String)
+
+    private class Analysed(val photo: StudioPhoto, val library: LibraryEdit?, val edited: Edited?)
+
     private class Fitted(val relight: NoseRelight?, val millis: Long)
 
     private data class Edited(
@@ -233,6 +343,16 @@ internal class StudioViewModel @Inject constructor(
     }
 
     private companion object {
+        const val TAG = "Studio"
+        const val KEPT_PREVIEWS = 2
+
+        fun ImageEditError.toProblem(): AiProblem = when (this) {
+            ImageEditError.KEY -> AiProblem.KEY
+            ImageEditError.QUOTA -> AiProblem.QUOTA
+            ImageEditError.NETWORK -> AiProblem.NETWORK
+            ImageEditError.SERVER -> AiProblem.SERVER
+        }
+
         /** Long side the stills are analysed and shown at. */
         const val LONG_SIDE = 2048
 

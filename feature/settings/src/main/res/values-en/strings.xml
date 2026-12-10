@@ -34,4 +34,10 @@
     <string name="gallery_pill_soon">Coming soon</string>
     <string name="gallery_open_sheet">Open bottom sheet</string>
     <string name="gallery_sheet_title">Fine-tune</string>
+    <string name="settings_ai_title">AI service</string>
+    <string name="settings_ai_body">To create the photorealistic result, enter your GapGPT API key. It stays on this phone only.</string>
+    <string name="settings_ai_stored">A key is stored. Enter a new one to replace it.</string>
+    <string name="settings_ai_field">API key</string>
+    <string name="settings_ai_save">Save key</string>
+    <string name="settings_ai_remove">Remove key</string>
 </resources>

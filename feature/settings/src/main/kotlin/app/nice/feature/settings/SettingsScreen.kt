@@ -13,17 +13,26 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nice.core.common.model.ThemeMode
+import app.nice.core.designsystem.component.NiceButton
+import app.nice.core.designsystem.component.NiceButtonStyle
 import app.nice.core.designsystem.component.NiceCard
 import app.nice.core.designsystem.component.NiceTopBar
 import app.nice.core.designsystem.component.PresetSegmentedControl
@@ -48,6 +57,7 @@ internal fun SettingsRoute(
         showDesignGallery = showDesignGallery,
         onThemeModeSelected = viewModel::onThemeModeSelected,
         onOpenDesignGallery = onOpenDesignGallery,
+        onSaveApiKey = viewModel::onSaveApiKey,
     )
 }
 
@@ -59,6 +69,7 @@ internal fun SettingsScreen(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onOpenDesignGallery: () -> Unit,
     modifier: Modifier = Modifier,
+    onSaveApiKey: (String) -> Unit = {},
 ) {
     val spacing = NiceTheme.spacing
     Column(
@@ -94,6 +105,7 @@ internal fun SettingsScreen(
                     )
                 }
             }
+            item { ApiKeyCard(uiState.hasApiKey, onSaveApiKey) }
             item {
                 NiceCard(Modifier.fillMaxWidth()) {
                     SettingsRow(
@@ -123,6 +135,52 @@ internal fun SettingsScreen(
             }
             item { VersionCard(appVersion, Modifier.padding(top = spacing.s)) }
             item { Spacer(Modifier.navigationBarsPadding()) }
+        }
+    }
+}
+
+/** Where the user pastes the key of the image service (stored on this phone only). */
+@Composable
+private fun ApiKeyCard(hasKey: Boolean, onSave: (String) -> Unit) {
+    val spacing = NiceTheme.spacing
+    val colors = NiceTheme.colors
+    var typed by remember { mutableStateOf("") }
+    NiceCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.s)) {
+            SettingsRow(
+                icon = DsR.drawable.ic_nice_tune,
+                title = stringResource(R.string.settings_ai_title),
+                body = stringResource(if (hasKey) R.string.settings_ai_stored else R.string.settings_ai_body),
+            )
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = { Text(stringResource(R.string.settings_ai_field)) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                textStyle = NiceTheme.typography.readout,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.s)) {
+                NiceButton(
+                    text = stringResource(R.string.settings_ai_save),
+                    onClick = {
+                        onSave(typed)
+                        typed = ""
+                    },
+                    enabled = typed.isNotBlank(),
+                    compact = true,
+                )
+                if (hasKey) {
+                    NiceButton(
+                        text = stringResource(R.string.settings_ai_remove),
+                        onClick = { onSave("") },
+                        style = NiceButtonStyle.Ghost,
+                        compact = true,
+                    )
+                }
+            }
         }
     }
 }

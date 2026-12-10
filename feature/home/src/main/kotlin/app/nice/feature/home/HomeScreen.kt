@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,19 +25,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import app.nice.core.designsystem.component.NiceBrandTopBar
 import app.nice.core.designsystem.component.NiceButton
 import app.nice.core.designsystem.component.NiceCard
@@ -143,7 +134,7 @@ internal fun HomeScreen(
     }
 }
 
-/** Procedure hero: title, subtitle and pill CTA beside the brand line-art portrait. */
+/** The hero of the brand design: the portrait, the promise, and the way into the simulation. */
 @Composable
 private fun HeroCard(
     onCta: () -> Unit,
@@ -152,32 +143,18 @@ private fun HeroCard(
     val colors = NiceTheme.colors
     val spacing = NiceTheme.spacing
     val shape = NiceTheme.shapes.card
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(spacing.heroCardHeight)
-            .clip(shape)
-            .background(colors.surface)
-            .drawBehind {
-                // Rose light behind the portrait (the end side of the card).
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(colors.glow, Color.Transparent),
-                        center = Offset(if (rtl) 0f else size.width, size.height / 2),
-                        radius = size.height,
-                    ),
-                )
-            }
-            .border(spacing.hairline, colors.outline, shape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(spacing.m)) {
+        Image(
+            painter = painterResource(R.drawable.home_hero),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
-                .weight(1f)
-                .padding(start = spacing.m + spacing.xs, top = spacing.m, bottom = spacing.m),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
+                .fillMaxWidth()
+                .aspectRatio(HERO_ASPECT)
+                .clip(shape)
+                .border(spacing.hairline, colors.outline, shape),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
             Text(
                 text = stringResource(R.string.home_hero_title),
                 style = NiceTheme.typography.titleStrong,
@@ -189,34 +166,13 @@ private fun HeroCard(
                 style = NiceTheme.typography.label,
                 color = colors.textSecondary,
             )
-            Spacer(Modifier.height(spacing.m))
-            NiceButton(
-                text = stringResource(R.string.home_hero_cta),
-                onClick = onCta,
-                compact = true,
-                trailingIcon = DsR.drawable.ic_nice_arrow_forward,
-            )
         }
-        Box(
-            Modifier
-                .fillMaxHeight()
-                .aspectRatio(PORTRAIT_ASPECT)
-                // The portrait faces the start of the layout, i.e. towards the text.
-                .graphicsLayer { scaleX = if (rtl) 1f else -1f },
-        ) {
-            Image(
-                painter = painterResource(DsR.drawable.ill_nice_portrait),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colors.primary),
-                modifier = Modifier.fillMaxSize(),
-            )
-            Image(
-                painter = painterResource(DsR.drawable.ill_nice_portrait_landmarks),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(colors.measure),
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        NiceButton(
+            text = stringResource(R.string.home_hero_cta),
+            onClick = onCta,
+            leadingIcon = DsR.drawable.ic_nice_camera,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -315,8 +271,8 @@ private fun PrivacyNote(modifier: Modifier = Modifier) {
     }
 }
 
-/** Width : height of the portrait area in the hero card. */
-private const val PORTRAIT_ASPECT = 0.82f
+/** Width : height of the hero photo. */
+private const val HERO_ASPECT = 1.35f
 
 /** Number of look slots shown on Home (the studio saves up to three looks). */
 private const val LOOK_SLOTS = 3

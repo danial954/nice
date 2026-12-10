@@ -36,4 +36,10 @@
     <string name="gallery_pill_soon">به‌زودی</string>
     <string name="gallery_open_sheet">باز کردن برگه‌ی پایینی</string>
     <string name="gallery_sheet_title">تنظیم دقیق</string>
+    <string name="settings_ai_title">سرویس هوش مصنوعی</string>
+    <string name="settings_ai_body">برای ساخت عکس واقعی، کلید API گپ‌جی‌پی‌تی (GapGPT) را اینجا وارد کنید. کلید فقط روی همین گوشی می‌ماند.</string>
+    <string name="settings_ai_stored">یک کلید ذخیره شده است. برای عوض کردن، کلید جدید را وارد کنید.</string>
+    <string name="settings_ai_field">کلید API</string>
+    <string name="settings_ai_save">ذخیرهٔ کلید</string>
+    <string name="settings_ai_remove">حذف کلید</string>
 </resources>

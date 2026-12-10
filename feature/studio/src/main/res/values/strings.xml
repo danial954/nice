@@ -30,4 +30,20 @@
     <string name="studio_debug_points" translatable="false">نقاط</string>
     <string name="studio_debug_info" translatable="false">%1$d×%2$d · %3$d ms · %4$d pts · fold %5$.2f</string>
     <string name="studio_debug_template" translatable="false">%1$d×%2$d · %3$d ms · %4$d pts · tpl %5$d ms · edit %6$d ms</string>
+    <string name="studio_nose_male">مردانه</string>
+    <string name="studio_nose_female">زنانه</string>
+    <string name="studio_ai_generate">ساخت عکس واقعی با هوش مصنوعی</string>
+    <string name="studio_ai_again">ساخت دوباره</string>
+    <string name="studio_ai_working">در حال ساخت عکس… تا دو دقیقه طول می‌کشد</string>
+    <string name="studio_ai_preview">این پیش‌نمایش سریع است. برای عکس طبیعی دکمه را بزنید.</string>
+    <string name="studio_ai_done">عکس ساخته‌شده با هوش مصنوعی. برای دیدن عکس اصلی، انگشت را نگه دارید.</string>
+    <string name="studio_ai_no_key">اول کلید API را در بخش تنظیمات وارد کنید.</string>
+    <string name="studio_ai_bad_key">کلید API پذیرفته نشد. آن را در تنظیمات بررسی کنید.</string>
+    <string name="studio_ai_quota">اعتبار کلید API تمام شده است.</string>
+    <string name="studio_ai_network">ارتباط با سرور برقرار نشد. اینترنت را بررسی کنید.</string>
+    <string name="studio_ai_server">سرور نتوانست عکس را بسازد. دوباره تلاش کنید.</string>
+    <string name="studio_consent_title">ارسال عکس</string>
+    <string name="studio_consent_body">برای ساخت عکس واقعی، برشی از میانه‌ی صورت شما به سرویس گپ‌جی‌پی‌تی فرستاده می‌شود و ممکن است توسط یک مدل خارج از ایران پردازش شود. Nice این عکس را روی سروری ذخیره نمی‌کند.</string>
+    <string name="studio_consent_accept">موافقم، ارسال شود</string>
+    <string name="studio_consent_cancel">انصراف</string>
 </resources>

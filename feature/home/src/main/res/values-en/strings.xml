@@ -3,13 +3,13 @@
 <resources>
     <string name="home_cd_notifications">Notifications</string>
     <string name="home_no_notifications">No notifications yet.</string>
-    <string name="home_hero_title">Rhinoplasty\nsimulation</string>
-    <string name="home_hero_subtitle">In realistic detail</string>
-    <string name="home_hero_cta">View simulation</string>
+    <string name="home_hero_title">Beauty with peace of mind</string>
+    <string name="home_hero_subtitle">See it before you decide</string>
+    <string name="home_hero_cta">Start simulation</string>
     <string name="home_section_looks">My looks</string>
     <string name="home_looks_empty">Results you save will appear here.</string>
     <string name="home_tile_clinics">Clinics</string>
     <string name="home_tile_info">Procedure info</string>
     <string name="home_coming_soon">This section arrives in the next version.</string>
-    <string name="home_privacy_note">Photos of your face are processed only on this phone and never leave it.</string>
+    <string name="home_privacy_note">Your photos stay on this phone, unless you ask for the AI photo and allow it.</string>
 </resources>

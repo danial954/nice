@@ -201,6 +201,7 @@ private fun CameraStage(state: CaptureUiState, viewModel: CaptureViewModel, show
             showDebugOverlay = showDebugOverlay,
             flashes = flashes,
             onClose = viewModel::onCloseCamera,
+            onManualShot = viewModel::onManualShot,
             cameraContent = {
                 val camera = viewModel.camera
                 val tracker = viewModel.tracker

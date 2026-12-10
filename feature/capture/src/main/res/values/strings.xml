@@ -16,11 +16,11 @@
     <string name="capture_tip_background">دیوار ساده پشت سر</string>
     <string name="capture_tip_face">عینک را بردارید و موها را از صورت کنار بزنید</string>
     <string name="capture_tip_expression">حالت چهره آرام و بدون لبخند</string>
-    <string name="capture_privacy">عکس‌ها فقط روی همین گوشی ذخیره می‌شوند و جایی فرستاده نمی‌شوند.</string>
+    <string name="capture_privacy">عکس‌ها روی همین گوشی ذخیره می‌شوند و بدون اجازه‌ی شما جایی فرستاده نمی‌شوند.</string>
 
     <!-- Permission / errors -->
     <string name="capture_permission_title">دسترسی به دوربین</string>
-    <string name="capture_permission_body">برای گرفتن عکس‌های راهنمایی‌شده، Nice به دوربین نیاز دارد. عکس‌ها فقط روی همین گوشی می‌مانند.</string>
+    <string name="capture_permission_body">برای گرفتن عکس‌های راهنمایی‌شده، Nice به دوربین نیاز دارد. عکس‌ها بدون اجازه‌ی شما از گوشی خارج نمی‌شوند.</string>
     <string name="capture_permission_denied_body">دسترسی به دوربین داده نشده است. اگر بخواهید، می‌توانید آن را در تنظیمات گوشی برای Nice فعال کنید.</string>
     <string name="capture_permission_allow">اجازه‌ی دسترسی</string>
     <string name="capture_permission_settings">باز کردن تنظیمات</string>
@@ -85,4 +85,5 @@
     <string name="capture_list_separator">، </string>
     <string name="capture_review_importing">در حال بررسی عکس…</string>
     <string name="capture_review_import_mismatch">این عکس به نظر %1$s نیست؛ اگر مطمئن هستید نگهش دارید، وگرنه عکس دیگری انتخاب کنید.</string>
+    <string name="capture_manual_shot">الان عکس بگیر</string>
 </resources>

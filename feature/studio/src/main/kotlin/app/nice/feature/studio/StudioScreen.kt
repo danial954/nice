@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +57,10 @@ internal class StudioActions(
     val onParameter: (String, Float) -> Unit = { _, _ -> },
     val onResetFineTune: () -> Unit = {},
     val onToggleFineTune: () -> Unit = {},
+    val onGender: (NoseGender) -> Unit = {},
+    val onForm: (NoseForm) -> Unit = {},
+    val onGenerate: () -> Unit = {},
+    val onConsent: (Boolean) -> Unit = {},
 )
 
 /**
@@ -132,9 +139,100 @@ private fun ColumnScope.Studio(
                 onSelect = { actions.onSelectView(state.views[it]) },
             )
         }
-        Controls(state, parameters, presets, actions)
+        if (state.libraryMode) LibraryControls(state, actions) else Controls(state, parameters, presets, actions)
         DisclaimerBanner(text = stringResource(R.string.studio_disclaimer))
     }
+    if (state.askConsent) ConsentDialog(actions.onConsent)
+}
+
+/** The nose library: which nose, and the button that makes the preview photorealistic. */
+@Composable
+private fun LibraryControls(state: StudioUiState, actions: StudioActions) {
+    val spacing = NiceTheme.spacing
+    val colors = NiceTheme.colors
+    val genders = NoseGender.entries
+    val forms = NoseForm.entries
+    PresetSegmentedControl(
+        options = genders.map { stringResource(it.label()) },
+        selectedIndex = genders.indexOf(state.gender),
+        onSelect = { actions.onGender(genders[it]) },
+    )
+    PresetSegmentedControl(
+        options = forms.map { stringResource(it.label()) },
+        selectedIndex = forms.indexOf(state.form),
+        onSelect = { actions.onForm(forms[it]) },
+    )
+    val ai = state.ai
+    if (ai == AiUi.Working) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.s, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircularProgressIndicator(Modifier.size(spacing.iconSize), color = colors.primary)
+            Text(stringResource(R.string.studio_ai_working), style = NiceTheme.typography.caption, color = colors.textPrimary)
+        }
+    } else {
+        NiceButton(
+            text = stringResource(if (ai == AiUi.Done) R.string.studio_ai_again else R.string.studio_ai_generate),
+            onClick = actions.onGenerate,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Text(
+        text = stringResource(
+            when (ai) {
+                AiUi.Done -> R.string.studio_ai_done
+                is AiUi.Failed -> ai.problem.message()
+                else -> R.string.studio_ai_preview
+            },
+        ),
+        style = NiceTheme.typography.caption,
+        color = if (ai is AiUi.Failed) colors.warning else colors.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ConsentDialog(onConsent: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onConsent(false) },
+        title = { Text(stringResource(R.string.studio_consent_title), style = NiceTheme.typography.titleStrong) },
+        text = { Text(stringResource(R.string.studio_consent_body), style = NiceTheme.typography.body) },
+        confirmButton = {
+            NiceButton(text = stringResource(R.string.studio_consent_accept), onClick = { onConsent(true) }, compact = true)
+        },
+        dismissButton = {
+            NiceButton(
+                text = stringResource(R.string.studio_consent_cancel),
+                onClick = { onConsent(false) },
+                style = NiceButtonStyle.Ghost,
+                compact = true,
+            )
+        },
+        containerColor = NiceTheme.colors.surfaceElevated,
+        titleContentColor = NiceTheme.colors.textPrimary,
+        textContentColor = NiceTheme.colors.textSecondary,
+    )
+}
+
+private fun NoseGender.label(): Int = when (this) {
+    NoseGender.MALE -> R.string.studio_nose_male
+    NoseGender.FEMALE -> R.string.studio_nose_female
+}
+
+private fun NoseForm.label(): Int = when (this) {
+    NoseForm.NATURAL -> R.string.studio_style_natural
+    NoseForm.FANCY -> R.string.studio_style_fancy
+}
+
+private fun AiProblem.message(): Int = when (this) {
+    AiProblem.NO_KEY -> R.string.studio_ai_no_key
+    AiProblem.KEY -> R.string.studio_ai_bad_key
+    AiProblem.QUOTA -> R.string.studio_ai_quota
+    AiProblem.NETWORK -> R.string.studio_ai_network
+    AiProblem.SERVER -> R.string.studio_ai_server
 }
 
 @Composable

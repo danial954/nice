@@ -96,6 +96,8 @@ class SweepController(
     private var lastSeenTime: Long? = null
     private var awaiting: CaptureView? = null
     private var attempts = 0
+    /** The shot in flight was asked for by hand: it is accepted whatever the checks say. */
+    private var forced = false
     private var fallback: Pair<StillResult, Float>? = null
 
     val target: CaptureView? get() = remaining.firstOrNull()
@@ -118,7 +120,10 @@ class SweepController(
                 SweepStatus(view, SweepPhase.SEARCHING, issues = listOf(CaptureIssue.NO_FACE), completed = completed)
             }
         }
-        blindSince = null
+        // Detection flickers near a full profile: a frame that still sees the face turned far
+        // towards the target does not restart the blind hold.
+        val stillTurnedFar = view.isProfile && face.yaw.sign.toInt() == view.side && abs(face.yaw) >= spec.profile.lostAfterYawDeg
+        if (!stillTurnedFar) blindSince = null
         updateSpeed(face.yaw, t)
         lastSeenYaw = face.yaw
         lastSeenTime = t
@@ -143,6 +148,17 @@ class SweepController(
         return if (progress >= 1f) shoot(view, issues, blind = false) else {
             SweepStatus(view, SweepPhase.HOLDING, issues = issues, holdProgress = progress, completed = completed)
         }
+    }
+
+    /**
+     * The user (or helper) presses the shutter: the current view is shot now and the still is
+     * kept without pose or sharpness checks. Null if nothing can be shot.
+     */
+    fun shootNow(): SweepStatus? {
+        val view = target ?: return null
+        if (awaiting != null) return null
+        forced = true
+        return shoot(view, emptyList(), blind = true)
     }
 
     /** Lost tracking right after turning far towards a profile target: hold, then shoot blind. */
@@ -196,6 +212,10 @@ class SweepController(
         }
         val sharpness = result.stats?.sharpness
         val sharp = sharpness != null && sharpness >= spec.still.minSharpness
+        if (forced) {
+            forced = false
+            return accept(view, result, lowQuality = !sharp, discard = listOfNotNull(fallback?.first?.id))
+        }
         if (poseOk && sharp) return accept(view, result, lowQuality = false, discard = listOfNotNull(fallback?.first?.id))
         val discard = ArrayList<Long>()
         if (poseOk) {
@@ -224,6 +244,7 @@ class SweepController(
     /** The still could not be taken (camera error): go back to tracking the same view. */
     fun onStillFailed() {
         awaiting = null
+        forced = false
     }
 
     private fun accept(view: CaptureView, result: StillResult, lowQuality: Boolean, discard: List<Long>): StillDecision {

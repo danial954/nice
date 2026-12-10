@@ -60,8 +60,8 @@ class AppShellScreenshotTest {
     fun launcherIcon() = captureNiceScreen("launcher_icon", themes = listOf(true)) {
         Row(Modifier.padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             // Circle and rounded-square masks, as launchers crop the 108dp adaptive layers.
-            IconPreview(CircleShape, colorResource(R.color.ic_launcher_background), R.drawable.ic_launcher_foreground, null)
-            IconPreview(RoundedCornerShape(22.dp), colorResource(R.color.ic_launcher_background), R.drawable.ic_launcher_foreground, null)
+            IconPreview(CircleShape, colorResource(R.color.ic_launcher_background), R.drawable.ic_launcher_art, null)
+            IconPreview(RoundedCornerShape(22.dp), colorResource(R.color.ic_launcher_background), R.drawable.ic_launcher_art, null)
             // Android 13+ themed icon (monochrome layer tinted by the system).
             IconPreview(CircleShape, Color(0xFFDCE3F5), R.drawable.ic_launcher_monochrome, Color(0xFF243048))
         }

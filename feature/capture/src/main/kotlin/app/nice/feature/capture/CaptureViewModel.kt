@@ -249,6 +249,13 @@ internal class CaptureViewModel @Inject constructor(
         }
     }
 
+    /** The manual shutter (profile views): take the picture now and keep it. */
+    fun onManualShot() {
+        val status = controller?.shootNow() ?: return
+        val mode = _state.value.mode ?: CaptureMode.HELPER
+        onStatus(null, status, mode)
+    }
+
     /** The camera could not be opened. */
     fun onCameraError() {
         _state.update { it.copy(cameraError = true) }

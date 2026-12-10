@@ -77,6 +77,35 @@ PROMPTS = {
           "form of the normal map, with highlights and shadows matching that form under the face's lighting. "
           "Never copy the normal map's colours. Natural skin texture, pores and stubble, the same skin tone. Do "
           "not change anything outside the mask."),
+    # library nose (tools/lab/nose_library): the photo is already warped to the library nose's outline and width
+    "M": ("Photo edit of a real photograph of a man. The nose in the masked area has been replaced by a new nose: "
+          "its outline, width and size in the first image are final and must stay exactly as they are. But the "
+          "surface inside the mask still carries the OLD nose's light, texture and nostril darkness. The second "
+          "image is a surface-normal map of the new nose (colour = 3D surface direction: red = facing right, "
+          "green = facing down, blue = facing the camera), aligned pixel for pixel with the first image. Re-render "
+          "ONLY the nose as a real photograph: give it the 3D form of the normal map (its bridge, tip, alar "
+          "creases and its own nostrils) with highlights and shadows that match the face's lighting, and remove "
+          "every trace of the old nose (old highlights, old texture, old nostrils). Natural skin texture and "
+          "pores like the rest of the face, the same skin tone. Never copy the normal map's colours. Do not "
+          "change anything outside the mask."),
+    # M2 / M3: library nose with mask + normals exactly on the guide's silhouette (Dec 9, round 2)
+    "M2": ("Photo edit of a real photograph of a man. The first image already contains the final nose: its exact "
+           "outline, size and width are final. The outline of the bridge, the tip, the underside of the tip and "
+           "the columella must stay EXACTLY where they are in the first image - do not make the nose larger, wider, "
+           "rounder or more like the old nose, and do not soften the tip. The second image is a surface-normal map "
+           "of this same nose (colour = 3D surface direction: red = facing right, green = facing down, blue = facing "
+           "the camera), aligned pixel for pixel. Re-render ONLY the nose as a real photograph: give it the 3D form "
+           "of the normal map (bridge, tip, alar creases, its own nostrils) with highlights and shadows matching "
+           "the face's lighting, and remove every trace of the old nose (old highlights, texture, nostril "
+           "darkness). Natural skin texture and pores like the rest of the face, the same skin tone. Never copy the "
+           "normal map's colours. Do not change anything outside the mask."),
+    "M3": ("Photo edit of a real photograph of a man. The nose in the masked area of the first image is a smooth "
+           "computer rendering of the final nose: its exact outline, size, width, tip, columella, nostrils and its "
+           "light and shadow layout are final and must stay EXACTLY as they are - do not change the shape in any "
+           "way. Make it look like a real photograph of that nose: natural skin texture, pores, subtle colour "
+           "variation and soft realistic highlights, the same skin tone and lighting as the face. The second image "
+           "is the surface-normal map of the same nose (red = facing right, green = facing down, blue = facing the "
+           "camera) for reference only; never copy its colours. Do not change anything outside the mask."),
     "LN": ("Photo edit of a real photograph. The nose in the masked area has been reshaped to a finished, clearly "
            "operated rhinoplasty and re-lit for its new shape, but looks like a smooth render. The second image is "
            "a surface-normal map of this new nose (colour = 3D surface direction: red = facing right, green = facing "

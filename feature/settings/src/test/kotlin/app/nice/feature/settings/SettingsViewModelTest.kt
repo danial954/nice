@@ -40,6 +40,19 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun savingAnApiKeyShowsThatOneIsStored() = runTest(dispatcher) {
+        val repo = FakePreferences()
+        val viewModel = SettingsViewModel(repo)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+
+        assertEquals(false, viewModel.uiState.value.hasApiKey)
+        viewModel.onSaveApiKey("sk-test")
+        assertEquals(true, viewModel.uiState.value.hasApiKey)
+        viewModel.onSaveApiKey("")
+        assertEquals(false, viewModel.uiState.value.hasApiKey)
+    }
+
+    @Test
     fun themeOptionsCoverEveryMode() {
         assertEquals(ThemeMode.entries.toSet(), ThemeOptions.toSet())
     }
@@ -48,6 +61,14 @@ class SettingsViewModelTest {
         override val themeMode = MutableStateFlow(ThemeMode.Default)
         override suspend fun setThemeMode(mode: ThemeMode) {
             themeMode.value = mode
+        }
+        override val aiApiKey = MutableStateFlow("")
+        override suspend fun setAiApiKey(key: String) {
+            aiApiKey.value = key
+        }
+        override val aiConsent = MutableStateFlow(false)
+        override suspend fun setAiConsent(accepted: Boolean) {
+            aiConsent.value = accepted
         }
         override suspend fun clear() {
             themeMode.value = ThemeMode.Default

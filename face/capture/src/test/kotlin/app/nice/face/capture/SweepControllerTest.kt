@@ -201,7 +201,7 @@ class SweepControllerTest {
     fun profileIsShotBlindAfterTrackingIsLostWhileTurning() {
         val c = SweepController(spec, CaptureMode.HELPER, listOf(CaptureView.PROFILE_RIGHT))
         var t = 0L
-        for (yaw in listOf(20f, 35f, 48f, 55f)) {
+        for (yaw in listOf(20f, 35f, 44f, 50f)) {
             assertEquals(TurnDirection.SUBJECT_LEFT, c.onFrame(sample(t, observation(yaw = yaw))).turn)
             t += step
         }
@@ -238,6 +238,32 @@ class SweepControllerTest {
         val d = c.onStill(goodStill(3, yaw = 20f))
         assertNull(d.accepted)
         assertEquals(RetryReason.POSE, d.retry)
+    }
+
+    @Test
+    fun aFlickeringDetectionDoesNotRestartTheBlindProfileHold() {
+        val c = SweepController(spec, CaptureMode.HELPER, listOf(CaptureView.PROFILE_RIGHT))
+        c.onFrame(sample(0, observation(yaw = 50f)))
+        var t = step
+        var status: SweepStatus
+        var frame = 0
+        do {
+            // Every fifth frame the face is found again, still turned far.
+            status = c.onFrame(sample(t, if (++frame % 5 == 0) observation(yaw = 50f) else null))
+            t += step
+        } while (status.trigger == null && t < 5000)
+        assertEquals(CaptureView.PROFILE_RIGHT, status.trigger)
+        assertTrue(t < 2 * spec.profile.holdMillis)
+    }
+
+    @Test
+    fun aShotByHandIsAlwaysAccepted() {
+        val c = SweepController(spec, CaptureMode.HELPER, listOf(CaptureView.PROFILE_RIGHT))
+        assertEquals(CaptureView.PROFILE_RIGHT, assertNotNull(c.shootNow()).trigger)
+        assertNull(c.shootNow(), "one shot at a time")
+        val accepted = assertNotNull(c.onStill(goodStill(4, yaw = 20f)).accepted)
+        assertEquals(4L, accepted.id)
+        assertTrue(c.isDone)
     }
 
     @Test

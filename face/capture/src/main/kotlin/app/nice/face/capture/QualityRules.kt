@@ -43,7 +43,9 @@ object QualityRules {
     fun evaluate(spec: CaptureSpec, mode: CaptureMode, window: ViewWindow, sample: FrameSample): List<CaptureIssue> {
         val face = sample.face ?: return listOf(CaptureIssue.NO_FACE)
         val issues = ArrayList<CaptureIssue>()
-        sample.distanceMm?.let { d ->
+        // The distance comes from the iris size, which is meaningless on a face seen from the side
+        // (profile views, where the eyes are not checked either).
+        sample.distanceMm?.takeIf { window.checkEyes }?.let { d ->
             val limits = spec.distanceMm.getValue(mode)
             when {
                 d < limits.min -> issues += CaptureIssue.TOO_CLOSE

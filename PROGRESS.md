@@ -1351,3 +1351,104 @@ Owner asked to send another internet photo (other person's face) to the image mo
   0.634, hump 11 %. The tip is rotated slightly DOWN in all styles because of the inflated NLA.
   **Capture must ask for a neutral, closed mouth** (lip measures are unreliable when smiling).
 Sheet of all four local profiles: `_lab/four_profiles.png`.
+
+## Nose library — fixed 3D noses instead of per-photo solving (Dec 9, 2026, laptop session)
+
+**Owner decision (Dec 9):** no per-person solver. A small library of ready-made nose forms (female + male,
+styles natural / semi / fancy), the user picks one; the app scales / rotates it to the face (nasion + face size)
+and composites it, with light and colour matched from the photo. Generative image model optional/later
+(photos must not leave the device without consent). Forms are 3D (Blender) so front, profile and oblique agree.
+
+Base heads: Meshy text-to-3D, mesh only (`tools/lab/nose_library/gen_heads.py`, `meshy.py`; key in user env
+var `MESHY_API_KEY`, never printed). Round 1: 8 heads, 160 credits (1090 → 930 left; monthly reset 2027-01-03).
+Meshy cannot tell "natural" from "fancy" — the styles are made by editing one head's nose in Blender.
+
+Files (outside git): `Documents\Nice-samples\nose_library\` — `ref_man_natural.glb` (= man_4_v3w),
+`ref_man_fancy.glb` (= man_4_v3; a newer forward-tip version `man_4_v1_fwd` was approved but not swapped in),
+`ref_woman_fancy.glb` (= woman_1_v5), `ref_woman_natural.glb` (= woman_3_v3). Contact sheets `cmp_*.png`.
+Edits are x/y/z displacement fields with smooth weights (nasion → tip linear ramp keeps the dorsum shape;
+profile-only edits change y,z; front-only edits change x only — checked numerically each time).
+
+Owner's taste, learned: tip narrower than the dorsum but dorsum width uniform from the radix to near the tip;
+tip a little forward, NOT raised (raising the tip was rejected); a very slight concave dorsum is wanted, no
+hump (fix = smooth Hermite between A near the nasion and B above the tip, slope only increasing); alae
+opened slightly wider in front view and the lateral crus next to the tip must open with them (a 10 % change
+was "not visible", 17 % + extended upward weight worked, `man_4_v6w` stronger, not yet judged).
+
+Open: men's fancy tip-forward swap; alar opening on women's fancy; semi style for both sexes; male natural
+v6w judgement; decide the procedure JSON / asset format (GLB of the nose region only, not the whole head);
+render-and-composite lab test on the owner's photos (pose from MediaPipe, SH light fit, skin grain);
+removal of the old nose in profile (background fill) is the main risk.
+
+### Library nose on the owner's photos — geometric only (Dec 9, 2026, laptop session)
+`tools/lab/nose_library/apply_profile.py` + `apply_front.py` (+ `glbio.py`, a minimal GLB reader). No generative
+image model: the photo's own pixels are moved by a displacement field and nothing is synthesised.
+- Profile: mesh midline silhouette N → Prn → Sn (front-most z per height), similarity on N/Sn (scale = the owner's
+  N–Sn length), arc-length match of both halves to the photo outline, Gaussian RBF with zero anchors, inverted
+  (`relight.invert`), `cv2.remap`. Outline from the existing segmentation/silhouette code.
+- Front: nose half-width per height from the mesh (height field minus its blur, connected component), same uniform
+  scale, horizontal displacement of seven nose-edge landmark pairs (RBF sigma 0.28 L, lam 0.05, zero anchors).
+- Results on me-1 (front + profile-right) for `ref_man_natural` and `ref_man_fancy` in
+  `Nice-samples/nose_apply/` (`SHEET_men.jpg`). Colours of untouched areas are unchanged (mean diff < 2/255).
+- Open: no re-shading yet (tip light is the old nose's); width follows the N–Sn length scale, so alae narrow by
+  ~30 % on the owner (face-width scale would give ~17 %) — owner to judge; vertical tip position in front not
+  edited; oblique views not done; only me-1 tested.
+- Re-lighting added (`relight_nose.py`): library head normals splatted into the photo, SH light fitted on the skin
+  around the nose (nose excluded), then only a low-frequency brightness retarget inside the nose (brightness-only
+  factor 0.8–1.25, masked by nose component, dark parts and the eroded person mask). Tried first: full re-render
+  (smooth colour × SH shading × detail + specular) — looked plastic, with orange/blue blotches and a silhouette halo,
+  so it was dropped. Outputs: `Nice-samples/nose_apply/{front,profile-right}__ref_man_{natural,fancy}.jpg` (final),
+  `*__warp_only.jpg` (without light), `SHEET_lit.jpg` (comparison).
+- Repaint v2 (owner: the old light/dark texture reads as the wrong volume): `relight_nose.relight` now discards the old
+  shading in the nose — colour = smooth skin colour of the surroundings, shading = new shape's diffuse term (ambient +
+  one light, first-order fit), pulled to its median by a contrast factor (1.0 / 0.6 / 0.3 / 0.0), only fine grain
+  (sigma 0.012 L) put back. Outputs `*__c{contrast}.jpg`, `*__shade_preview.jpg`, `SHEET_paint_{natural,fancy}.jpg`.
+  Default `*.jpg` = contrast 0.6. Owner to pick the contrast.
+- Flat-colour method (owner's idea, `relight_nose.flat_paint`): one skin colour (median of photo / lighting over the skin
+  around the nose) over the whole nose, then a lighting layer rendered from the 3D model with the photo's light
+  (first-order fit on the skin; Lambert + height-field ambient occlusion + cast-shadow march along the light + weak
+  Blinn-Phong) multiplied on it, photo grain put back. Outputs `*__flat_colour.jpg`, `*__flat_shading.jpg`,
+  `*__flat.jpg`, `SHEET_flat_{natural,fancy}.jpg`. Fitted light on me-1: front from above (x -0.18, y -0.91, z 0.36),
+  profile from above-front-right. Open: front nose a bit darker/browner than the face; shadow floor 0.6 of cheek median.
+- **Decision (Dec 9, owner): library nose + AI finish.** Pure geometric repaint (flat colour / intrinsic variants) cannot get
+  natural skin, so the 3D-library warp (outline + width) is combined with the old phase-D hosted-model finish.
+  `relight_nose.export_ai` writes `ai_<model>/{view}.jpg` (warped photo), `kt_{view}_guide.png`, `msk_{view}.png`
+  (library nose + old nostril/lobule hull, grown), `nrm_{view}.png` (target normals); `ai_probe.py` mode **M**
+  (gpt-image-2, image = warped photo, 2nd image = normal map, mask only; ECC alignment + feathered composite).
+  Run: `NICE_GUIDE="kt_{view}_guide.png" NICE_MASK="msk_{view}.png" NICE_EXTRA="nrm_{view}.png" NICE_MASK_GROW=0.015 NICE_TAG=_natural python -I tools/lab/realism/ai_probe.py <ai_dir> front M gpt-image-2 medium`.
+  Test (me-1/front, ref_man_natural, 1 call ≈ 0.06 USD, owner's own photo, consent as of Dec 8/9): natural nose with its own
+  nostrils, no old nostril darkness, outside-mask diff ≈ 0.07/255 (eyes/forehead). Mole on the nose lost (as in round 2).
+  Not yet: profile run, fancy model, other photos. The key must be revoked / topped up (see Phase D probe notes).
+  Round 2 (same day): mode M also run on me-1/profile-right (natural) and on ref_man_fancy front + profile (3 calls ≈ 0.18 USD).
+  Sheet `Nice-samples/nose_apply/SHEET_ai_all.jpg`. Profile results: outline exactly the library's, skin natural, but the nostril
+  opening under the tip is mostly lost (smooth underside); front fancy slimmer/more refined than natural.
+  **Round 2 fix (owner: profile tip/underside did not follow the warp, fancy front was "in between"):** root cause = the
+  mask and normal map came from the splat's hole-filled coverage, 8–18 px (mean 11) in front of the warped photo's outline,
+  and the mask was grown ~13 px, so photo and normals disagreed and the model averaged. Fixed: the nose silhouette now comes
+  from the mesh vertices (closed, holes filled), clipped to the warped photo's own silhouette (+2 px), grown only ~3 px
+  (`export_ai(grow=0.015, inside=…)`; measured model-vs-photo front-most x: +11.3 → −0.4 px). Prompt `M2` restores the
+  "keep EXACTLY the outline / do not make it rounder or more like the old nose" wording of the old `W` mode.
+  Result (profile natural): front-most outline of the AI result vs the warp: max 4 px (was 25 px), mean 1.1 px. Front fancy now
+  clearly slimmer with tip-defining highlights. `export_ai` also writes `ai_<model>_B/` (guide = the flat colour × light
+  render) but that render still has rim lines / patches (`flat_paint` cover hull not finished) — not used yet.
+  Cost: 2 calls ≈ 0.12 USD. Sheet `Nice-samples/nose_apply/SHEET_ai_r2.jpg`.
+
+## App: nose library + AI finish (Dec 10, 2026, laptop session; owner accepted the lab result and asked for it in the app)
+
+Done:
+- Four library noses as small assets (`face/engine/src/main/assets/noselib/`, built by
+  `tools/lab/nose_library/export_app_assets.py`: outline, widths, front/side normal maps).
+- Studio front + profile: gender + natural/fancy, instant on-device warp (`:face:geometry/library`, port of
+  `apply_profile.py` / `apply_front.py`), button "make it real" → `NoseLibraryEditor` + `ImageEditor`
+  (GapGPT `gpt-image-2`, prompt = lab mode M2, in assets), composite inside the nose mask with a translation
+  alignment. Consent dialog before the first send. Three-quarter view keeps the phase C2 template method.
+- Settings: API key field (DataStore on the phone; never in the APK or repo). `INTERNET` permission added.
+- Profile capture: yaw window from 55° (was 65°), wider pitch/roll, no iris distance check from the side,
+  detection flicker no longer restarts the blind hold, manual shutter button on profile views, gallery profiles
+  accepted from 35° towards the right side.
+- New launcher icon and home hero from the owner's artwork.
+
+Assumptions: the owner's request overrides REVISION_V2 §8's relay server for this limited-key test build (the
+key is the user's own, typed on the phone). Open: relay server for real users; the rest of the new UI mockup
+(clinics, profile screens, before/after slider); women's noses untested on a real face; the Kotlin warp and
+composite are only unit-tested (no side-by-side check against the lab yet); costs per image ≈ 0.06 USD.

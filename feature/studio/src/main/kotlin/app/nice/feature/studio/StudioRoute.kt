@@ -28,6 +28,10 @@ internal fun StudioRoute(onBack: () -> Unit, onRetake: () -> Unit, showDebug: Bo
             onParameter = viewModel::onParameter,
             onResetFineTune = viewModel::onResetFineTune,
             onToggleFineTune = viewModel::onToggleFineTune,
+            onGender = viewModel::onGender,
+            onForm = viewModel::onForm,
+            onGenerate = viewModel::onGenerate,
+            onConsent = viewModel::onConsent,
         ),
         showDebug = showDebug,
     )

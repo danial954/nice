@@ -18,6 +18,29 @@ internal enum class NoseStyle(val preset: PresetLevel) {
     FANCY(PresetLevel.PRONOUNCED),
 }
 
+/** The two axes of the 3D nose library. */
+internal enum class NoseGender(val key: String) { MALE("man"), FEMALE("woman") }
+
+internal enum class NoseForm(val key: String) { NATURAL("natural"), FANCY("fancy") }
+
+/** Asset id of a library nose. */
+internal fun noseId(gender: NoseGender, form: NoseForm): String = "${gender.key}_${form.key}"
+
+internal enum class AiProblem { NO_KEY, KEY, QUOTA, NETWORK, SERVER }
+
+/** The "make it real" step (the hosted image model). */
+internal sealed interface AiUi {
+    /** The photo shows the on-device preview. */
+    data object Idle : AiUi
+
+    data object Working : AiUi
+
+    /** The photo shows the model's result. */
+    data object Done : AiUi
+
+    data class Failed(val problem: AiProblem) : AiUi
+}
+
 internal enum class PhotoProblem { NO_FACE, NO_PROFILE, UNREADABLE }
 
 /** Edited pixels drawn over the still at ([left], [top]) in still pixels. */
@@ -68,6 +91,13 @@ internal data class StudioUiState(
     val values: ParameterValues = ParameterValues.EMPTY,
     val custom: Boolean = false,
     val fineTuneOpen: Boolean = false,
+    /** The selected view is edited with the 3D nose library (front and profile). */
+    val libraryMode: Boolean = false,
+    val gender: NoseGender = NoseGender.MALE,
+    val form: NoseForm = NoseForm.NATURAL,
+    val ai: AiUi = AiUi.Idle,
+    /** Ask before the first photo is sent to the image service. */
+    val askConsent: Boolean = false,
 ) {
     val hasSet: Boolean get() = views.isNotEmpty()
 }

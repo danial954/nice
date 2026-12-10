@@ -35,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.content.res.ResourcesCompat
+import app.nice.core.designsystem.component.NiceButton
 import app.nice.core.designsystem.component.NiceIconButton
 import app.nice.core.designsystem.theme.NiceTheme
 import app.nice.core.designsystem.theme.withReadoutDigits
@@ -60,6 +61,7 @@ internal fun CaptureCameraScreen(
     showDebugOverlay: Boolean,
     flashes: Int,
     onClose: () -> Unit,
+    onManualShot: () -> Unit = {},
     cameraContent: @Composable () -> Unit,
 ) {
     val spacing = NiceTheme.spacing
@@ -94,6 +96,16 @@ internal fun CaptureCameraScreen(
             Instruction(current, mode, retry, Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.weight(1f))
             if (showDebugOverlay) DebugReadout(readout, Modifier.align(Alignment.CenterHorizontally))
+            if (current.target?.isProfile == true && current.phase != SweepPhase.SHOOTING) {
+                NiceButton(
+                    text = stringResource(R.string.capture_manual_shot),
+                    onClick = onManualShot,
+                    leadingIcon = DsR.drawable.ic_nice_camera,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = spacing.s),
+                )
+            }
             ViewProgress(views, current, Modifier.align(Alignment.CenterHorizontally))
         }
         Flash(flashes)

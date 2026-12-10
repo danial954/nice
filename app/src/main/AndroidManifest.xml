@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Only used after the user agrees: the mid-face crop goes to the image service. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!--
       Privacy: no backup, no device-to-device transfer of app data (face photos stay private).
       Screenshots are intentionally allowed — users will want to share.

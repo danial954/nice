@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import app.nice.core.common.dispatchers.Dispatcher
 import app.nice.core.common.dispatchers.NiceDispatchers
+import app.nice.core.data.ai.GapGptImageEditor
+import app.nice.core.data.ai.ImageEditor
 import app.nice.core.data.capture.CaptureStore
 import app.nice.core.data.prefs.DataStoreUserPreferencesRepository
 import app.nice.core.data.prefs.UserPreferencesRepository
@@ -26,6 +28,9 @@ import kotlinx.coroutines.Dispatchers
 internal abstract class DataBindingsModule {
     @Binds
     abstract fun bindUserPreferencesRepository(impl: DataStoreUserPreferencesRepository): UserPreferencesRepository
+
+    @Binds
+    abstract fun bindImageEditor(impl: GapGptImageEditor): ImageEditor
 }
 
 @Module
