@@ -333,6 +333,7 @@ async function generate() {
     const l = ctx2d(layer);
     l.drawImage(answer, 0, 0, side, side);
     const ld = l.getImageData(0, 0, side, side);
+    matchColour(ld.data, ctx2d(photo).getImageData(0, 0, side, side).data, mask, side, Math.max(2, Math.round(0.18 * edit.L)));
     soft.forEach((v, i) => { ld.data[i * 4 + 3] = Math.round(v * 255); });
     l.putImageData(ld, 0, 0);
     const result = canvas(edit.preview.width, edit.preview.height);
@@ -348,6 +349,30 @@ async function generate() {
   } finally {
     state.busy = false;
     draw();
+  }
+}
+
+/**
+ * Gives the model's nose the colour and brightness of the person's own photo: per channel, the
+ * broad average (over about 0.2 nose lengths, nostrils left out) of the answer is brought to that
+ * of the preview. Form shading and texture are finer than that and stay.
+ */
+function matchColour(answer, preview, mask, side, radius) {
+  const N = side * side, weight = new Float32Array(N);
+  const region = blur(mask, side, Math.max(1, radius >> 2));
+  const lum = (d, i) => d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2];
+  let sum = 0, count = 0;
+  for (let i = 0; i < N; i++) if (mask[i] > 0.5) { sum += lum(preview, i); count++; }
+  const dark = 0.6 * sum / Math.max(count, 1);
+  for (let i = 0; i < N; i++) weight[i] = lum(preview, i) > dark && lum(answer, i) > dark ? region[i] : 0;
+  for (let ch = 0; ch < 3; ch++) {
+    const a = new Float32Array(N), p = new Float32Array(N);
+    for (let i = 0; i < N; i++) { a[i] = answer[i * 4 + ch] * weight[i]; p[i] = preview[i * 4 + ch] * weight[i]; }
+    const sa = blur(a, side, radius), sp = blur(p, side, radius);
+    for (let i = 0; i < N; i++) {
+      if (sa[i] < 1e-3) continue;
+      answer[i * 4 + ch] = answer[i * 4 + ch] * Math.min(Math.max(sp[i] / sa[i], 0.75), 1.33);
+    }
   }
 }
 
