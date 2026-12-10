@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nice</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0f12">
+<style>
+  :root { --bg: #0e0f12; --card: #1d2027; --peach: #f2b8a2; --text: #f4efec; --muted: #9a9da6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.7 Tahoma, system-ui, sans-serif;
+    padding: env(safe-area-inset-top) 14px calc(24px + env(safe-area-inset-bottom)); max-width: 520px; margin-inline: auto; }
+  h1 { color: var(--peach); font-family: system-ui; margin: 10px 0; direction: ltr; text-align: right; }
+  .row { display: flex; gap: 8px; margin: 8px 0; }
+  .seg { display: flex; background: var(--card); border-radius: 99px; padding: 4px; margin: 8px 0; }
+  .seg button { flex: 1; background: none; color: var(--muted); }
+  .seg button.on { background: var(--peach); color: #1a1210; }
+  button, .btn { font: inherit; border: 0; border-radius: 99px; padding: 10px 16px; background: var(--card); color: var(--text); text-align: center; }
+  .primary { background: var(--peach); color: #1a1210; font-weight: bold; width: 100%; }
+  button:disabled { opacity: .45; }
+  .btn { flex: 1; cursor: pointer; }
+  #view { width: 100%; border-radius: 18px; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #empty { background: var(--card); border-radius: 18px; padding: 40px 16px; text-align: center; color: var(--muted); }
+  #empty img { width: 150px; border-radius: 32px; }
+  #status { text-align: center; color: var(--muted); font-size: 13px; min-height: 22px; }
+  #status.warn { color: #f2c94c; }
+  details { background: var(--card); border-radius: 18px; padding: 12px 16px; margin-top: 14px; }
+  input[type=password] { flex: 1; min-width: 0; direction: ltr; background: var(--bg); color: var(--text); border: 1px solid #333844; border-radius: 12px; padding: 8px 12px; font-size: 16px; }
+  small { color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Nice</h1>
+<div class="seg" data-group="view"><button class="on" data-value="front">روبه‌رو</button><button data-value="profile">نیم‌رخ</button></div>
+<div id="empty"><img src="assets/icon.png" alt=""><p>قبل از تصمیم، ببین<br>اول نما را انتخاب کنید و بعد عکس بدهید.</p></div>
+<canvas id="view" hidden></canvas>
+<div class="row">
+  <label class="btn">دوربین<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
+  <label class="btn">گالری<input id="gallery" type="file" accept="image/*" hidden></label>
+  <button id="save" hidden>ذخیره</button>
+</div>
+<div class="seg" data-group="gender"><button class="on" data-value="man">مردانه</button><button data-value="woman">زنانه</button></div>
+<div class="seg" data-group="form"><button class="on" data-value="natural">طبیعی</button><button data-value="fancy">فانتزی</button></div>
+<div class="seg" data-group="compare" id="compare" hidden><button class="on" data-value="ai">هوش مصنوعی</button><button data-value="preview">پیش‌نمایش سریع</button></div>
+<button id="generate" class="primary" disabled>ساخت عکس واقعی با هوش مصنوعی</button>
+<p id="status"></p>
+<details id="settings">
+  <summary>تنظیمات: کلید API</summary>
+  <div class="row"><input id="apiKey" type="password" placeholder="GapGPT API key" autocomplete="off"><button id="saveKey">ذخیره</button></div>
+  <small>کلید فقط روی همین گوشی می‌ماند. در نیم‌رخ، دو دایره را می‌توانید روی گودی بالای بینی و زیر بینی جابه‌جا کنید.</small>
+</details>
+<p><small>این یک شبیه‌سازی است؛ نتیجه‌ی واقعی جراحی تضمین نمی‌شود.</small></p>
+<script type="module" src="app.js"></script>
+</body>
+</html>
