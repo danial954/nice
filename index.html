@@ -31,6 +31,7 @@
   details { background: var(--card); border-radius: 18px; padding: 12px 16px; margin-top: 14px; }
   input[type=password] { flex: 1; min-width: 0; direction: ltr; background: var(--bg); color: var(--text); border: 1px solid #333844; border-radius: 12px; padding: 8px 12px; font-size: 16px; }
   small { color: var(--muted); }
+  #live { width: 100%; border-radius: 18px; transform: scaleX(-1); display: block; margin-bottom: 8px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -39,6 +40,8 @@
 <div class="seg" data-group="view"><button class="on" data-value="front">روبه‌رو</button><button data-value="profile">نیم‌رخ</button></div>
 <div id="empty"><img src="assets/icon.png" alt=""><p>قبل از تصمیم، ببین<br>اول نما را انتخاب کنید و بعد عکس بدهید.</p></div>
 <canvas id="view" hidden></canvas>
+<div id="liveBox" hidden><canvas id="live"></canvas><button id="shutter" class="primary">گرفتن عکس و رتوش با هوش مصنوعی</button></div>
+<button id="startLive" class="primary">دوربین زنده</button>
 <div class="row">
   <label class="btn">دوربین<input id="camera" type="file" accept="image/*" capture="environment" hidden></label>
   <label class="btn">گالری<input id="gallery" type="file" accept="image/*" hidden></label>

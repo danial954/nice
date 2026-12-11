@@ -1,5 +1,6 @@
 // Nice PWA (test build): photo -> library nose preview -> optional AI photo.
 import { fitFront, fitProfile, warp } from './lib.js';
+import { startLive, stopLive, capture } from './live.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const API = 'https://api.gapgpt.ir/v1/images/edits';
@@ -76,6 +77,36 @@ function outline(mask, W, H, facing) {
   });
 }
 
+/**
+ * Nasion and subnasale rows, anchored on the eye and mouth so that a sloping forehead or a tilted
+ * head does not move them: depth is measured against the eye-mouth axis, and each point is searched
+ * only at its anatomical height between the two.
+ */
+function anchoredPoints(chain, lm, facing) {
+  const mean = (ids) => ({ x: ids.reduce((s, i) => s + lm[i].x, 0) / ids.length, y: ids.reduce((s, i) => s + lm[i].y, 0) / ids.length });
+  const eye = mean([33, 133, 362, 263]), mouth = mean([13, 14, 61, 291]), d = mouth.y - eye.y;
+  if (d < 20) return null;
+  const slope = (mouth.x - eye.x) / d;
+  const a = (i) => (chain[i].x - eye.x - slope * (chain[i].y - eye.y)) * facing;
+  const row = (k) => Math.max(0, Math.min(chain.length - 1, Math.round(eye.y + k * d - chain[0].y)));
+  let tip = row(0.2);
+  for (let i = tip; i <= row(0.8); i++) if (a(i) > a(tip)) tip = i;
+  // the point deepest behind the straight line from `from` to `to`, preferring the usual height
+  const deepest = (from, to, lo, hi, usual) => {
+    let best = -1, score = -Infinity;
+    for (let i = row(lo); i <= row(hi); i++) {
+      if (i <= from || i >= to) continue;
+      const line = a(from) + (a(to) - a(from)) * (i - from) / (to - from);
+      const v = line - a(i) - 0.12 * Math.abs(i - row(usual));
+      if (v > score) { score = v; best = i; }
+    }
+    return best;
+  };
+  const iN = deepest(row(-0.45), tip, -0.25, 0.2, 0);
+  const iS = deepest(tip, row(0.95), 0.45, 0.85, 0.65);
+  return iN >= 0 && iS - iN >= 12 ? { iN, iS } : null;
+}
+
 /** Guesses nasion and subnasale rows on the outline (the user can drag them). */
 function guessPoints(chain, mask, W, H, facing) {
   const top = chain[0].y;
@@ -127,7 +158,7 @@ async function analyse() {
       facing = rough(1) > rough(-1) ? 1 : -1;
     }
     const chain = outline(mask, W, H, facing);
-    state.analysis = { mask, facing, chain, turned: !!lm, ...guessPoints(chain, mask, W, H, facing) };
+    state.analysis = { mask, facing, chain, turned: !!lm, ...((lm && anchoredPoints(chain, lm, facing)) || guessPoints(chain, mask, W, H, facing)) };
   }
   await render();
 }
@@ -206,7 +237,14 @@ async function render() {
     // front: where the model's nostrils are, and the person's own nostril colour
     nostrils: state.view === 'front' ? { image: n.nostrilMap, map: fit.map, colour: nostrilColour(photo, a.lm), blur: 0.01 * fit.L } : null,
     L: fit.L,
+    light: state.view === 'front' ? lightFrom(photo, a.lm) : [-0.2, -0.65, 0.73],
   };
+  if (state.view === 'front') {
+    const { side: size, x, y } = state.edit.crop;
+    const part = canvas(size, size);
+    ctx2d(part).drawImage(preview, x, y, size, size, 0, 0, size, size);
+    p.drawImage(guide(state.edit, part, cropMask(state.edit)), x, y);
+  }
   draw();
   status(state.edit.turned ? 'سر کاملاً نیم‌رخ نیست؛ برای نتیجه‌ی بهتر از پهلوی کامل عکس بگیرید.' : 'پیش‌نمایش سریع آماده است.', state.edit.turned);
 }
@@ -216,6 +254,14 @@ function convexHull(points) {
   const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
   const half = (list) => { const h = []; for (const q of list) { while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
   return half(p).concat(half(p.slice().reverse()));
+}
+
+/** Where the light comes from, judged by which cheek is brighter. */
+function lightFrom(photo, lm) {
+  const r = Math.max(2, Math.round(0.08 * Math.hypot(lm[168].x - lm[2].x, lm[168].y - lm[2].y)));
+  const lum = (q) => ctx2d(photo).getImageData(q.x - r, q.y - r, 2 * r, 2 * r).data.reduce((s, v, i) => (i % 4 === 3 ? s : s + v), 0);
+  const left = lum(lm[50]), right = lum(lm[280]);
+  return [Math.min(Math.max(2.5 * (right - left) / (right + left || 1), -0.65), 0.65), -0.55, 0.65];
 }
 
 /** The colour of the darkest spots around the base of the person's nose: their nostrils. */
@@ -235,33 +281,52 @@ function nostrilColour(photo, lm) {
  */
 function guide(edit, photo, mask) {
   const { side, x, y } = edit.crop, b = edit.box;
-  if (edit.turned) return photo; // the 90-degree shading would not fit a turned head
+  const front = !!edit.nostrils;
+  if (edit.turned || (front && edit.painted)) return photo; // turned: the 90-degree shading would not fit; front: the preview is already painted
   const c = ctx2d(photo), img = c.getImageData(0, 0, side, side), d = img.data, N = side * side;
-  const light = [-0.2, -0.65, 0.73], len = Math.hypot(...light);
-  const shade = new Float32Array(N), inside = [];
+  const light = edit.light, len = Math.hypot(...light);
+  const shade = new Float32Array(N), inside = [], bare = [];
   for (let i = 0; i < N; i++) {
     const u = (i % side) + x - b.x, v = ((i / side) | 0) + y - b.y;
-    let dot = 0.7;
+    let dot = 0.7, empty = true;
     if (u >= 0 && v >= 0 && u < b.w && v < b.h) {
       const p = (v * b.w + u) * 4, n = edit.normals.data;
+      empty = n[p] === 128 && n[p + 1] === 128 && n[p + 2] === 128;
       dot = ((n[p] / 127.5 - 1) * light[0] + (n[p + 1] / 127.5 - 1) * light[1] + (n[p + 2] / 127.5 - 1) * light[2]) / len;
     }
     shade[i] = 0.45 + 0.55 * Math.max(dot, 0);
-    if (mask[i] > 0.5) inside.push(shade[i]);
+    if (empty) bare.push(i);
+    else if (mask[i] > 0.5) inside.push(shade[i]);
   }
   inside.sort((p, q) => p - q);
   const median = inside[inside.length >> 1] || 1;
-  const soft = blur(shade, side, 1);
+  for (const i of bare) shade[i] = median; // erased old nose around the new one: plain skin
+  const soft = blur(shade, side, front ? Math.max(1, Math.round(0.016 * edit.L)) : 1);
+  if (front) { // more depth, and the shadow the new nose casts just under itself
+    const cover = new Float32Array(N).fill(1);
+    for (const i of bare) cover[i] = 0;
+    const drop = Math.round(0.07 * edit.L) * side;
+    const cast = blur(cover.map((v, i) => (i >= drop ? cover[i - drop] : 0)), side, Math.max(1, Math.round(0.025 * edit.L)));
+    for (let i = 0; i < N; i++) soft[i] = median * (soft[i] / median) ** 1.35 * (1 - 0.3 * cast[i] * (1 - cover[i]));
+  }
   const r = (k) => Math.max(1, Math.round(k * edit.L));
   // the mask pulled in a little, then feathered
-  const alpha = blur(blur(mask, side, 2).map((v) => (v > 0.99 ? 1 : 0)), side, r(0.02));
+  const alpha = blur(blur(mask, side, 2).map((v) => (v > 0.99 ? 1 : 0)), side, r(front ? 0.035 : 0.02));
+  // front: the skin colour comes only from around the nose, so nothing of the old nose shows through
+  const around = front ? mask.map((v) => 1 - v) : null;
+  const weight = around && blur(around, side, r(0.13));
   const out = [0, 1, 2].map((ch) => {
     const lin = new Float32Array(N);
     for (let i = 0; i < N; i++) lin[i] = (d[i * 4 + ch] / 255) ** 2.2;
-    const base = blur(lin, side, r(0.085)), fine = blur(lin, side, r(0.012));
+    const fine = blur(lin, side, r(0.012));
+    let base = blur(lin, side, r(0.085));
+    if (front) {
+      const skin = blur(lin.map((v, i) => v * around[i]), side, r(0.13));
+      base = base.map((v, i) => (weight[i] > 0.02 ? skin[i] / weight[i] : v));
+    }
     for (let i = 0; i < N; i++) {
       const grain = Math.min(Math.max(lin[i] / Math.max(fine[i], 1e-4), 0.9), 1.1);
-      const painted = base[i] * (soft[i] / median) * grain, a = alpha[i] * 0.85;
+      const painted = base[i] * (soft[i] / median) * grain, a = alpha[i] * (front ? 0.96 : 0.85);
       lin[i] = a * painted + (1 - a) * lin[i];
     }
     return lin;
@@ -275,8 +340,10 @@ function guide(edit, photo, mask) {
     const ld = l.getImageData(0, 0, side, side).data, hole = new Float32Array(N);
     for (let i = 0; i < N; i++) hole[i] = ld[i * 4 + 3] / 255;
     const h = blur(hole, side, Math.max(1, Math.round(edit.nostrils.blur)));
-    for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) d[i * 4 + ch] = d[i * 4 + ch] * (1 - 0.9 * h[i]) + colour[ch] * 0.9 * h[i];
+    for (let i = 0; i < N; i++) h[i] = Math.min(1, h[i] * 1.5); // the openings stay dark after the blur
+    for (let i = 0; i < N; i++) for (let ch = 0; ch < 3; ch++) d[i * 4 + ch] = d[i * 4 + ch] * (1 - 0.9 * h[i]) + 0.75 * colour[ch] * 0.9 * h[i];
   }
+  if (front) edit.painted = true;
   const result = canvas(side, side);
   ctx2d(result).putImageData(img, 0, 0);
   return result;
@@ -400,16 +467,21 @@ function focus() {
   return { x: Math.min(Math.max(e.box.x + e.box.w / 2 - w / 2, 0), p.width - w), y: Math.min(Math.max(e.box.y + e.box.h / 2 - h / 2, 0), p.height - h), w, h };
 }
 
+const noseId = () => `${state.gender}_${state.form}`;
+
 function draw() {
   const view = $('view');
-  $('empty').hidden = !!state.photo;
-  view.hidden = !state.photo;
+  $('empty').hidden = !!state.photo || state.live;
+  view.hidden = !state.photo || state.live;
+  $('liveBox').hidden = !state.live;
+  $('startLive').hidden = state.live || state.view !== 'front';
+  $('generate').hidden = state.live;
   const result = state.ai[key()];
   $('generate').disabled = !state.edit || state.busy;
   $('generate').textContent = state.busy ? 'در حال ساخت…' : result ? 'ساخت دوباره' : 'ساخت عکس واقعی با هوش مصنوعی';
   $('compare').hidden = !result;
-  $('save').hidden = !state.edit;
-  if (!state.photo) return;
+  $('save').hidden = !state.edit || state.live;
+  if (!state.photo || state.live) return;
   const f = focus();
   view.width = f.w;
   view.height = f.h;
@@ -455,7 +527,39 @@ for (const type of ['pointerup', 'pointercancel']) $('view').addEventListener(ty
   draw();
 });
 
+function closeLive() {
+  stopLive();
+  state.live = false;
+}
+
+export async function live(still) {
+  if (state.busy) return;
+  state.live = true;
+  draw();
+  status('در حال روشن کردن دوربین…');
+  try {
+    await startLive($('live'), noseId, ({ face, turned, fps }) => status(
+      !face ? 'صورت خود را جلوی دوربین بگیرید.' : turned ? 'برای نیم‌رخ، برگه‌ی «نیم‌رخ» را بزنید و عکس بدهید.' : `زنده · ${fps} فریم در ثانیه`, !face || turned), still);
+  } catch (e) {
+    console.error(e);
+    closeLive();
+    draw();
+    status('دوربین زنده روشن نشد: ' + e.message, true);
+  }
+}
+
+$('startLive').addEventListener('click', () => live());
+$('shutter').addEventListener('click', () => {
+  const shot = capture(noseId);
+  if (!shot) return status('صورت را روبه‌رو یا کمی چرخیده نگه دارید.', true);
+  closeLive();
+  Object.assign(state, { photo: shot.photo, edit: shot.edit, analysis: null, ai: {}, showPreview: false });
+  draw();
+  generate();
+});
+
 export async function load(url) {
+  closeLive();
   const image = await loadImage(url);
   const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
   const photo = canvas(Math.round(image.width * scale), Math.round(image.height * scale));
@@ -472,7 +576,9 @@ for (const group of document.querySelectorAll('[data-group]')) group.addEventLis
   for (const b of group.children) b.classList.toggle('on', b.dataset.value === value);
   if (name === 'compare') { state.showPreview = value === 'preview'; return draw(); }
   state[name] = value;
-  if (name === 'view') { if (state.photo) analyse(); } else render();
+  if (name === 'view') { closeLive(); draw(); if (state.photo && !state.edit?.live) analyse(); else if (value === 'profile') { state.photo = state.edit = null; draw(); } }
+  else if (state.edit?.live) live(); // another nose on a captured frame: back to the camera
+  else render();
 });
 $('generate').addEventListener('click', generate);
 $('save').addEventListener('click', async () => {
