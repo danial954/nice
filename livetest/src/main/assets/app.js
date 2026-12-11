@@ -1,4 +1,5 @@
-// Form test: the face mesh taken from the camera, with the library nose joined onto it, as one plain 3D shape.
+// Form test: the face mesh taken from the camera as one plain 3D shape, with its nose cut out and a library
+// nose stitched into the hole (data from tools/lab/nose_library/stitch_face.py).
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const NOSES = { man_natural: 'مرد طبیعی', man_fancy: 'مرد فانتزی', woman_natural: 'زن طبیعی', woman_fancy: 'زن فانتزی' };
 const $ = (id) => document.getElementById(id);
@@ -47,7 +48,6 @@ const norm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const frame = (up, right) => { const y = norm(up); const x = norm(sub(right, y.map((v) => v * dot(right, y)))); return [x, y, cross(x, y)]; };
 const toFrame = (f, v) => [dot(f[0], v), dot(f[1], v), dot(f[2], v)];
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // A drawable whose vertices (position, normal) are rewritten when the geometry changes.
 function drawable(indices) {
@@ -65,19 +65,32 @@ function drawable(indices) {
 }
 
 let current = 'man_natural';
-const meshes = {};
-async function loadMesh(id) {
-  const meta = await (await fetch(`${id}_mesh.json`)).json();
-  const data = await (await fetch(`${id}_mesh.bin`)).arrayBuffer();
-  const raw = new Float32Array(data, 0, meta.vertices * 7);
-  const indices = new Uint16Array(data, meta.vertices * 28, meta.indices);
-  meshes[id] = { ...meta, raw, shape: drawable(indices), out: new Float32Array(meta.vertices * 6) };
+let stitch = null; // the stitched face: triangles, rim landmarks, patch weights and one nose shape per style
+
+async function loadStitch() {
+  const meta = await (await fetch('stitch.json')).json();
+  const data = new Float32Array(await (await fetch('stitch.bin')).arrayBuffer());
+  const n = meta.patch, noses = {};
+  let at = n * meta.rim.length;
+  for (const id of meta.noses) {
+    noses[id] = { lift: data.subarray(at, at + n * 3), amount: data.subarray(at + n * 3, at + n * 4) };
+    at += n * 4;
+  }
+  const mesh = (triangles, count) => {
+    const indices = new Uint16Array(triangles.flat());
+    return { indices, points: new Float32Array(count * 3), out: new Float32Array(count * 6), shape: drawable(indices) };
+  };
+  // most weights are zero: keep only the others, as (landmark, weight) pairs per vertex
+  const rows = Array.from({ length: n }, (_, k) => meta.rim.flatMap((landmark, j) => {
+    const w = data[k * meta.rim.length + j];
+    return Math.abs(w) > 1e-4 ? [landmark, w] : [];
+  }));
+  stitch = { ...meta, noses, rows, joined: mesh(meta.triangles, 468 + n), own: mesh(meta.original, 468) };
 }
 
 let face = null;      // smoothed face points in the head's own frame, unit = nasion to subnasale
 let headRot = null;   // rows: head right, up, forward in camera space
 let frozen = false, original = false, yaw = 0, pitch = 0, dirty = true;
-let triangles = [], neighbours = [], faceShape = null;
 
 function readFace(lm, W, H) {
   const p = lm.slice(0, 468).map((v) => [v.x * W, -v.y * H, -v.z * W]);
@@ -89,80 +102,54 @@ function readFace(lm, W, H) {
   dirty = true;
 }
 
-// The face without its own nose: depth inside the nose area is stretched smoothly between its surroundings.
-function withoutNose() {
-  const P = face.map((v) => v.slice());
-  const inside = [];
-  P.forEach((v, i) => {
-    const t = -v[1]; // 0 at the nasion, 1 under the nose
-    if (i !== 168 && i !== 6 && t > 0.08 && t < 1.04 && Math.abs(v[0]) < 0.2 + 0.28 * t && v[2] > -0.5) inside.push(i);
-  });
-  for (let k = 0; k < 80; k++) {
-    for (const i of inside) {
-      let z = 0;
-      for (const j of neighbours[i]) z += P[j][2];
-      if (neighbours[i].length) P[i][2] = z / neighbours[i].length;
-    }
-  }
-  return P;
-}
-
-function normals(P) {
-  const N = P.map(() => [0, 0, 0]);
-  for (const t of triangles) {
-    const [a, b, c] = t.map((i) => P[i]);
-    let n = cross(sub(b, a), sub(c, a));
-    if (dot(n, [a[0], a[1] + 0.5, a[2] + 2.5]) < 0) n = n.map((v) => -v); // outward from inside the head
-    for (const i of t) for (let j = 0; j < 3; j++) N[i][j] += n[j];
-  }
-  return N.map(norm);
-}
-
-// Front-most face surface at (x, y): depth and normal.
-function surface(P, N, near, x, y) {
-  let best = null;
-  for (const [i, j, k] of near) {
-    const a = P[i], b = P[j], c = P[k];
-    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
-    if (Math.abs(d) < 1e-9) continue;
-    const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d;
-    const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d;
-    const w = 1 - u - v;
-    if (u < -1e-3 || v < -1e-3 || w < -1e-3) continue;
-    const z = u * a[2] + v * b[2] + w * c[2];
-    if (!best || z > best.z) best = { z, n: [0, 1, 2].map((m) => u * N[i][m] + v * N[j][m] + w * N[k][m]) };
-  }
-  return best;
-}
-
 const value = (id) => Number($(id).value) / 100;
 
-function build() {
-  const P = original ? face : withoutNose();
-  const N = normals(P);
-  faceShape.set(new Float32Array(P.flatMap((v, i) => [...v, ...N[i]])));
-  if (original) return;
-  const m = meshes[current];
-  const up = sub(m.nasion, m.subnasale), model = frame(up, [1, 0, 0]);
-  const k = value('size') / Math.hypot(...up), stretch = [k * value('width'), k, k];
-  const near = triangles.filter((t) => t.some((i) => Math.abs(P[i][0]) < 0.9 && P[i][1] > -1.5 && P[i][1] < 0.4));
-  for (let i = 0; i < m.vertices; i++) {
-    const r = m.raw.subarray(i * 7, i * 7 + 7);
-    const p = toFrame(model, sub(r, m.nasion)).map((v, j) => v * stretch[j]);
-    let n = norm(toFrame(model, [r[3], r[4], r[5]]).map((v, j) => v / stretch[j]));
-    p[1] += value('up');
-    p[2] += value('forward');
-    // the rim of the new nose lies exactly on the face, so both read as one surface
-    const a = smooth(0.02, 0.6, r[6]);
-    const s = a < 1 ? surface(P, N, near, p[0], p[1]) : null;
-    if (s) {
-      p[2] = s.z + 0.006 + a * (p[2] - s.z - 0.006);
-      n = norm(n.map((v, j) => s.n[j] + a * (v - s.n[j])));
-    }
-    m.out.set(p, i * 6);
-    m.out.set(n, i * 6 + 3);
+// smooth vertex normals; the triangles are wound consistently, outward
+function shade(mesh, rimEdge) {
+  const { indices, points: p, out } = mesh;
+  const N = new Float32Array(p.length);
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t] * 3, b = indices[t + 1] * 3, c = indices[t + 2] * 3;
+    const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const i of [a, b, c]) { N[i] += x; N[i + 1] += y; N[i + 2] += z; }
   }
-  m.shape.set(m.out);
+  const unit = (i) => { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; for (let j = 0; j < 3; j++) N[i + j] /= l; };
+  for (let i = 0; i < p.length; i += 3) unit(i);
+  // vertices on the seam take their normal from the two landmarks they lie between
+  for (const [v, a, b, w] of rimEdge) {
+    for (let j = 0; j < 3; j++) N[v * 3 + j] = w * N[a * 3 + j] + (1 - w) * N[b * 3 + j];
+    unit(v * 3);
+  }
+  for (let i = 0; i < p.length; i += 3) {
+    out.set(p.subarray(i, i + 3), i * 2);
+    out.set(N.subarray(i, i + 3), i * 2 + 3);
+  }
+  mesh.shape.set(out);
+}
+
+function build() {
+  const mesh = original ? stitch.own : stitch.joined;
+  const p = mesh.points;
+  face.forEach((v, i) => p.set(v, i * 3));
+  if (!original) {
+    const { patch, rows } = stitch, nose = stitch.noses[current];
+    const size = value('size'), width = value('width'), up = value('up'), forward = value('forward');
+    for (let k = 0; k < patch; k++) {
+      let x = 0, y = 0, z = 0;
+      for (let j = 0, row = rows[k]; j < row.length; j += 2) {
+        const v = face[row[j]], w = row[j + 1];
+        x += w * v[0]; y += w * v[1]; z += w * v[2];
+      }
+      // the sliders act fully on the nose and not at all on the seam
+      const a = nose.amount[k], grow = 1 + (size - 1) * a;
+      p[(468 + k) * 3] = x * grow * (1 + (width - 1) * a);
+      p[(468 + k) * 3 + 1] = -0.65 + (y + 0.65) * grow + nose.lift[k * 3 + 1] * size + up * a;
+      p[(468 + k) * 3 + 2] = z + nose.lift[k * 3 + 2] * size + forward * a;
+    }
+  }
+  shade(mesh, original ? [] : stitch.rimEdge);
 }
 
 for (const [id, name] of Object.entries(NOSES)) {
@@ -209,21 +196,10 @@ function viewMatrix() {
 
 async function start() {
   const shader = program(VS, FS);
-  await Promise.all(Object.keys(NOSES).map(loadMesh));
+  await loadStitch();
   const vision = await import(`${CDN}/vision_bundle.mjs`);
   const files = await vision.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const landmarker = await vision.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: 'face_landmarker.task', delegate: 'GPU' }, runningMode: 'VIDEO', numFaces: 1 });
-  // the tesselation is a list of edges, three per triangle
-  const edges = vision.FaceLandmarker.FACE_LANDMARKS_TESSELATION;
-  const links = Array.from({ length: 468 }, () => new Set());
-  for (let i = 0; i + 2 < edges.length; i += 3) {
-    const t = [...new Set(edges.slice(i, i + 3).flatMap((e) => [e.start, e.end]))];
-    if (t.length !== 3) continue;
-    triangles.push(t);
-    for (const a of t) for (const b of t) if (a !== b) links[a].add(b);
-  }
-  neighbours = links.map((s) => [...s]);
-  faceShape = drawable(new Uint16Array(triangles.flat()));
   const still = new URLSearchParams(location.search).get('still'); // a photo instead of the camera, for testing
   let source;
   if (still) {
@@ -258,8 +234,7 @@ async function start() {
     gl.uniformMatrix3fv(gl.getUniformLocation(shader, 'uRot'), false, viewMatrix());
     gl.uniform2f(gl.getUniformLocation(shader, 'uScale'), s * h / w, s);
     gl.enable(gl.DEPTH_TEST);
-    faceShape.draw();
-    if (!original) meshes[current].shape.draw();
+    (original ? stitch.own : stitch.joined).shape.draw();
   };
   tick();
 }
