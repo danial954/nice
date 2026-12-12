@@ -38,7 +38,7 @@ LEVELS = 3
 TILT = np.radians(25)  # the nose is raised along a direction tipped down, so its underside exists
 D = np.array([0, -np.sin(TILT), np.cos(TILT)])
 UP = np.array([0, np.cos(TILT), np.sin(TILT)])
-FLOOR = 0.03
+FLOOR = 0.05
 RES = 0.008  # height-map cell
 
 
