@@ -39,6 +39,7 @@ TILT = np.radians(25)  # the nose is raised along a direction tipped down, so it
 D = np.array([0, -np.sin(TILT), np.cos(TILT)])
 UP = np.array([0, np.cos(TILT), np.sin(TILT)])
 FLOOR = 0.05
+RISE = (0.03, 0.12)  # how far the own face stands out of the membrane: below = keep own face, above = old nose
 RES = 0.008  # height-map cell
 
 
@@ -260,7 +261,16 @@ def main(src, assets):
     solve = splu(Q[free][:, free].tocsc()).solve
     Qb = Q[free][:, fixed]
     W[free] = solve(-(Qb @ W[fixed]))
+    # the membrane is only for where the old nose stood: around it (upper lip, alar base, cheeks) the
+    # person's own face is kept, otherwise the membrane sits below it and leaves a crater around the nose
+    rise = ((own @ C) - (W @ C)) @ D
+    keep = np.zeros(n)
+    keep[free] = smooth(RISE[0], RISE[1], rise[free])
+    for _ in range(6):
+        keep[free] = (0.5 * keep + 0.5 * (mean @ keep))[free]
+    W[free] = own[free] + keep[free, None] * (W[free] - own[free])
     M = W @ C
+    kept = np.maximum((1 - keep) * rise, 0)  # how much of the own face stands above the membrane
 
     rim_points = M[np.intersect1d(tris[in_hole], fixed)]
     dist = np.min(np.linalg.norm(M[free][:, None, :2] - rim_points[None, :, :2], axis=2), axis=1)
@@ -278,7 +288,7 @@ def main(src, assets):
         near = smooth(0.0, 0.55, sample(cv2.GaussianBlur(m, (0, 0), 0.05 / RES), M))
         lift *= near * smooth(-1.18, -0.98, M[:, 1])
         print(nid, "min lift", round(float(lift.min()), 3))
-        lift = np.maximum(lift, -FLOOR)  # the nose may hollow out its nostrils, but not dig into the cheeks and lip
+        lift = np.maximum(lift, -FLOOR - near * kept)  # the new nose may cut away the old nose base, not the cheeks and lip
         for _ in range(8):  # take the stair-steps out
             lift[free] = (0.5 * lift + 0.5 * (mean @ lift))[free]
         offset = lift[:, None] * D
