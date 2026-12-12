@@ -39,7 +39,7 @@ TILT = np.radians(25)  # the nose is raised along a direction tipped down, so it
 D = np.array([0, -np.sin(TILT), np.cos(TILT)])
 UP = np.array([0, np.cos(TILT), np.sin(TILT)])
 FLOOR = 0.05
-RISE = (0.10, 0.25)  # how far the own face stands out of the membrane: below = keep own face, above = old nose
+FOOT = 0.35  # footprint weight above which a vertex belongs to the old nose and is replaced
 RES = 0.008  # height-map cell
 
 
@@ -251,9 +251,18 @@ def main(src, assets):
     deg = np.asarray(A.sum(1)).ravel()
     mean = sparse.diags(1 / deg) @ A
 
-    outside = np.zeros(n, bool)
-    outside[tris[~in_hole].ravel()] = True
-    free = np.flatnonzero(~outside)
+    # the membrane replaces the whole footprint of the old nose; everything else, in the hole too (upper lip,
+    # cheeks), stays the person's own face and is held fixed, so the membrane meets it with the same height and
+    # slope - no crossfade, which is what dug a groove under the nose
+    P0 = own @ C
+    tt = -P0[:, 1]
+    half = 0.12 + 0.30 * np.clip(tt, 0, 1)
+    foot = (1 - smooth(half - 0.04, half + 0.10, np.abs(P0[:, 0]))) * (1 - smooth(0.92, 1.10, tt))
+    inner = np.zeros(n, bool)
+    inner[tris[in_hole].ravel()] = True
+    inner &= foot > FOOT
+    outside = ~inner
+    free = np.flatnonzero(inner)
     fixed = np.flatnonzero(outside)
     # biharmonic membrane: continues the surrounding surface into the hole with the same slope (no crease)
     K = sparse.diags(deg) - A
@@ -261,22 +270,9 @@ def main(src, assets):
     solve = splu(Q[free][:, free].tocsc()).solve
     Qb = Q[free][:, fixed]
     W[free] = solve(-(Qb @ W[fixed]))
-    # the membrane replaces the whole footprint of the old nose (so no old tip / columella shows below the new
-    # nose); outside it (upper lip, cheeks) the person's own face is kept, so there is no crater around the nose
-    P0 = own @ C
-    tt = -P0[:, 1]
-    half = 0.12 + 0.30 * np.clip(tt, 0, 1)
-    foot = (1 - smooth(half - 0.04, half + 0.10, np.abs(P0[:, 0]))) * (1 - smooth(0.92, 1.10, tt))
-    rise = (P0 - (W @ C)) @ D
-    keep = np.zeros(n)
-    keep[free] = np.maximum(foot, smooth(RISE[0], RISE[1], rise))[free]
-    for _ in range(10):
-        keep[free] = (0.5 * keep + 0.5 * (mean @ keep))[free]
-    W[free] = own[free] + keep[free, None] * (W[free] - own[free])
     M = W @ C
-    kept = np.maximum((1 - keep) * rise, 0)  # how much of the own face stands above the membrane
 
-    rim_points = M[np.intersect1d(tris[in_hole], fixed)]
+    rim_points = M[np.unique(A[free].indices)[~inner[np.unique(A[free].indices)]]]
     dist = np.min(np.linalg.norm(M[free][:, None, :2] - rim_points[None, :, :2], axis=2), axis=1)
 
     noses, shadows = [], [cavity(own @ C, tris, mean)]
@@ -292,7 +288,7 @@ def main(src, assets):
         near = smooth(0.0, 0.55, sample(cv2.GaussianBlur(m, (0, 0), 0.05 / RES), M))
         lift *= near * smooth(-1.18, -0.98, M[:, 1])
         print(nid, "min lift", round(float(lift.min()), 3))
-        lift = np.maximum(lift, -FLOOR - near * kept)  # the new nose may cut away the old nose base, not the cheeks and lip
+        lift = np.maximum(lift, -FLOOR)  # the nose may hollow out its nostrils, but not dig into the cheeks and lip
         for _ in range(8):  # take the stair-steps out
             lift[free] = (0.5 * lift + 0.5 * (mean @ lift))[free]
         offset = lift[:, None] * D
