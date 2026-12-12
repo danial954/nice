@@ -6,12 +6,16 @@ Usage (repo root, lab venv):
 Works in the head frame the app uses: origin at the nasion (landmark 168), y up to it from the
 subnasale (2), x to the viewer's right, unit = that distance.
 
-The hole is refilled with a dense patch whose vertices are fixed mixtures of the rim landmarks (a
-smooth membrane over the hole, so nothing depends on the person's own nose) plus a per-style offset
-that raises the library nose out of it (Poisson cloning: zero at the rim, so there is no seam).
+The whole face is Loop-subdivided, so it is smooth rather than faceted. The hole is refilled with a
+biharmonic membrane (continues the surrounding surface with the same slope, so nothing depends on the
+person's own nose) plus a per-style offset that raises the library nose out of it.
 
-stitch.json  rim landmark ids, patch size, triangles (0..467 landmarks, 468.. patch), rim-edge vertices
-stitch.bin   float32: weights (patch x rim), then per nose offsets (patch x 3) and nose-ness (patch)
+Add a third argument (an .npz path) to also save the canonical shapes for a quick look.
+
+stitch.json  vertex and index counts, nose ids, size of the two weight tables
+stitch.bin   triangles (uint16); for "own face" then "stitched face": entries per vertex (uint16),
+             landmark ids (uint16), weights (float32); own cavity shade; then per nose offsets
+             (vertices x 3), slider amount and cavity shade. Arrays are padded to 4 bytes.
 """
 import json
 import os
@@ -20,6 +24,8 @@ import zipfile
 
 import cv2
 import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import splu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -138,6 +144,94 @@ def sample(img, P):
     return cv2.remap(img, x[None], y[None], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[0]
 
 
+def loop_subdivide(W, T):
+    """One Loop step on weights W (vertices x 468)."""
+    edges = {}
+    for a, b, c in T:
+        for u, v, o in ((a, b, c), (b, c, a), (c, a, b)):
+            edges.setdefault((min(u, v), max(u, v)), []).append(o)
+    sharp = {e for e, o in edges.items() if len(o) != 2}
+    n = W.shape[0]
+    links = [set() for _ in range(n)]
+    along = [[] for _ in range(n)]
+    for u, v in edges:
+        links[u].add(v)
+        links[v].add(u)
+        if (u, v) in sharp:
+            along[u].append(v)
+            along[v].append(u)
+    rows, cols, vals = [], [], []
+
+    def put(r, pairs):
+        for c, x in pairs:
+            rows.append(r)
+            cols.append(c)
+            vals.append(x)
+
+    for v in range(n):
+        if len(along[v]) == 2:
+            put(v, [(v, 0.75)] + [(u, 0.125) for u in along[v]])
+        elif along[v] or not links[v]:
+            put(v, [(v, 1.0)])
+        else:
+            k = len(links[v])
+            beta = (0.625 - (0.375 + 0.25 * np.cos(2 * np.pi / k)) ** 2) / k
+            put(v, [(v, 1 - k * beta)] + [(u, beta) for u in links[v]])
+    mids = {}
+    for i, (e, opposite) in enumerate(edges.items()):
+        m = mids[e] = n + i
+        u, v = e
+        if e in sharp:
+            put(m, [(u, 0.5), (v, 0.5)])
+        else:
+            put(m, [(u, 0.375), (v, 0.375)] + [(o, 0.125) for o in opposite])
+    S = sparse.csr_matrix((vals, (rows, cols)), (n + len(edges), n))
+    new = []
+    for a, b, c in T:
+        ab, bc, ca = (mids[(min(u, v), max(u, v))] for u, v in ((a, b), (b, c), (c, a)))
+        new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+    return S @ W, new
+
+
+def subdivide(T):
+    W, tris = sparse.identity(468, format="csr"), [tuple(map(int, t)) for t in T]
+    for _ in range(LEVELS):
+        W, tris = loop_subdivide(W, tris)
+    return W.toarray(), np.array(tris)
+
+
+def adjacency(T, n):
+    i = np.concatenate([T.ravel(), T[:, [1, 2, 0]].ravel()])
+    j = np.concatenate([T[:, [1, 2, 0]].ravel(), T.ravel()])
+    A = sparse.csr_matrix((np.ones(len(i)), (i, j)), (n, n))
+    A.data[:] = 1
+    return A
+
+
+def cavity(P, T, mean):
+    """Soft shadow in hollows: how far each point lies below its smoothed surroundings."""
+    face = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    N = np.zeros_like(P)
+    for k in range(3):
+        np.add.at(N, T[:, k], face)
+    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-12
+    Q = P.copy()
+    for _ in range(40):
+        Q = mean @ Q
+    c = ((Q - P) * N).sum(1)
+    for _ in range(4):
+        c = 0.5 * c + 0.5 * (mean @ c)
+    return 1 - 0.3 * smooth(0.006, 0.06, c)
+
+
+def table(W):
+    """Sparse weights as (entries per vertex, landmark ids, weights); tiny ones dropped, rows sum to 1."""
+    W = np.where(np.abs(W) > 1e-3, W, 0)
+    W /= W.sum(1, keepdims=True)
+    r, c = np.nonzero(W)
+    return np.bincount(r, minlength=len(W)).astype("<u2"), c.astype("<u2"), W[r, c].astype("<f4")
+
+
 def main(src, assets):
     C, T = canonical(os.path.join(assets, "face_landmarker.task"))
     C = (C - C[168]) @ frame(C[168] - C[2], C[263] - C[33]).T / np.linalg.norm(C[168] - C[2])
@@ -145,117 +239,65 @@ def main(src, assets):
     inside = (t > 0.05) & (t < 1.12) & (np.abs(C[:, 0]) < 0.14 + 0.44 * np.clip(t, 0, 1)) & (C[:, 2] > -0.6)
     hole = inside[T].any(1)
 
-    edges = {}
-    for tri in T[hole]:
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            e = tuple(sorted((int(tri[a]), int(tri[b]))))
-            edges[e] = edges.get(e, 0) + 1
-    border = {e for e, n in edges.items() if n == 1}
-    rim = sorted({i for e in border for i in e})
-    assert len(rim) == len(border), "the hole's rim is not one simple loop"
+    own, tris = subdivide(T)
+    # outside the hole the stitched face is the same smooth surface; the hole is replaced below
+    W = own.copy()
+    in_hole = np.repeat(hole, 4 ** LEVELS)  # the four children of a triangle stay together, in order
+    n = len(W)
+    assert n < 65536
+    A = adjacency(tris, n)
+    deg = np.asarray(A.sum(1)).ravel()
+    mean = sparse.diags(1 / deg) @ A
 
-    # dense vertices: each remembers its mixture of original vertices
-    mix = {int(i): {int(i): 1.0} for i in np.unique(T[hole])}
-    tris = [tuple(map(int, tri)) for tri in T[hole]]
-    next_id = 468
-    for _ in range(LEVELS):
-        mids, new, new_border = {}, [], set()
+    outside = np.zeros(n, bool)
+    outside[tris[~in_hole].ravel()] = True
+    free = np.flatnonzero(~outside)
+    fixed = np.flatnonzero(outside)
+    # biharmonic membrane: continues the surrounding surface into the hole with the same slope (no crease)
+    K = sparse.diags(deg) - A
+    Q = (K.T @ sparse.diags(1 / deg) @ K).tocsr()
+    solve = splu(Q[free][:, free].tocsc()).solve
+    Qb = Q[free][:, fixed]
+    W[free] = solve(-(Qb @ W[fixed]))
+    M = W @ C
 
-        def mid(a, b):
-            nonlocal next_id
-            e = tuple(sorted((a, b)))
-            if e not in mids:
-                m = {}
-                for v in e:
-                    for k, x in mix[v].items():
-                        m[k] = m.get(k, 0) + x / 2
-                mix[next_id] = m
-                mids[e] = next_id
-                if e in border:
-                    new_border.update({tuple(sorted((a, next_id))), tuple(sorted((b, next_id)))})
-                next_id += 1
-            return mids[e]
+    rim_points = M[np.intersect1d(tris[in_hole], fixed)]
+    dist = np.min(np.linalg.norm(M[free][:, None, :2] - rim_points[None, :, :2], axis=2), axis=1)
 
-        for a, b, c in tris:
-            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
-            new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-        tris, border = new, new_border
-
-    ids = sorted({i for tri in tris for i in tri})
-    at = {v: n for n, v in enumerate(ids)}
-    on_rim = np.zeros(len(ids), bool)
-    for e in border:
-        on_rim[[at[e[0]], at[e[1]]]] = True
-    links = [set() for _ in ids]
-    for tri in tris:
-        for a in tri:
-            links[at[a]].update(at[b] for b in tri if b != a)
-
-    # membrane: rim vertices keep their mixture, the rest are the average of their neighbours
-    col = {v: n for n, v in enumerate(rim)}
-    W = np.zeros((len(ids), len(rim)))
-    for n, v in enumerate(ids):
-        if on_rim[n]:
-            for k, x in mix[v].items():
-                W[n, col[k]] = x
-    free = np.flatnonzero(~on_rim)
-    slot = {n: i for i, n in enumerate(free)}
-    A = np.eye(len(free))
-    B = np.zeros((len(free), len(rim)))
-    for i, n in enumerate(free):
-        for j in links[n]:
-            if on_rim[j]:
-                B[i] += W[j] / len(links[n])
-            else:
-                A[i, slot[j]] -= 1 / len(links[n])
-    W[free] = np.linalg.solve(A, B)
-    M = W @ C[rim]  # the membrane: no trace of the person's own nose
-
-    dist = np.min(np.linalg.norm(M[:, None, :2] - M[on_rim][None, :, :2], axis=2), axis=1)
-    # spreads values given on the rim smoothly over the whole patch
-    edge = np.flatnonzero(on_rim)
-    G = np.zeros((len(free), len(edge)))
-    for i, n in enumerate(free):
-        for k, j in enumerate(edge):
-            if j in links[n]:
-                G[i, k] = 1 / len(links[n])
-    spread = np.zeros((len(ids), len(edge)))
-    spread[edge] = np.eye(len(edge))
-    spread[free] = np.linalg.solve(A, G)
-
-    # patch vertices = all dense vertices except the rim landmarks themselves
-    patch = [n for n, v in enumerate(ids) if v not in col]
-    out_id = {ids[n]: 468 + i for i, n in enumerate(patch)}
-    out_id.update({v: v for v in rim})
-    triangles = [list(map(int, tri)) for tri in T[~hole]] + [[out_id[i] for i in tri] for tri in tris]
-    rim_edge = []
-    for n in patch:
-        if on_rim[n]:
-            (a, wa), (b, _) = list(mix[ids[n]].items())
-            rim_edge.append([out_id[ids[n]], a, b, wa])
-
-    data = [W[patch]]
+    noses, shadows = [], [cavity(own @ C, tris, mean)]
     for nid, fname in NOSES.items():
         h, m = height_map(os.path.join(src, fname))
-        a = smooth(0.0, 0.85, sample(m, M)) * smooth(0.0, 0.16, dist)  # how much the sliders move a vertex
-        # seamless (Poisson) cloning: keep the library nose's curvature, make it meet the face at the rim
+        amount = np.zeros(n)
+        amount[free] = smooth(0.0, 0.85, sample(m, M[free])) * smooth(0.0, 0.16, dist)
+        # seamless cloning: keep the library nose's curvature, meet the face in both height and slope
         e = sample(h, M) - M @ D
-        lift = e - spread @ e[edge]
+        lift = np.zeros(n)
+        lift[free] = e[free] - solve(-(Qb @ e[fixed]))
         # only the nose is taken over: not the library head's lips or cheek folds
         near = smooth(0.0, 0.55, sample(cv2.GaussianBlur(m, (0, 0), 0.05 / RES), M))
         lift *= near * smooth(-1.18, -0.98, M[:, 1])
-        for _ in range(6):  # take the stair-steps out
-            lift = np.array([lift[n] if on_rim[n] else 0.5 * lift[n] + 0.5 * np.mean(lift[list(links[n])])
-                             for n in range(len(ids))])
-        data += [(lift[:, None] * D)[patch], a[patch][:, None]]
+        for _ in range(8):  # take the stair-steps out
+            lift[free] = (0.5 * lift + 0.5 * (mean @ lift))[free]
+        offset = lift[:, None] * D
+        noses.append((offset, amount))
+        shadows.append(cavity(M + offset, tris, mean))
         print(nid, "max lift", round(float(lift.max()), 3))
 
+    tables = [table(own), table(W)]
+    parts = [tris.astype("<u2").ravel()] + [p for tb in tables for p in tb]
+    parts.append(shadows[0].astype("<f4"))
+    for (offset, amount), ao in zip(noses, shadows[1:]):
+        parts += [offset.astype("<f4").ravel(), amount.astype("<f4"), ao.astype("<f4")]
     with open(os.path.join(assets, "stitch.bin"), "wb") as f:
-        f.write(np.concatenate([d.ravel() for d in data]).astype("<f4").tobytes())
+        for p in parts:  # every array starts on a 4-byte boundary
+            f.write(p.tobytes() + b"\0" * (-p.nbytes % 4))
     with open(os.path.join(assets, "stitch.json"), "w") as f:
-        json.dump({"rim": rim, "patch": len(patch), "noses": list(NOSES), "triangles": triangles,
-                   "original": [list(map(int, tri)) for tri in T], "rimEdge": rim_edge}, f, separators=(",", ":"))
-    print("rim", len(rim), "patch", len(patch), "triangles", len(triangles))
+        json.dump({"vertices": n, "indices": tris.size, "noses": list(NOSES),
+                   "entries": [len(tb[1]) for tb in tables]}, f)
+    if len(sys.argv) > 3:  # canonical shapes, for a quick look without a phone
+        np.savez(sys.argv[3], tris=tris, own=own @ C, ao=np.array(shadows),
+                 joined=np.array([M + o for o, _ in noses]))
+    print("vertices", n, "triangles", len(tris), "entries", [len(tb[1]) for tb in tables])
 
 
 if __name__ == "__main__":
