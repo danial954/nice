@@ -39,7 +39,7 @@ TILT = np.radians(25)  # the nose is raised along a direction tipped down, so it
 D = np.array([0, -np.sin(TILT), np.cos(TILT)])
 UP = np.array([0, np.cos(TILT), np.sin(TILT)])
 FLOOR = 0.05
-RISE = (0.03, 0.12)  # how far the own face stands out of the membrane: below = keep own face, above = old nose
+RISE = (0.10, 0.25)  # how far the own face stands out of the membrane: below = keep own face, above = old nose
 RES = 0.008  # height-map cell
 
 
@@ -261,12 +261,16 @@ def main(src, assets):
     solve = splu(Q[free][:, free].tocsc()).solve
     Qb = Q[free][:, fixed]
     W[free] = solve(-(Qb @ W[fixed]))
-    # the membrane is only for where the old nose stood: around it (upper lip, alar base, cheeks) the
-    # person's own face is kept, otherwise the membrane sits below it and leaves a crater around the nose
-    rise = ((own @ C) - (W @ C)) @ D
+    # the membrane replaces the whole footprint of the old nose (so no old tip / columella shows below the new
+    # nose); outside it (upper lip, cheeks) the person's own face is kept, so there is no crater around the nose
+    P0 = own @ C
+    tt = -P0[:, 1]
+    half = 0.12 + 0.30 * np.clip(tt, 0, 1)
+    foot = (1 - smooth(half - 0.04, half + 0.10, np.abs(P0[:, 0]))) * (1 - smooth(0.92, 1.10, tt))
+    rise = (P0 - (W @ C)) @ D
     keep = np.zeros(n)
-    keep[free] = smooth(RISE[0], RISE[1], rise[free])
-    for _ in range(6):
+    keep[free] = np.maximum(foot, smooth(RISE[0], RISE[1], rise))[free]
+    for _ in range(10):
         keep[free] = (0.5 * keep + 0.5 * (mean @ keep))[free]
     W[free] = own[free] + keep[free, None] * (W[free] - own[free])
     M = W @ C
