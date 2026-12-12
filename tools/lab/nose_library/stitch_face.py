@@ -38,6 +38,7 @@ LEVELS = 3
 TILT = np.radians(25)  # the nose is raised along a direction tipped down, so its underside exists
 D = np.array([0, -np.sin(TILT), np.cos(TILT)])
 UP = np.array([0, np.cos(TILT), np.sin(TILT)])
+FLOOR = 0.03
 RES = 0.008  # height-map cell
 
 
@@ -276,6 +277,8 @@ def main(src, assets):
         # only the nose is taken over: not the library head's lips or cheek folds
         near = smooth(0.0, 0.55, sample(cv2.GaussianBlur(m, (0, 0), 0.05 / RES), M))
         lift *= near * smooth(-1.18, -0.98, M[:, 1])
+        print(nid, "min lift", round(float(lift.min()), 3))
+        lift = np.maximum(lift, -FLOOR)  # the nose may hollow out its nostrils, but not dig into the cheeks and lip
         for _ in range(8):  # take the stair-steps out
             lift[free] = (0.5 * lift + 0.5 * (mean @ lift))[free]
         offset = lift[:, None] * D
