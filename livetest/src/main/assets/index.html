@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>Nice 3D test</title>
+<title>Nice lens test</title>
 <style>
   body { margin: 0; background: #0e1014; color: #eee; font: 14px sans-serif; height: 100vh; display: flex; flex-direction: column; }
-  #stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-  canvas { width: 100%; height: 100%; touch-action: none; transform: scaleX(-1); }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  canvas { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
   #panel { padding: 8px 12px 14px; }
   #noses, .row { display: flex; gap: 6px; } .row { margin-top: 6px; }
-  button { flex: 1; padding: 10px 2px; border: 0; border-radius: 18px; background: #1e2027; color: #ddd; font: inherit; }
+  button, a.button { flex: 1; padding: 10px 2px; border: 0; border-radius: 18px; background: #1e2027; color: #ddd; font: inherit; text-align: center; text-decoration: none; }
   button.on { background: #f2b8a2; color: #1a1a1a; }
   label { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
   label span { width: 92px; } label b { width: 44px; direction: ltr; text-align: left; font-weight: normal; }
@@ -26,13 +26,12 @@
 <div id="stage"><canvas id="view"></canvas><div id="splitLine" hidden></div><input id="split" type="range" min="5" max="95" value="50" hidden></div>
 <div id="panel">
   <div id="noses"></div>
-  <div class="row"><button id="freeze">ثابت کن</button><button id="original">بینی خودم</button><button id="compare">مقایسه</button></div>
-  <div class="row" id="views"><button data-yaw="0">روبه‌رو</button><button data-yaw="40">سه‌رخ</button><button data-yaw="90">نیمرخ</button></div>
-  <label><span>اندازه</span><input id="size" type="range" min="70" max="130" value="100"><b></b></label>
-  <label><span>پهنا</span><input id="width" type="range" min="70" max="130" value="100"><b></b></label>
-  <label><span>بالا / پایین</span><input id="up" type="range" min="-30" max="30" value="0"><b></b></label>
-  <label><span>جلو / عقب</span><input id="forward" type="range" min="-30" max="30" value="0"><b></b></label>
+  <div class="row"><button id="original">بینی خودم</button><button id="compare">مقایسه</button><a class="button" href="form.html">فرم سه‌بعدی</a></div>
+  <label><span>بافت پوست</span><input id="detail" type="range" min="0" max="100" value="60"><b></b></label>
+  <label><span>نرمی لبه</span><input id="soft" type="range" min="1" max="20" value="6"><b></b></label>
+  <label><span>روشنایی</span><input id="gain" type="range" min="80" max="130" value="106"><b></b></label>
+  <label><span>براقی</span><input id="gloss" type="range" min="0" max="40" value="8"><b></b></label>
 </div>
-<script type="module" src="app.js"></script>
+<script type="module" src="lens.js"></script>
 </body>
 </html>
