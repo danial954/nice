@@ -1462,3 +1462,91 @@ composite are only unit-tested (no side-by-side check against the lab yet); cost
 - Front: the library nose ignored head tilt (always vertical). The front fit now works along / across the nose axis
   (nasion → subnasale): warp, normal-map placement and normal directions lean with the head.
 - Open: library noses rendered at the photo's real yaw (several angles) would let turned profiles use the 3D map.
+
+## Roadmap — first app fixes (owner, Dec 10, 2026; not started)
+1. Library noses rendered from several yaw angles (e.g. 70 / 80 / 90 deg), picked by the measured head yaw, so turned profiles get a matching outline and normal map.
+
+## PWA test build (Dec 10, 2026)
+`pwa/` — web port of the library flow for iPhone testing (front + profile, draggable nasion/subnasale in profile, AI step with the key kept in localStorage). MediaPipe web from jsdelivr; models and noses copied into `pwa/assets/` (git-ignored). Served over the home Wi-Fi: `py pwa/serve.py` (repo is private, so no GitHub Pages). Checked in a desktop browser on me-1 front + profile; the AI request is untested from the PWA.
+
+## Roadmap — profile nose points (owner, Dec 10, 2026; recorded only, not started)
+Problem: on busy backgrounds, head tilted up or a sloped forehead, the nasion lands up on the forehead (outline-only
+search finds no clear hollow).
+1. Eye / mouth anchors to limit the nasion and subnasale search (candidate: MediaPipe Pose Landmarker, Apache 2.0;
+   first test it on 2–3 of the owner's profiles incl. one looking up — Face Landmarker finds no full profile).
+2. PWA: segment a head crop (second pass) as Android does.
+3. Android: draggable nasion / subnasale handles like the PWA.
+
+## Image model cost test (Dec 10, 2026; me-1/front, same inputs; cost from GapGPT billing usage)
+gpt-image-2 medium 7.1 c (app today) · gpt-image-2 low 2.4 c (good, slightly warmer) · gpt-image-2.6-flare low 4.3 c ·
+gapgpt/qwen-image-2.1 0.5 c: with the normal map it painted the map onto the face (unusable); **retouch-only (preview +
+mask, prompt R, no normal map) was very good**, closest to the preview's shape and skin tone. gemini-3.1-flash-lite-image
+is not served on images/edits. One photo only — check profile and fancy before switching. Sheet:
+`Nice-samples/nose_apply/modeltest/models.jpg`.
+- qwen-image-2.1 with a **shaded guide** (the normal map turned into skin-coloured light/shadow on the preview, single image, prompt R; script idea: base skin colour × Lambert(normals) × fine grain, 85 % in the mask): follows the 3D form with correct skin colour, 0.5 c. One front photo only; not yet in the app/PWA.
+- Shaded guide + nostrils darkened from the model (the two notches in the lower edge of `<id>_front.png`'s alpha, painted with the person's own nostril colour): qwen places the nostrils exactly there. Front only so far (script was a scratch test; to be ported with the shaded guide).
+- PWA now uses this flow (qwen-image-2.1, shaded guide, nostril masks in pwa/assets/noselib/*_nostrils.png, `response_format=b64_json` because the image URL host sends no CORS header). Tested end to end on me-1 front; deployed to gh-pages.
+- PWA: after the model's answer, its broad colour / brightness is matched to the preview (matchColour, ~0.18 nose lengths, nostrils excluded) — the front nose had come out darker / greyer than the face. Light direction of the shaded guide is still fixed (could be read from the photo).
+
+## Handoff for the next session (Dec 11, 2026) — read this first
+State:
+- Android app: build 48 delivered (library noses + gpt-image-2, API key in Settings, turned-head and head-tilt fixes). main = 59321de.
+- PWA (iPhone test): live at https://danial954.github.io/nice/ (branch gh-pages; repo is public now). Source in `pwa/`
+  (qwen-image-2.1 ≈ 0.5 c, shaded 3D guide + nostrils, colour matching). Deploy = copy pwa files into a clone of
+  gh-pages and push. Owner: profile results very good; front colour mismatch just fixed, waiting for their test.
+- NOT committed on main: `pwa/`, `tools/lab/nose_library/replace_front.py`, PROGRESS.md, .gitignore.
+Open / roadmap (owner order): (1) library noses at several yaw angles; (2) eye / mouth anchors for profile points;
+(3) bring the qwen flow to the Android app (not asked yet); light direction of the shaded guide from the photo.
+The owner is near their usage limit: keep token use low. Ask them to revoke the API keys shared in chat.
+
+### Dec 11, later: live-preview direction, front replace method, profile anchors (PWA, not deployed)
+- Owner wants a Snapchat-like live preview for front / three-quarter (changes REVISION_V2 "no live
+  simulation"); AI retouch only on the shutter button. Full profile stays photo + qwen.
+- Agreed method (owner's idea): shrink the old nose, erase it with surrounding skin, draw the library
+  nose over it. Step 1 done on still photos in `pwa/app.js` (front preview, light side from cheeks).
+  Checked on f01: natural and clean; nostrils / tip definition still weak without the AI pass.
+- Profile: nasion / subnasale now anchored on eye and mouth landmarks (`anchoredPoints`); correct on
+  4 of the owner's profile photos. Falls back to the old guess when no face is found.
+- Next: owner tests; then live camera; three-quarter needs library renders at several yaw angles.
+  No nose segmentation model yet: the erased area comes from landmarks (check on a hooked nose).
+
+### Dec 11, evening: live preview built (PWA, not deployed)
+- `pwa/live.js` (WebGL2 + MediaPipe video mode): erases the nose with skin sampled from cheeks / brow,
+  draws the 3D library nose with shading and nostrils, follows head pose; fades out near profile.
+  Meshes from `tools/lab/nose_library/export_live_mesh.py` (~7k triangles, ~130 KB each).
+- Shutter button: current frame + mask go to the existing qwen retouch. Profile tab unchanged.
+- Checked only with still photos in the desktop browser; FPS and real camera untested (needs HTTPS
+  on the phone). Weak: nose looks flat / pasted without the AI pass; in three-quarter a bit of the
+  old tip can show over the background. qwen call on a live capture untested.
+
+## Handoff for the next session (Dec 11, 2026, night) — read this first
+Owner rejected the current live preview (`pwa/live.js`: two layers, painted skin, looks pasted).
+Work with low token use; owner is paying from credits.
+Proposed next method (owner's idea + Claude's two changes; confirm with the owner before building):
+1. One continuous surface: the nose region of the MediaPipe 478-point face mesh is deformed into the
+   library nose shape (per-nose targets prepared offline in Blender, boundary vertices unchanged).
+2. Texture = the person's own camera pixels carried along with the vertices (no painted skin).
+3. Shader applies only the lighting difference (shade of new normal / shade of old normal).
+4. Full profile stays photo + qwen. Known risks: big hooked noses (MediaPipe flattens the hump),
+   background stretch in three-quarter.
+Reusable from `live.js`: camera loop, landmarker, pose, shutter -> qwen capture. Nothing deployed or
+committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via `.claude/launch.json`.
+
+### Dec 11, night: live preview v2 — one deformed surface (PWA, deployed to gh-pages)
+- `pwa/live.js` rewritten (owner approved the method): the nose area of the MediaPipe mesh (subdivided
+  16x) is reshaped towards the library nose (depth map built in the browser from `*_mesh.bin`, no new
+  Blender targets), textured with the person's own pixels, plus a softened lighting difference.
+  No painted skin, no drawn nostrils; the `*_nostrils.png` assets are no longer used by the preview.
+- Checked on the owner's still photos (front + both three-quarter): seamless and natural, a clear step
+  up from v1. Small light spot at the nostril edge in three-quarter. Real camera / phone FPS untested.
+- Open: owner tests on the phone (needs deploy to gh-pages); hooked noses; qwen on a live capture.
+
+- Owner rejected using the face texture. Test APK "Nice 3D" (branch `livetest`, folder `livetest/`, CI
+  workflow livetest.yml): camera + only the library mesh as a shaded 3D form, sliders for size, width,
+  height, depth. Waiting for the owner's verdict on placement and shape.
+
+## Dec 13, 2026 — back to the photo flow (PWA)
+- Owner dropped the live-camera direction: the PWA's photo flow (library nose warp + qwen retouch) is the product again; the live button is hidden (`live.js` kept).
+- Profile subnasale: `columellaJunction` — deepest corner behind the line from the tip to the front-most upper-lip point (used with and without face landmarks).
+- Upper lip: the profile warp field now fades to zero below the subnasale (0.12 L) with dense zero-move anchors on the lip; the AI mask is cut 0.05 L below the subnasale; prompt says never touch the lips. Measured: lip displacement 0.02–0.03 L → 0.
+- Not tested: the qwen call itself (needs the owner's key in the page settings). Deployed to gh-pages (ecc58c4).
