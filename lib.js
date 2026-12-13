@@ -120,8 +120,8 @@ export function fitProfile(chain, iN, iS, facing, nose, W, H) {
   const src = join(resample(arc.slice(0, tip + 1), 24), resample(arc.slice(tip), 24));
   const side = nose.outline.map(([z, y]) => ({ x: facing * z, y: -y }));
   const a0 = side[0], a1 = side[side.length - 1];
-  const ux = a1.x - a0.x, uy = a1.y - a0.y, vx = s.x - n.x, vy = s.y - n.y, l2 = ux * ux + uy * uy;
-  const re = (vx * ux + vy * uy) / l2, im = (vy * ux - vx * uy) / l2;
+  const sx = a1.x - a0.x, sy = a1.y - a0.y, vx = s.x - n.x, vy = s.y - n.y, l2 = sx * sx + sy * sy;
+  const re = (vx * sx + vy * sy) / l2, im = (vy * sx - vx * sy) / l2;
   const tx = n.x - (re * a0.x - im * a0.y), ty = n.y - (im * a0.x + re * a0.y);
   const placed = side.map((p) => ({ x: re * p.x - im * p.y + tx, y: im * p.x + re * p.y + ty }));
   const target = join(resample(placed.slice(0, nose.tipIndex + 1), 24), resample(placed.slice(nose.tipIndex), 24));
@@ -131,18 +131,31 @@ export function fitProfile(chain, iN, iS, facing, nose, W, H) {
     for (const k of [0.35, 0.7, 1.1]) anchor({ x: src[i].x - facing * k * L, y: src[i].y });
     anchor({ x: src[i].x + facing * 0.9 * L, y: src[i].y });
   }
-  for (const [start, dir] of [[iN, -1], [iS, 1]]) for (const k of [0.25, 0.5]) {
-    const j = start + dir * Math.round(k * L);
-    if (chain[j]) anchor(chain[j]);
+  for (const k of [0.25, 0.5]) { // the forehead above the nasion stays
+    if (chain[iN - Math.round(k * L)]) anchor(chain[iN - Math.round(k * L)]);
   }
-  const field = rbf(points, moves, 0.32 * L, 2e-3);
+  // the upper lip and the skin under the nose stay put: dense anchors on the outline below subnasale
+  for (let k = 0.06; k <= 0.9; k += 0.06) {
+    const q = chain[iS + Math.round(k * L)];
+    if (!q) break;
+    anchor(q);
+    anchor({ x: q.x - facing * 0.12 * L, y: q.y });
+  }
+  const free = rbf(points, moves, 0.32 * L, 2e-3);
+  // below the subnasale the face is not touched at all: the displacement fades out over 0.12 nose lengths
+  const ux = (s.x - n.x) / chord, uy = (s.y - n.y) / chord;
+  const field = (x, y) => {
+    const t = ((x - s.x) * ux + (y - s.y) * uy) / L, d = free(x, y);
+    const w = t <= 0 ? 1 : t >= 0.12 ? 0 : (1 - t / 0.12) ** 2 * (1 + 2 * t / 0.12);
+    return { x: d.x * w, y: d.y * w };
+  };
   const cx = (n.x + s.x + arc[tip].x) / 3, cy = (n.y + s.y + arc[tip].y) / 3;
   const box = clipBox(cx - 2.6 * L, cy - 2.6 * L, cx + 2.6 * L, cy + 2.6 * L, W, H);
   const p = nose.pixelsPerUnit, ox = nose.side.originX, oy = nose.side.originY;
   const map = [re * facing / p, im * facing / p, -im / p, re / p,
     tx - re * facing * ox / p + im * oy / p, ty - im * facing * ox / p - re * oy / p]; // canvas a b c d e f
   const silhouette = chain.map((q) => { const d = field(q.x, q.y); return { x: q.x + d.x, y: q.y + d.y }; });
-  return { field, box, map, side: true, mirrored: facing < 0, L, cover: null, silhouette, facing, roll: 0 };
+  return { field, box, map, side: true, mirrored: facing < 0, L, cover: null, silhouette, facing, roll: 0, floor: { x: s.x, y: s.y, ux, uy, limit: 0.05 * L } };
 }
 
 const EDGE = [[188, 412], [236, 456], [198, 420], [131, 360], [49, 279], [129, 358]];

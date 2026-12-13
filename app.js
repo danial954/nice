@@ -103,8 +103,26 @@ function anchoredPoints(chain, lm, facing) {
     return best;
   };
   const iN = deepest(row(-0.45), tip, -0.25, 0.2, 0);
-  const iS = deepest(tip, row(0.95), 0.45, 0.85, 0.65);
-  return iN >= 0 && iS - iN >= 12 ? { iN, iS } : null;
+  const rough = deepest(tip, row(0.95), 0.45, 0.85, 0.65);
+  if (iN < 0 || rough < 0) return null;
+  const iS = columellaJunction(a, tip, rough, Math.round(0.3 * d), Math.round(0.08 * d));
+  return iS - iN >= 12 ? { iN, iS } : null;
+}
+
+/**
+ * Subnasale = where the columella meets the upper lip: the deepest point of the concave corner
+ * behind the straight line from the nose tip to the front-most point of the upper lip.
+ */
+function columellaJunction(a, tip, guess, reach, maxShift) {
+  let lip = guess;
+  for (let i = guess; i <= guess + reach; i++) if (a(i) > a(lip)) lip = i;
+  if (lip - tip < 8) return guess;
+  let best = guess, score = -Infinity;
+  for (let i = tip + 4; i < lip; i++) {
+    const line = a(tip) + (a(lip) - a(tip)) * (i - tip) / (lip - tip);
+    if (line - a(i) > score) { score = line - a(i); best = i; }
+  }
+  return Math.abs(best - guess) <= maxShift ? best : guess;
 }
 
 /** Guesses nasion and subnasale rows on the outline (the user can drag them). */
@@ -132,7 +150,8 @@ function guessPoints(chain, mask, W, H, facing) {
     }
     return best;
   };
-  return { iN: hollow(-1, 0.05, 0.25), iS: hollow(1, 0.02, 0.12) };
+  const iN = hollow(-1, 0.05, 0.25), rough = hollow(1, 0.02, 0.12);
+  return { iN, iS: columellaJunction(a, tip, rough, Math.round(0.4 * (tip - iN)), Math.round(0.12 * (tip - iN))) };
 }
 
 async function analyse() {
@@ -216,6 +235,10 @@ async function render() {
   let x0 = b.w, y0 = b.h, x1 = 0, y1 = 0;
   for (let i = 0; i < mask.length; i++) {
     mask[i] = alpha[i * 4 + 3] > 127 ? 1 : 0;
+    if (mask[i] && fit.floor) { // profile: the model never touches the upper lip, below the subnasale
+      const f = fit.floor;
+      if (((i % b.w + b.x - f.x) * f.ux + ((i / b.w | 0) + b.y - f.y) * f.uy) > f.limit) mask[i] = 0;
+    }
     const j = i * 4;
     normals.data.set([128, 128, 128, 255], j);
     if (mask[i] && map.data[j + 3] > 127) {
@@ -474,7 +497,7 @@ function draw() {
   $('empty').hidden = !!state.photo || state.live;
   view.hidden = !state.photo || state.live;
   $('liveBox').hidden = !state.live;
-  $('startLive').hidden = state.live || state.view !== 'front';
+  $('startLive').hidden = true; // the live camera test is parked: the photo flow (preview + AI) is the product for now
   $('generate').hidden = state.live;
   const result = state.ai[key()];
   $('generate').disabled = !state.edit || state.busy;
