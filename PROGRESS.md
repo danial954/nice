@@ -1622,7 +1622,7 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 ### Dec 24: controls no longer cover the face
 - The picture used to fill the screen behind the controls, which took 46 % of the height on a phone (412 x 780 with the browser's bars): mouth and chin lay under them. My test pictures had been square and the test screen too tall, so it did not show.
 - Now the picture stands above the controls (32 %), so the face is in the middle of what is free. Lipstick has its own tab, so every tab has two short rows of the same height; upper and lower lip share one row. A touch on the picture or on the handle hides everything but the shutter row. On a phone held sideways the controls stand beside the picture.
-- Tested at 412 x 780, 360 x 600 and 780 x 360 with an upright 720 x 1280 camera, with the worker and `worker=0`: photo, before/after, video, hiding. Not published yet.
+- Tested at 412 x 780, 360 x 600 and 780 x 360 with an upright 720 x 1280 camera, with the worker and `worker=0`: photo, before/after, video, hiding. Published with the cheeks (see below).
 
 ### Dec 24: cheeks in the lens
 - Fourth tab «گونه»: natural, high, angular, and a slider. Works together with lips, lipstick and chin; starts with the person's own cheeks, the first tap sets medium.
@@ -1631,4 +1631,4 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - Found while looking at pictures: a first version gave horns at the outline at high (gentler slopes now, with a test); on half-turned heads the nose grew wide with the far cheek (three tries: a margin along its ridge, a sharp edge, now a share that grows from the nose's outline to the cheek's); a small edge beside the eye where the patch ended (goes on to the temple and fades out now).
 - Checked by eye: twelve clips made from photos (women and men, one with a full beard; front, three-quarter both ways, raised), and turning from 32 to 49 degrees. Dim light only by numbers. Lips and chin give the same picture as before (at most 4 of 255 levels in single points). Drawing 4.5 ms lips, 4.7 with chin, 4.8 with cheeks, 5.5 with all. Shake 0.02 still, 0.08 dim. Photo, before/after (now shows the cheeks), video, `worker=0`, 412 x 780 and 360 x 600. 18 tests.
 - **Not good yet / not tested:** never on a phone; seen straight from the front medium is a small change (it is in real treatments too), it shows in a three-quarter view; beyond about 45 degrees the far cheek hides behind the nose and little is to be seen; the lower lids stay as they are, so a tear trough is not filled; no side by side with a real before/after of the same patient.
-- **Neither this nor the smaller controls are published yet**: the publishing step was stopped by the permission system on the laptop and waits for the owner's yes.
+- Published together with the new controls at the same address on Dec 24, 2026 after the owner's yes (`gh-pages` a4a0fd1). Open: the phone test.
