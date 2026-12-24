@@ -10,10 +10,10 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
-  arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '';
+  arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', adviceEnds = 0;
 
 // ---------------------------------------------------------------- the lens, in a worker or on the page
 
@@ -159,9 +159,8 @@ function pause() { running = false; video.pause(); wake?.release(); wake = null;
 // ---------------------------------------------------------------- hints and measurements
 
 function report(s) {
-  const luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
-  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 ? T.turned : luma < 0.17 ? T.dark : '';
-  const now = performance.now();
+  const now = performance.now(), luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
   if (text !== hintText) { hintText = text; hintSince = now; }
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;
@@ -169,7 +168,7 @@ function report(s) {
   if (s.settled && !query.has('plan') && remembered() !== s.plan) remember(s.plan);
   if (query.has('stats')) {
     $('stats').hidden = false;
-    $('stats').textContent = `${s.fps.toFixed(0)} fps of ${cameraFps().toFixed(0)}  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate} x${s.lanes}${s.late ? ` late ${s.late}` : ''}${s.settled ? '' : ' ...'}  draw ${s.draw.toFixed(1)} ms${s.gap ? `  gap ${s.gap.toFixed(0)}  lag ${s.lag.toFixed(0)}` : ''}\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}\nlip ${s.lip.join(' / ')} mm  ${Object.entries(s.tried).map(([k, v]) => `${k} ${v < 1e4 ? v.toFixed(0) : 'x'}`).join('  ')}`;
+    $('stats').textContent = `${s.fps.toFixed(0)} fps of ${cameraFps().toFixed(0)}  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate} x${s.lanes}${s.late ? ` late ${s.late}` : ''}${s.settled ? '' : ' ...'}  draw ${s.draw.toFixed(1)} ms${s.gap ? `  gap ${s.gap.toFixed(0)}  lag ${s.lag.toFixed(0)}` : ''}\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}\nlip ${s.lip.join(' / ')} chin ${s.chin} mm  ${Object.entries(s.tried).map(([k, v]) => `${k} ${v < 1e4 ? v.toFixed(0) : 'x'}`).join('  ')}`;
   }
 }
 
@@ -205,9 +204,9 @@ $('split').addEventListener('click', () => split(!apart));
 volume(60, 60);
 
 /** A row of choices, one of them on; arrow keys go from one to the next. */
-function choices(selector, chosen) {
+function choices(selector, chosen, state = 'aria-checked') {
   const all = [...document.querySelectorAll(selector)];
-  const pick = (b) => { for (const o of all) { o.setAttribute('aria-checked', o === b); o.tabIndex = o === b ? 0 : -1; } chosen(b); };
+  const pick = (b) => { for (const o of all) { o.setAttribute(state, o === b); o.tabIndex = o === b ? 0 : -1; } chosen(b); };
   all.forEach((b, i) => {
     b.addEventListener('click', () => pick(b));
     b.addEventListener('keydown', (e) => { // right to left: the next one is on the left
@@ -218,6 +217,21 @@ function choices(selector, chosen) {
   pick(all[0]);
 }
 choices('[data-shape]', (b) => push({ shape: b.dataset.shape }));
+
+const ADVICE_MS = 5000;
+let chinSeen = false; // the page starts with the person's own chin; opening its controls shows what they are for
+const chin = (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v / 100 }); };
+$('volumeChin').addEventListener('input', (e) => chin(+e.target.value));
+choices('[data-chin]', (b) => push({ chinShape: b.dataset.chin }));
+choices('[data-area]', (b) => {
+  for (const id of ['lips', 'chin']) $(id).hidden = id !== b.dataset.area;
+  document.body.classList.toggle('low', b.dataset.area === 'chin');
+  if (b.dataset.area !== 'chin' || chinSeen) return;
+  chinSeen = true;
+  adviceEnds = performance.now() + ADVICE_MS; // a chin shows best from the side
+  chin(60);
+}, 'aria-selected');
+chin(0);
 
 let stick = null, gloss = false;
 const paint = () => push({ stick: stick && { ...stick, contour: CONTOUR, gloss: gloss ? GLOSS : 0 } });
@@ -242,9 +256,9 @@ const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; }
 
 async function beforeAfter({ before, clean, mouth }) {
   const [a, b] = await Promise.all([before, clean].map((x) => createImageBitmap(x)));
-  // close-up from nose to chin: the change is easy to see and the person is hard to recognise
-  const w = Math.min(a.width, mouth ? mouth.width * 2.3 : a.width), h = Math.min(a.height, w * 0.72);
-  const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max((mouth ? mouth.y : a.height / 2) - h * 0.5, 0), a.height - h);
+  // close-up from nose to chin (to the neck when the chin is changed): the change is easy to see and the person is hard to recognise
+  const whole = settings.chin >= 0.04, w = Math.min(a.width, mouth ? mouth.width * (whole ? 3.1 : 2.3) : a.width), h = Math.min(a.height, w * 0.72);
+  const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max((mouth ? (whole ? (mouth.y + mouth.chin) / 2 : mouth.y) : a.height / 2) - h * 0.5, 0), a.height - h);
   const W = 1080, H = Math.round(W * h / w), gap = 10, c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = W; c.height = H * 2 + gap;
   g.fillStyle = '#0e0f12'; g.fillRect(0, 0, W, c.height);
