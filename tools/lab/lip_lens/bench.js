@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -9,6 +9,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   const ready = performance.now() - started, e = runner.engine, trackers = [runner.tracker]; // lanes: trackers taking turns, as in lanes.js
   while (trackers.length < lanes) trackers.push(await runner.track(delegate));
   e.set({ volume: 1, mirror: false, ...settings, debug });
+  if (filter) Object.assign(e.filter, filter); // e.g. { minCutoff: 99 }: no smoothing
   if (alone) await trackers[0].setOptions({ runningMode: 'IMAGE' }); // every frame on its own: no memory, so no lag either
   const load = async (k) => createImageBitmap(await (await fetch(`/clip/${k}.jpg`)).blob());
   const cells = [], out = { delegate: runner.delegate, ready: Math.round(ready), missing: 0 }, track = [], draw = [];

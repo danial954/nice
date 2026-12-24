@@ -1,5 +1,6 @@
 // The page: camera, controls, pictures and videos. The picture work happens in worker.js / runner.js.
 import T from './strings.js';
+import { STICKS, CONTOUR, GLOSS } from './looks.js';
 
 const $ = (id) => document.getElementById(id);
 const query = new URLSearchParams(location.search);
@@ -203,16 +204,29 @@ $('volumeLow').addEventListener('input', (e) => volume(+$('volume').value, +e.ta
 $('split').addEventListener('click', () => split(!apart));
 volume(60, 60);
 
-const shapes = [...document.querySelectorAll('[data-shape]')];
-const pick = (b) => { for (const o of shapes) { o.setAttribute('aria-checked', o === b); o.tabIndex = o === b ? 0 : -1; } push({ shape: b.dataset.shape }); };
-shapes.forEach((b, i) => {
-  b.addEventListener('click', () => pick(b));
-  b.addEventListener('keydown', (e) => { // right to left: the next one is on the left
-    const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key];
-    if (d) { e.preventDefault(); const n = shapes[(i + d + shapes.length) % shapes.length]; n.focus(); pick(n); }
+/** A row of choices, one of them on; arrow keys go from one to the next. */
+function choices(selector, chosen) {
+  const all = [...document.querySelectorAll(selector)];
+  const pick = (b) => { for (const o of all) { o.setAttribute('aria-checked', o === b); o.tabIndex = o === b ? 0 : -1; } chosen(b); };
+  all.forEach((b, i) => {
+    b.addEventListener('click', () => pick(b));
+    b.addEventListener('keydown', (e) => { // right to left: the next one is on the left
+      const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key];
+      if (d) { e.preventDefault(); const n = all[(i + d + all.length) % all.length]; n.focus(); pick(n); }
+    });
   });
-});
-pick(shapes[0]);
+  pick(all[0]);
+}
+choices('[data-shape]', (b) => push({ shape: b.dataset.shape }));
+
+let stick = null, gloss = false;
+const paint = () => push({ stick: stick && { ...stick, contour: CONTOUR, gloss: gloss ? GLOSS : 0 } });
+for (const b of document.querySelectorAll('[data-stick]')) {
+  const c = STICKS[b.dataset.stick]?.color;
+  if (c) b.style.setProperty('--dab', `rgb(${c.map((v) => Math.round(v * 255)).join(' ')})`);
+}
+choices('[data-stick]', (b) => { stick = STICKS[b.dataset.stick]; $('gloss').disabled = !stick; paint(); });
+$('gloss').addEventListener('click', () => { gloss = !gloss; $('gloss').setAttribute('aria-pressed', gloss); paint(); });
 
 const compare = (on) => { $('compare').classList.toggle('held', on); push({ compare: on }); };
 $('compare').addEventListener('pointerdown', (e) => { e.target.setPointerCapture?.(e.pointerId); compare(true); });

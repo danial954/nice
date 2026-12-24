@@ -159,10 +159,14 @@ void main() {
   vec3 chroma = c - l;
   chroma *= 1.0 + look * amount * uLook.z;
   vec3 outc = target + chroma * (target / max(l, 0.02));
-  float own = lip * mix(0.5, 1.0, smoothstep(-0.1, 0.45, along)); // where make-up holds
+  // where make-up holds: over the whole mouth line of closed lips, right into the corners
+  float corner = 1.0 - smoothstep(0.96, 1.0, abs(vU)), fold = uClosed * corner * smoothstep(-0.16, -0.07, max(vEdge.x, vEdge.y)) * (1.0 - smoothstep(0.35, 0.7, vShare)); // not on the skin beyond the lip
+  // open mouth: near the inner line only what looks like lip, not teeth (pale) or the dark behind them
+  float flesh = smoothstep(0.25, 0.5, dot(c, LUMA) / max(dot(uLipColor, LUMA), 0.05)) * smoothstep(0.0, 0.4, dot(c / max(dot(c, LUMA), 0.02) - uSkin / dot(uSkin, LUMA), axis) / max(dot(axis, axis), 1e-4));
+  float own = max(lip * mix(mix(0.5, 1.0, smoothstep(-0.1, 0.45, along)), flesh, (1.0 - uClosed) * (1.0 - smoothstep(0.2, 0.5, vShare))), fold);
   if (uStick.x > 0.0) {
     // Lipstick: one colour under the light that falls on the lip (the blurred brightness), with little of the lip's own texture left.
-    float light = max(base + (target - l) + fine * (1.0 - 0.75 * uStick.x), 0.0) / max(dot(uLipColor, LUMA), 0.05);
+    float light = max(base + (target - l) + fine * mix(1.0 - 0.75 * uStick.x, 1.15, uClosed * inner * corner * step(fine, 0.0)), 0.0) / max(dot(uLipColor, LUMA), 0.05);
     vec3 paint = uShade * pow(light, 0.85) + uStick.y * (max(fine, 0.0) * 1.2 + 0.12 * smoothstep(1.05, 1.6, light));
     outc = mix(outc, paint, uStick.x * own);
   }
@@ -362,12 +366,12 @@ export class LipEngine {
     this.marks = new Float32Array(478 * 3);
     this.local = new Float32Array(478 * 3);
     this.packed = new Float32Array(32 * 15 * 4);
-    this.filter = new OneEuro(478 * 3, 1.6, 1.1);
+    this.filter = new OneEuro(478 * 3, 1.6, 5);
     this.grow = { up: new Float32Array(LIP * 3), low: new Float32Array(LIP * 3) };
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, stick: null, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
