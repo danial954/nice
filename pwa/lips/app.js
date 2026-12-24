@@ -1,0 +1,323 @@
+// The page: camera, controls, pictures and videos. The picture work happens in worker.js / runner.js.
+import T from './strings.js';
+
+const $ = (id) => document.getElementById(id);
+const query = new URLSearchParams(location.search);
+const base = new URL('./', import.meta.url).href;
+const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
+for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
+
+const settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
+const video = $('camera'), view = $('view');
+let lens, stream, busy = false, fresh = false, running = false, wake = null, hintSince = 0, hintText = '';
+
+// ---------------------------------------------------------------- the lens, in a worker or on the page
+
+/** Worker with an OffscreenCanvas when the browser can; same code on the page otherwise. */
+async function startLens(parts) {
+  const shots = new Map();
+  let next = 0;
+  const canWork = 'transferControlToOffscreen' in view && new OffscreenCanvas(1, 1).getContext('webgl2') && query.get('worker') !== '0';
+  if (canWork) {
+    const worker = new Worker(new URL('worker.js', base), { type: 'module' });
+    const off = view.transferControlToOffscreen();
+    await new Promise((ok, bad) => {
+      worker.onerror = (e) => bad(new Error(e.message || 'worker'));
+      worker.onmessage = ({ data }) => (data.type === 'ready' ? ok() : data.type === 'error' && bad(new Error(data.message)));
+      worker.postMessage({ type: 'init', canvas: off, base, parts }, [off]);
+    });
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'done') { nextFrame(); report(data.stats); }
+      if (data.type === 'shot') { shots.get(data.id)?.(data); shots.delete(data.id); }
+      if (data.type === 'error') { busy = false; console.error(data.message); }
+    };
+    return {
+      kind: 'worker', set: (s) => worker.postMessage({ type: 'set', settings: s }), stamp: (bitmap) => worker.postMessage({ type: 'stamp', bitmap }, [bitmap]),
+      frame: (frame, width, height, now) => worker.postMessage({ type: 'frame', frame, width, height, now }, [frame]),
+      shot: () => new Promise((ok) => { shots.set(++next, ok); worker.postMessage({ type: 'shot', id: next }); }),
+    };
+  }
+  const { Runner } = await import('./runner.js');
+  const runner = await Runner.create(view, base, parts), e = runner.engine;
+  const blob = () => new Promise((ok) => view.toBlob(ok, 'image/jpeg', 0.93));
+  let wanted = null;
+  return {
+    kind: 'page', set: (s) => e.set(s), stamp: (b) => e.setStamp(b),
+    async frame(frame, width, height, now) {
+      try {
+        const marks = runner.process(frame, width, height, now);
+        if (wanted) {
+          const done = wanted;
+          wanted = null;
+          e.set({ stamp: true, compare: false }); e.draw(frame, width, height, marks, now + 0.01);
+          const after = await blob();
+          e.set({ compare: true, stamp: false }); e.draw(frame, width, height, marks, now + 0.02);
+          const before = await blob();
+          e.set(settings);
+          done({ before, after, mouth: marks && e.mouth() });
+        }
+        report(runner.stats());
+      } catch (x) { console.error(x); }
+      frame.close?.();
+      nextFrame();
+    },
+    shot: () => new Promise((ok) => { wanted = ok; }),
+  };
+}
+
+async function stampBitmap() {
+  await Promise.all(['300 40px Vazirmatn', '500 26px Vazirmatn'].map((f) => document.fonts.load(f, 'Nice شبیه‌سازی')));
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = 360; c.height = 72;
+  g.shadowColor = '#000a'; g.shadowBlur = 8; g.fillStyle = '#fff'; g.textBaseline = 'middle';
+  g.font = '300 46px Vazirmatn'; g.textAlign = 'left'; g.fillText('Nice', 12, 38);
+  g.font = '500 28px Vazirmatn'; g.direction = 'rtl'; g.textAlign = 'right'; g.fillText(T.stamp, 262, 40);
+  return createImageBitmap(c);
+}
+
+// ---------------------------------------------------------------- download
+
+/** The tracker (13 MB, about 4 MB on the wire) and the face model, with progress. */
+async function download(tell) {
+  const files = ['vendor/vision_wasm_module_internal.wasm', '../assets/face_landmarker.task'], sizes = [13793942, 3758596], got = [0, 0];
+  const [wasm, model] = await Promise.all(files.map(async (f, i) => {
+    const r = await fetch(new URL(f, base)), parts = [];
+    if (!r.ok) throw new Error(`${f} ${r.status}`);
+    for (const reader = r.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got[i] += value.length;
+      tell(Math.min(99, Math.round(100 * (got[0] + got[1]) / (sizes[0] + sizes[1]))));
+    }
+    return new Blob(parts, { type: i ? 'application/octet-stream' : 'application/wasm' });
+  }));
+  return { wasm, model };
+}
+
+/** Which processor was faster on this phone last time. */
+const remembered = () => { try { return localStorage.getItem('nice-lips-delegate-1'); } catch { return null; } };
+const remember = (d) => { try { localStorage.setItem('nice-lips-delegate-1', d); } catch { /* private mode */ } };
+
+// ---------------------------------------------------------------- camera
+
+async function openCamera() {
+  const [w, h] = (query.get('camera') || '1280x720').split('x').map(Number);
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false,
+    video: { facingMode: 'user', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: 30, max: 30 } } });
+  video.srcObject = stream;
+  stream.getVideoTracks()[0].addEventListener('ended', () => { running = false; });
+  await video.play();
+}
+
+/** A VideoFrame costs no copy, but some phones hand it over unrotated; then a bitmap of the upright picture is used. */
+let direct = 'VideoFrame' in window;
+async function grab() {
+  if (direct) {
+    const f = new VideoFrame(video, { timestamp: Math.round(performance.now() * 1000) });
+    if (f.displayWidth === video.videoWidth && f.displayHeight === video.videoHeight && !f.rotation && !f.flip) return f;
+    f.close();
+    direct = false;
+  }
+  return createImageBitmap(video);
+}
+
+const onFrame = (fn) => ('requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(fn) : requestAnimationFrame(fn));
+function loop() {
+  if (!running) return;
+  onFrame(loop);
+  fresh = true;
+  if (!busy) work();
+}
+/** A picture that arrived during the work is taken at once instead of waiting for the camera's next one. */
+function nextFrame() { busy = false; if (fresh && running) work(); }
+async function work() {
+  if (!video.videoWidth) return;
+  busy = true;
+  fresh = false;
+  try { lens.frame(await grab(), video.videoWidth, video.videoHeight, performance.now()); } catch (e) { busy = false; }
+}
+
+async function resume() {
+  if (!lens || running || !$('result').hidden) return;
+  if (!stream?.active) await openCamera();
+  await video.play();
+  busy = false;
+  running = true;
+  loop();
+  wake = await navigator.wakeLock?.request('screen').catch(() => null);
+}
+function pause() { running = false; video.pause(); wake?.release(); wake = null; }
+
+// ---------------------------------------------------------------- hints and measurements
+
+function report(s) {
+  const luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 ? T.turned : luma < 0.17 ? T.dark : '';
+  const now = performance.now();
+  if (text !== hintText) { hintText = text; hintSince = now; }
+  if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
+  window.lensStats = s;
+  if (!video.hidden) { video.hidden = true; document.body.classList.add('on'); }
+  if (s.settled && !query.has('delegate') && remembered() !== s.delegate) remember(s.delegate);
+  if (query.has('stats')) {
+    $('stats').hidden = false;
+    $('stats').textContent = `${s.fps.toFixed(0)} fps  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate}  draw ${s.draw.toFixed(1)} ms\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}`;
+  }
+}
+
+// ---------------------------------------------------------------- controls
+
+const STRONGEST = 1.3; // 1 = about what the reference edits show for two syringes
+const push = (s) => { Object.assign(settings, s); lens?.set(s); };
+function volume(v) {
+  $('volume').style.setProperty('--at', `${v}%`);
+  $('level').textContent = v < 4 ? T.none : v < 38 ? T.low : v < 72 ? T.medium : T.high;
+  $('volume').setAttribute('aria-valuetext', $('level').textContent);
+  push({ volume: v / 100 * STRONGEST });
+}
+$('volume').addEventListener('input', (e) => volume(+e.target.value));
+volume(60);
+
+const shapes = [...document.querySelectorAll('[data-shape]')];
+const pick = (b) => { for (const o of shapes) { o.setAttribute('aria-checked', o === b); o.tabIndex = o === b ? 0 : -1; } push({ shape: b.dataset.shape }); };
+shapes.forEach((b, i) => {
+  b.addEventListener('click', () => pick(b));
+  b.addEventListener('keydown', (e) => { // right to left: the next one is on the left
+    const d = { ArrowLeft: 1, ArrowDown: 1, ArrowRight: -1, ArrowUp: -1 }[e.key];
+    if (d) { e.preventDefault(); const n = shapes[(i + d + shapes.length) % shapes.length]; n.focus(); pick(n); }
+  });
+});
+pick(shapes[0]);
+
+const compare = (on) => { $('compare').classList.toggle('held', on); push({ compare: on }); };
+$('compare').addEventListener('pointerdown', (e) => { e.target.setPointerCapture?.(e.pointerId); compare(true); });
+for (const n of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) $('compare').addEventListener(n, () => compare(false));
+$('compare').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true); });
+$('compare').addEventListener('keyup', () => compare(false));
+document.addEventListener('contextmenu', (e) => { if (e.target.closest('#panel')) e.preventDefault(); });
+
+// ---------------------------------------------------------------- pictures and videos
+
+let made = null, pair = null, urls = [];
+const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
+
+async function beforeAfter({ before, after, mouth }) {
+  const [a, b] = await Promise.all([before, after].map((x) => createImageBitmap(x)));
+  // close-up from nose to chin: the change is easy to see and the person is hard to recognise
+  const w = Math.min(a.width, mouth ? mouth.width * 2.3 : a.width), h = Math.min(a.height, w * 0.72);
+  const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max((mouth ? mouth.y : a.height / 2) - h * 0.5, 0), a.height - h);
+  const W = 1080, H = Math.round(W * h / w), gap = 10, c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = W; c.height = H * 2 + gap;
+  g.fillStyle = '#0e0f12'; g.fillRect(0, 0, W, c.height);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(a, x, y, w, h, 0, 0, W, H); g.drawImage(b, x, y, w, h, 0, H + gap, W, H);
+  g.fillStyle = '#fff'; g.shadowColor = '#000c'; g.shadowBlur = 14; g.direction = 'rtl'; g.textAlign = 'right'; g.font = '700 48px Vazirmatn';
+  g.fillText(T.before, W - 36, 74); g.fillText(T.after, W - 36, H + gap + 74);
+  g.drawImage(await stampBitmap(), 20, c.height - 88);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+}
+
+function show(blob, isVideo) {
+  made = { blob, isVideo };
+  $('still').hidden = isVideo; $('clip').hidden = !isVideo; $('pair').hidden = isVideo;
+  (isVideo ? $('clip') : $('still')).src = url(blob);
+  $('share').hidden = !navigator.canShare?.({ files: [file()] });
+  $('result').hidden = false; $('panel').hidden = true;
+  pause();
+}
+function file() {
+  const type = made.blob.type.split(';')[0], ext = made.isVideo ? (type.includes('mp4') ? 'mp4' : 'webm') : 'jpg';
+  return new File([made.blob], `nice-lips-${Date.now()}.${ext}`, { type });
+}
+
+$('photo').addEventListener('click', async () => {
+  if (!running || $('photo').disabled) return;
+  $('photo').disabled = true;
+  pair = await lens.shot();
+  $('together').checked = false;
+  show(pair.after, false);
+  $('photo').disabled = false;
+});
+$('together').addEventListener('change', async (e) => {
+  const on = e.target.checked;
+  if (on && !pair.both) pair.both = await beforeAfter(pair);
+  made.blob = on ? pair.both : pair.after;
+  $('still').src = url(made.blob);
+});
+$('share').addEventListener('click', () => navigator.share({ files: [file()] }).catch(() => {}));
+$('save').addEventListener('click', () => {
+  const f = file(), a = document.createElement('a');
+  a.href = url(f); a.download = f.name; a.click();
+});
+$('back').addEventListener('click', async () => {
+  $('result').hidden = true; $('panel').hidden = false;
+  $('clip').removeAttribute('src'); $('still').removeAttribute('src');
+  urls.forEach(URL.revokeObjectURL); urls = []; made = pair = null;
+  await resume();
+});
+
+let recorder = null, ticking = 0;
+const LONGEST = 15;
+if (!('MediaRecorder' in window) || !view.captureStream) $('video').style.visibility = 'hidden';
+$('video').addEventListener('click', () => {
+  if (recorder) { recorder.stop(); return; }
+  if (!running) return;
+  const type = ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+  const parts = [], out = view.captureStream(30), started = performance.now();
+  recorder = new MediaRecorder(out, { mimeType: type, videoBitsPerSecond: 6e6 });
+  push({ stamp: true });
+  recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  recorder.onstop = () => {
+    clearInterval(ticking);
+    out.getTracks().forEach((t) => t.stop());
+    push({ stamp: false });
+    $('video').classList.remove('live'); $('video').setAttribute('aria-label', T.video); $('clock').textContent = '';
+    recorder = null;
+    if (parts.length) show(new Blob(parts, { type }), true);
+  };
+  recorder.start(500);
+  $('video').classList.add('live'); $('video').setAttribute('aria-label', T.stop);
+  const tick = () => { const s = Math.floor((performance.now() - started) / 1000); $('clock').textContent = fa(s); if (s >= LONGEST) recorder?.stop(); };
+  tick();
+  ticking = setInterval(tick, 250);
+});
+
+// ---------------------------------------------------------------- start
+
+const problem = (e) => (e?.name === 'NotAllowedError' ? T.denied : ['NotFoundError', 'OverconstrainedError'].includes(e?.name) ? T.noCamera : /webgl2/.test(e?.message) ? T.unsupported : T.failed);
+$('start').addEventListener('click', async () => {
+  const b = $('start');
+  b.disabled = true; b.textContent = T.loading; $('problem').hidden = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('webgl2');
+    const t0 = performance.now(), took = {}, mark = (k) => { took[k] = Math.round(performance.now() - t0); };
+    window.lensTook = took;
+    await openCamera(); // ask first: the download starts only for people who want the lens
+    if (!lens) {
+      mark('camera');
+      const parts = await download((p) => { b.textContent = `${T.loading} ${fa(p)}٪`; });
+      mark('download');
+      b.textContent = T.warming;
+      parts.delegate = query.get('delegate')?.toUpperCase() || remembered() || undefined;
+      lens = await startLens(parts);
+      mark('lens');
+      lens.set(settings); stampBitmap().then((s) => lens.stamp(s));
+    }
+    $('intro').hidden = true; $('panel').hidden = false;
+    video.hidden = false; // the bare camera until the first finished picture
+    $('hint').textContent = T.warming; $('hint').hidden = false;
+    await resume();
+  } catch (e) {
+    console.error(e);
+    stream?.getTracks().forEach((t) => t.stop());
+    $('problem').textContent = problem(e); $('problem').hidden = false;
+    b.textContent = T.retry;
+    if (e?.name !== 'NotAllowedError' && !lens) b.onclick = () => location.reload(); // a transferred canvas cannot be reused
+  }
+  b.disabled = false;
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) { recorder?.stop(); pause(); } else resume(); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+window.lensSet = push; // for tests

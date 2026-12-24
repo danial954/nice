@@ -1550,3 +1550,11 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - Profile subnasale: `columellaJunction` — deepest corner behind the line from the tip to the front-most upper-lip point (used with and without face landmarks).
 - Upper lip: the profile warp field now fades to zero below the subnasale (0.12 L) with dense zero-move anchors on the lip; the AI mask is cut 0.05 L below the subnasale; prompt says never touch the lips. Measured: lip displacement 0.02–0.03 L → 0.
 - Not tested: the qwen call itself (needs the owner's key in the page settings). Deployed to gh-pages (ecc58c4).
+
+## Dec 24, 2026 — live lip lens (web page, `/lips/`)
+- Owner rejected the A4 consultation sheet and asked to return to a live effect. Four Gemini lip edits showed that a plain lens (3D warp + light, no network) comes close to them on stills, so **no distillation for lips**; this differs from REVISION_V2 §4 and applies to lips only.
+- Built `pwa/lips/`: MediaPipe tasks-vision 1.5.0 (self-hosted) + own WebGL2 engine, in a worker. Three shapes (natural, heart, Russian), volume slider, hold-to-compare, photo, before/after close-up, 15 s video. The camera picture stays on the phone. No syringe amounts are shown: volume is not calibrated against real injections.
+- Checked in Chrome on the laptop with synthetic faces (one woman moving with an open mouth, one man at rest): teeth untouched, up to 26° head turn, jitter made by the lens 0.01 grey levels (0.03 in dim light), camera denied / no face / no-worker mode, photo and MP4 export. 21 fps on the laptop (GeForce GT 740M): tracking 41 ms, drawing 1–5 ms.
+- **Not tested:** any real phone, iPhone/Safari, real smiles and speech, lipstick, a hand in front of the mouth, darker skin.
+- Tools: `tools/lab/lip_lens/` — `build_patch.py` (geometry), `puppet.py` (moving test face), `run_page.mjs` + `bench.js` (page tests in headless Chrome), `fetch_vendor.mjs` (library files, git-ignored on `main`), `simple_lens.py` / `try_photos.py` (still-photo study).
+- Open: owner's phone test (`/lips/?stats` shows speed); then tune strength and colour, and decide on the native Android version with the same shaders.

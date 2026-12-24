@@ -211,6 +211,20 @@ StudioViewModel ─► NoseLibraryEditor.edit (:face:engine/still)
 
 The three-quarter view still uses the template method below.
 
+### Live lip lens (Dec 24, 2026) — web, `pwa/lips/`
+
+```
+app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► runner.js
+   runner: FaceLandmarker (GPU or CPU, whichever this phone runs faster) ─► 478 landmarks of this very frame
+   engine.js (WebGL2 / GLSL ES 3.00): head pose ─► One Euro filter in the head's own frame ─► growth vectors per lip
+     ─► patch.bin (15k triangles bound to landmarks) redrawn over the frame ─► relight from light measured on the skin
+```
+
+- `patch.bin/json` come from `tools/lab/lip_lens/build_patch.py` (canonical face mesh, subdivided; smooth growth and push fields).
+- Texture coordinates are the undisplaced positions, so landmark noise shows only where filler adds volume.
+- A new lip shape = one entry in `SHAPES` (engine.js) + a button in index.html + its name in strings.js.
+- Shaders and patch are plain OpenGL ES 3 so the Android app can reuse them.
+
 ### Template method (phase C2)
 
 The studio's nose edit since C2 (the C1 grid warp remains only as a fallback when the template

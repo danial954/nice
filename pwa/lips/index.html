@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لنز لب Nice</title>
+<meta name="description" content="لب‌های پرتر را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0f12">
+<link rel="modulepreload" href="app.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <video id="camera" playsinline muted hidden></video>
+  <div class="shade" aria-hidden="true"></div>
+  <p id="hint" role="status" hidden></p>
+  <p id="stats" dir="ltr" hidden></p>
+</main>
+
+<section id="intro">
+  <div>
+    <p class="mark" dir="ltr">Nice</p>
+    <h1 data-t="intro"></h1>
+    <p class="soft" data-t="privacy"></p>
+  </div>
+  <div>
+    <button id="start" class="primary" data-t="start"></button>
+    <p id="problem" role="alert" hidden></p>
+    <p class="fine" data-t="notice"></p>
+  </div>
+</section>
+
+<section id="panel" hidden>
+  <div class="shapes" role="radiogroup" data-label="shape">
+    <button role="radio" aria-checked="true" data-shape="natural" data-t="natural"></button>
+    <button role="radio" aria-checked="false" data-shape="heart" data-t="heart"></button>
+    <button role="radio" aria-checked="false" data-shape="russian" data-t="russian"></button>
+  </div>
+  <label class="volume"><span data-t="volume"></span><input id="volume" type="range" min="0" max="100" value="60"><output id="level"></output></label>
+  <div class="tools">
+    <button id="compare" class="round" data-label="hold"><svg viewBox="0 0 24 24"><path d="M12 3v18M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5"/></svg><span data-t="before"></span></button>
+    <button id="photo" class="shutter" data-label="photo"></button>
+    <button id="video" class="round" data-label="video"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 11 5.5-3.2v8.4L15.5 13"/></svg><span id="clock"></span></button>
+  </div>
+</section>
+
+<section id="result" hidden>
+  <div class="picture"><img id="still" alt=""><video id="clip" playsinline loop muted autoplay hidden></video></div>
+  <label id="pair" class="switch"><input id="together" type="checkbox"><i></i><span data-t="together"></span></label>
+  <div class="actions"><button id="share" class="primary" data-t="share"></button><button id="save" class="plain" data-t="save"></button></div>
+  <button id="back" class="text" data-t="back"></button>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
