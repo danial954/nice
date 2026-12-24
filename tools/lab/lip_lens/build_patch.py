@@ -27,6 +27,7 @@ LOWER = [[61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], [76, 77, 90, 180, 
          [62, 96, 89, 179, 86, 15, 316, 403, 319, 325, 292], [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308]]
 LEVELS = 3
 BULGE = (0.45, 0.85, 1.0, 0.6)  # forward push per ring, relative to the fullest line
+BODY = 0.7  # 0: every band of the lip opens alike, 1: only the middle opens
 
 
 def load():
@@ -136,8 +137,16 @@ def main():
 
     lines = lambda pairs: {k: x for ring, vals in pairs for k, x in on_line(ring, vals).items()}
     u = solve(lines([(r, line) for r in UPPER + LOWER]), Lap).clip(-1.6, 1.6)
-    # rings carry the growth proportionally between the mouth line (0) and the outer line (1)
-    grow = lambda rings, other: solve({**wide, **lines([(r, zeros) for r in other]), **lines([(rings[3], zeros), (rings[2], ones * 0.36), (rings[1], ones * 0.68), (rings[0], ones)])}, Bi)
+    # Filler sits in the body of the lip: the middle band opens most, the bands next to the mouth line
+    # and next to the outer line open least, so both lines stay as crisp as they are.
+    band = lambda t: t + BODY * (t * t * (3 - 2 * t) - t)
+
+    def ring(rings, j):
+        full = np.linalg.norm((V[rings[0]] - V[rings[3]])[:, :2], axis=1)
+        t = np.linalg.norm((V[rings[j]] - V[rings[3]])[:, :2], axis=1)[1:-1] / full[1:-1]
+        return band(np.concatenate([t[:1], t, t[-1:]]).clip(0, 1))
+
+    grow = lambda rings, other: solve({**wide, **lines([(r, zeros) for r in other]), **lines([(rings[3], zeros), (rings[2], ring(rings, 2)), (rings[1], ring(rings, 1)), (rings[0], ones)])}, Bi)
     up, low = grow(UPPER, LOWER[2:]), grow(LOWER, UPPER[2:])
     env = np.cos(np.linspace(-np.pi / 2, np.pi / 2, 11)) ** 0.55
     env[[0, -1]] = 0
@@ -170,15 +179,22 @@ def main():
     g = np.zeros((len(F), 2))
     g[ok] = np.stack([(d1 * e2[:, 1] - d2 * e1[:, 1])[ok] / det[ok], (d2 * e1[:, 0] - d1 * e2[:, 0])[ok] / det[ok]], 1)
     mid = X[F].mean(1)
-    wt = np.abs(det) * np.array([cv2.pointPolygonTest(hole, (float(x), float(y)), False) < 0 for x, y in mid[:, :2]])
+    skin = np.array([cv2.pointPolygonTest(hole, (float(x), float(y)), False) < 0 for x, y in mid[:, :2]])
+    wt = np.abs(det) * skin
     cnt = np.zeros(n)
     for c in range(3):
-        np.add.at(N, F[:, c], fn)
+        np.add.at(N, F[:, c], fn * skin[:, None])
         np.add.at(G, F[:, c], g * wt[:, None])
         np.add.at(cnt, F[:, c], wt)
+    G /= cnt[:, None].clip(1e-9)
+    # between the lips: carried over from the lips, so nothing shows where a closed mouth folds this part away
+    known = np.nonzero(cnt > 0)[0]
+    N /= np.linalg.norm(N, axis=1, keepdims=True).clip(1e-9)
+    for f in (N, G):
+        for c in range(f.shape[1]):
+            f[:, c] = solve(dict(zip(known, f[known, c])), Lap)
     N /= np.linalg.norm(N, axis=1, keepdims=True)
     N *= np.sign(N[:, 2:].mean())
-    G /= cnt[:, None].clip(1e-9)
 
     idx, bary = np.zeros((n, 3), np.uint16), np.zeros((n, 3), np.float32)
     for k, p in enumerate(P):

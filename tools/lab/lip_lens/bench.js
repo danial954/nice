@@ -43,6 +43,14 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
         const { x, y, scale: s, at, z } = e.head, q = (p, t) => [0, 1].map((n) => { const v = [0, 1, 2].map((m) => p[m] + (p[m + 3] - p[m]) * t); return ((at[n] + s * (v[0] * x[n] + v[1] * y[n] + v[2] * z[n])) - r[n]) * 450 / r[2]; });
         [['#fe0', () => 1], ['#0f6', (n) => e.edge[n < 11 ? 'up' : 'low'][n % 11]]].forEach(([ink, t]) => e.toEdge.forEach((p, n) => { const [X, Y] = q(p, t(n)); c.fillStyle = ink; c.fillRect(X - 1.5, Y - 1.5, 3, 3); }));
       }
+      if (lines) { // cyan: mouth line found in the picture
+        const { x, y, z, scale: s, at } = e.head;
+        for (let k = 0; k < 11; k++) {
+          const u = e.toEdge[k], l = e.toEdge[k + 11], v = [0, 1, 2].map((m) => (u[m] + l[m]) / 2 + (m === 1 ? e.now.line[k] * e.closed : 0));
+          const [X, Y] = [0, 1].map((n) => ((at[n] + s * (v[0] * x[n] + v[1] * y[n] + v[2] * z[n])) - r[n]) * 450 / r[2]);
+          c.fillStyle = '#0cf'; c.fillRect(X - 1.5, Y - 1.5, 3, 3);
+        }
+      }
       e.set({ compare: keep });
       cells.push(g);
     }
@@ -68,7 +76,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.push[5]).toFixed(1) };
-  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), sure: [e.edge.upSure, e.edge.lowSure].map((v) => Math.round(v)) };
+  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => Math.round(v)) };
   if (cells.length) {
     const cols = Math.min(2, cells.length), sheet = new OffscreenCanvas(cols * 910, Math.ceil(cells.length / cols) * 325), c = sheet.getContext('2d');
     cells.forEach((x, i) => c.drawImage(x, (i % cols) * 910, Math.floor(i / cols) * 325));

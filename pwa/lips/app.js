@@ -53,10 +53,12 @@ async function startLens(parts) {
           wanted = null;
           e.set({ stamp: true, compare: false }); e.draw(frame, width, height, marks, now + 0.01);
           const after = await blob();
-          e.set({ compare: true, stamp: false }); e.draw(frame, width, height, marks, now + 0.02);
+          e.set({ stamp: false }); e.draw(frame, width, height, marks, now + 0.013);
+          const clean = await blob();
+          e.set({ compare: true }); e.draw(frame, width, height, marks, now + 0.02);
           const before = await blob();
           e.set(settings);
-          done({ before, after, mouth: marks && e.mouth() });
+          done({ before, after, clean, mouth: marks && e.mouth() });
         }
         report(runner.stats());
       } catch (x) { console.error(x); }
@@ -202,8 +204,8 @@ document.addEventListener('contextmenu', (e) => { if (e.target.closest('#panel')
 let made = null, pair = null, urls = [];
 const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; };
 
-async function beforeAfter({ before, after, mouth }) {
-  const [a, b] = await Promise.all([before, after].map((x) => createImageBitmap(x)));
+async function beforeAfter({ before, clean, mouth }) {
+  const [a, b] = await Promise.all([before, clean].map((x) => createImageBitmap(x)));
   // close-up from nose to chin: the change is easy to see and the person is hard to recognise
   const w = Math.min(a.width, mouth ? mouth.width * 2.3 : a.width), h = Math.min(a.height, w * 0.72);
   const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max((mouth ? mouth.y : a.height / 2) - h * 0.5, 0), a.height - h);

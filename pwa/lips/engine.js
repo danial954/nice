@@ -11,7 +11,7 @@
 //      How much is style- and person-dependent: see growth().
 //   4. Light: the scene light is measured on the person's own skin and applied to the change of slope.
 
-const STILL_LIGHT = 10; // frames between two light measurements
+const STILL_LIGHT = 5; // frames between two light measurements
 const PROBE = 48; // the light probe reads a PROBE x PROBE picture of the face
 const LIP = 11; // landmarks along each lip line
 const EDGE = [192, 134]; // picture of the mouth in which the true lip line is looked for
@@ -74,6 +74,8 @@ out vec2 vUv;
 out vec2 vEdge;
 out vec3 vN0, vN1;
 out float vPush;
+out float vU;
+out float vShare;
 vec3 mark(uint i) { return texelFetch(uLandmarks, ivec2(int(i) & 31, int(i) >> 5), 0).xyz; }
 void main() {
   vec3 p = mark(aIndex.x) * aBary.x + mark(aIndex.y) * aBary.y + mark(aIndex.z) * aBary.z;
@@ -87,6 +89,8 @@ void main() {
   vUv = p.xy / uSize;
   vEdge = aEdge;
   vPush = aField.w * push;
+  vU = aField.x;
+  vShare = max(aField.y, aField.z);
   vN0 = uHead * aNormal;
   vN1 = uHead * normalize(aNormal + vec3(-aSlope * push, 0.0));
   gl_Position = vec4((q.x / uSize.x * 2.0 - 1.0) * uMirror, 1.0 - q.y / uSize.y * 2.0, clamp((q.z - uCentre.x) / uCentre.y, -0.98, 0.98), 1.0);
@@ -101,10 +105,13 @@ uniform vec4 uLook;       // amount, gloss, redness, shadow
 uniform float uTexel;     // edge softness, cm
 uniform vec3 uSkin, uLipColor;
 uniform int uDebug;
+uniform float uClosed;    // 1: the lips touch
 in vec2 vUv;
 in vec2 vEdge;
 in vec3 vN0, vN1;
 in float vPush;
+in float vU;
+in float vShare;           // 0 at the mouth line, 1 at the outer line
 out vec4 color;
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
 float shade(vec3 n) { return max(uLight.w + dot(uLight.xyz, normalize(n)), 0.08); }
@@ -112,7 +119,10 @@ void main() {
   vec3 c = texture(uTex, vUv).rgb;
   vec3 soft = texture(uSoft, (vUv - uRegion.xy) / uRegion.zw).rgb;
   float up = smoothstep(-uTexel, uTexel * 1.4, vEdge.x), low = smoothstep(-uTexel, uTexel * 1.4, vEdge.y);
-  float lip = max(up, low);
+  // closed mouth: no dip between the lips, or a thin line of the untouched picture shows where they meet
+  float middle = smoothstep(-0.45, -0.35, max(vEdge.x, vEdge.y)), inner = (1.0 - smoothstep(0.12, 0.42, vShare)) * middle;
+  float seam = uClosed * inner * (1.0 - smoothstep(0.7, 0.92, abs(vU)));
+  float lip = max(max(up, low), seam);
 
   // where the picture itself says "skin", hold the lip look back: landmarks can be a pixel or two off
   vec3 axis = uLipColor / dot(uLipColor, LUMA) - uSkin / dot(uSkin, LUMA);
@@ -126,10 +136,11 @@ void main() {
   float target = l + look * amount * (max(fine, 0.0) * uLook.y + min(fine, 0.0) * 0.22);
   // the new shape under the person's own light
   float ratio = clamp(shade(vN1) / shade(vN0), 0.78, 1.24);
+  ratio = mix(ratio, 1.0, (1.0 - smoothstep(0.02, 0.25, vShare)) * middle); // fades out to the mouth line; teeth keep their light
   target *= mix(1.0, ratio, 0.85 * clamp(max(lip, vPush * 6.0), 0.0, 1.0));
   // the fuller lower lip shades the skin right below it
   float below = -vEdge.y;
-  float shadow = smoothstep(0.0, 0.10, below) * (1.0 - smoothstep(0.12, 0.62, below)) * (1.0 - up) * step(vEdge.x, vEdge.y);
+  float shadow = smoothstep(0.0, 0.10, below) * (1.0 - smoothstep(0.12, 0.62, below)) * (1.0 - up) * step(vEdge.x, vEdge.y) * (1.0 - inner);
   target *= 1.0 - uLook.w * amount * shadow * clamp(vPush * 9.0 + 0.25, 0.0, 1.0);
   vec3 chroma = c - l;
   chroma *= 1.0 + look * amount * uLook.z;
@@ -137,6 +148,14 @@ void main() {
   if (uDebug == 1) { color = vec4(vec3(look), 1.0); return; }
   if (uDebug == 2) { color = vec4(vec3(ratio * 0.5), 1.0); return; }
   if (uDebug == 3) { color = vec4(vec3(shadow), 1.0); return; }
+  if (uDebug == 4) { // the lip-shaped bands that open by different amounts (BODY = 0.7 in build_patch.py)
+    float t = vShare;
+    for (int i = 0; i < 6; i++) t -= (t + 0.7 * (t * t * (3.0 - 2.0 * t) - t) - vShare) / (0.3 + 4.2 * t * (1.0 - t));
+    float n = floor(clamp(t, 0.0, 0.999) * 6.0);
+    vec3 tint = mod(n, 2.0) < 0.5 ? vec3(0.1, 0.75, 0.95) : vec3(1.0, 0.85, 0.2);
+    color = vec4(mix(outc, tint, 0.5 * max(up, low)), 1.0);
+    return;
+  }
   color = vec4(outc, 1.0);
 }`;
 
@@ -240,9 +259,13 @@ export function fitLight(normals, values, weights) {
 
 // ---------------------------------------------------------------- lip shapes
 
-const curve = (f) => Array.from({ length: LIP }, (_, i) => f((i - 5) / 5));
+const ALONG = [-1, -0.9, -0.76, -0.55, -0.28, 0, 0.28, 0.55, 0.76, 0.9, 1]; // where the landmarks sit: corner, middle, corner
+const curve = (f) => ALONG.map(f);
+/** Filler goes into the body of the lip; the corners hardly change. */
+const BODY = curve((x) => 1 - Math.abs(x) ** 2.6);
 const round = (x) => Math.cos(x * Math.PI / 2) ** 0.6;
 const hill = (x, at, w) => Math.exp(-(((x - at) / w) ** 2));
+const mound = (x, w) => Math.exp(-((x / w) ** 4)); // full middle without a point
 const bow = (x, w) => hill(x, -0.25, w) + hill(x, 0.25, w);
 /**
  * A style is a form to reach, not a factor. All numbers are cm on a face of average size, along the mouth, at full volume.
@@ -258,8 +281,8 @@ export const SHAPES = {
   },
   // fuller middle, defined bow, corners almost untouched
   heart: {
-    form: { up: curve((x) => (0.52 + 0.46 * bow(x, 0.26)) * round(x)), low: curve((x) => (0.45 + 0.73 * hill(x, 0, 0.5)) * round(x)) },
-    least: { up: curve((x) => 0.29 * bow(x, 0.26) * round(x)), low: curve((x) => 0.32 * hill(x, 0, 0.5) * round(x)) }, push: curve((x) => 0.27 * hill(x, 0, 0.55) * round(x)),
+    form: { up: curve((x) => (0.52 + 0.46 * bow(x, 0.26)) * round(x)), low: curve((x) => (0.62 + 0.54 * mound(x, 0.58)) * round(x)) },
+    least: { up: curve((x) => 0.29 * bow(x, 0.26) * round(x)), low: curve((x) => (0.06 + 0.24 * mound(x, 0.58)) * round(x)) }, push: curve((x) => 0.27 * mound(x, 0.62) * round(x)),
   },
   // height instead of projection, bow lifted: the look asked for as "Russian lips"
   russian: {
@@ -308,7 +331,9 @@ export class LipEngine {
     this.push = new Float32Array(LIP);
     this.settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
     this.shown = { push: new Float32Array(LIP), amount: 0 };
-    this.edge = { up: new Float32Array(LIP).fill(1), low: new Float32Array(LIP).fill(1), known: false }; // true lip line, as a share of the landmark line
+    this.edge = { up: new Float32Array(LIP).fill(1), low: new Float32Array(LIP).fill(1), line: new Float32Array(LIP), known: false }; // true lip line as a share of the landmark line; true mouth line, cm off the landmarks
+    this.now = { up: new Float32Array(LIP).fill(1), low: new Float32Array(LIP).fill(1), line: new Float32Array(LIP) };
+    this.closed = 0;
     this.usual = { up: new Float32Array(LIP), low: new Float32Array(LIP), fresh: true }; // the person's own lip height at rest, cm
     this.light = [0, 0, 0, 0.6];
     this.skin = [0.75, 0.55, 0.47];
@@ -470,12 +495,24 @@ export class LipEngine {
     }
     const f = loc, pk = this.packed;
     f.set(this.filter.run(loc, dt));
+    // What the picture says about the lip lines arrives a few times a second and is eased in.
+    const ease = this.edge.known && this.presence > 0.05 ? 1 - Math.exp(-dt / 0.12) : 1, { upper, lower } = this.meta;
+    for (const key of ['up', 'low', 'line']) for (let k = 0; k < LIP; k++) this.now[key][k] += ease * (this.edge[key][k] - this.now[key][k]);
+    let gap = 0;
+    for (let k = 3; k < 8; k++) gap += Math.abs(f[upper[3][k] * 3 + 1] - f[lower[3][k] * 3 + 1]) / 5;
+    this.gap = gap;
+    this.closed = 1 - Math.min(1, Math.max(0, (gap - 0.12) / 0.16));
     this.toEdge = [];
-    for (const [key, rings] of [['up', this.meta.upper], ['low', this.meta.lower]]) for (let k = 0; k < LIP; k++) {
-      const i = rings[3][k] * 3, o = rings[0][k] * 3;
-      this.toEdge.push([f[i], f[i + 1], f[i + 2], f[o], f[o + 1], f[o + 2]]);
+    for (const [key, rings] of [['up', upper], ['low', lower]]) for (let k = 0; k < LIP; k++) {
+      const i = rings[3][k] * 3, o = rings[0][k] * 3, line = [f[i], f[i + 1], f[i + 2], f[o], f[o + 1], f[o + 2]];
+      this.toEdge.push(line);
       if (k === 0 || k === LIP - 1) continue; // shared mouth corners
-      for (let j = 0; j < 3; j++) for (let c = 0; c < 3; c++) f[rings[j][k] * 3 + c] = f[i + c] + (f[rings[j][k] * 3 + c] - f[i + c]) * this.edge[key][k];
+      const full = Math.hypot(line[3] - line[0], line[4] - line[1]) || 1e-3, move = this.now.line[k] * this.closed;
+      for (let j = 0; j < 4; j++) {
+        const p = rings[j][k] * 3, share = Math.min(1, Math.hypot(f[p] - line[0], f[p + 1] - line[1]) / full);
+        for (let c = 0; c < 3; c++) f[p + c] = line[c] + (f[p + c] - line[c]) * this.now[key][k];
+        f[p + 1] += move * (1 - share); // the mouth line moves, the outer line stays
+      }
     }
     for (let i = 0; i < n; i++) {
       const a = f[i * 3] * scale, b = f[i * 3 + 1] * scale, c = f[i * 3 + 2] * scale;
@@ -491,7 +528,7 @@ export class LipEngine {
         const d = [f[o] - f[i], f[o + 1] - f[i + 1]], len = Math.hypot(...d) || 1e-3;
         // The amount belongs to the person's lip at rest; pressing or stretching the lips only bends it.
         const usual = this.usual[key][k] += slow * (len - this.usual[key][k]);
-        const want = growth(usual, style.form[key][k], style.least[key][k], style.part[key][k]) * Math.sqrt(Math.min(1.3, Math.max(0.45, len / Math.max(usual, 0.02))));
+        const want = growth(usual, style.form[key][k], style.least[key][k], style.part[key][k]) * BODY[k] * Math.sqrt(Math.min(1.3, Math.max(0.45, len / Math.max(usual, 0.02))));
         // mostly along the lip, but never inwards over the teeth
         const s = key === 'up' ? 1 : -1, dir = [d[0] / len * 0.6, d[1] / len, 0];
         if (dir[1] * s < 0.35) dir[1] = 0.35 * s;
@@ -578,6 +615,7 @@ export class LipEngine {
     gl.uniform3fv(at.uSkin, this.skin);
     gl.uniform3fv(at.uLipColor, this.lipColor);
     gl.uniform1i(at.uDebug, this.settings.debug);
+    gl.uniform1f(at.uClosed, this.closed);
     gl.uniform1f(at.uMirror, this.settings.mirror ? -1 : 1);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -645,7 +683,7 @@ export class LipEngine {
     const { x, y, z, scale, at, yaw } = this.head;
     const spot = (a, b, c) => [0, 1].map((q) => ((at[q] + scale * (a * x[q] + b * y[q] + c * z[q])) / (q ? H : W) - near[q]) / near[q + 2] * EDGE[q]);
     this.fence = {
-      lines: Math.abs(yaw) < 35 ? this.toEdge.map((p) => [spot(p[0], p[1], p[2]), spot(p[3], p[4], p[5])]) : null,
+      lines: Math.abs(yaw) < 35 ? this.toEdge.map((p) => [spot(p[0], p[1], p[2]), spot(p[3], p[4], p[5])]) : null, closed: this.closed, down: [0, 1].map((q) => spot(0, 0, 0)[q] - spot(0, 1, 0)[q]), // one centimetre down the face, in picture pixels
       sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
       skin: this.skinMarks.map(({ i, n }) => ({ uv: uv(i), n: [0, 1, 2].map((c) => n[0] * x[c] + n[1] * y[c] + n[2] * z[c]) })),
       lip: [...this.meta.upper[1].slice(3, 8), ...this.meta.lower[1].slice(3, 8)].map(uv),
@@ -657,12 +695,13 @@ export class LipEngine {
    * Where the red lip really ends. The landmark model has seen mostly average lips and draws thin ones too full,
    * so the picture decides: along each line from the mouth outwards, the best split into "like the lip" and "like the skin".
    */
-  findEdge({ lines }) {
+  findEdge({ lines, closed, down }) {
     if (!lines) return;
     const [W, H] = EDGE, px = this.edgeBytes;
     const at = (x, y) => {
-      const X = Math.min(W - 1, Math.max(0, Math.round(x))), Y = Math.min(H - 1, Math.max(0, Math.round(y))), k = (Y * W + X) * 4;
-      return [px[k] + 1, px[k + 1] + 1, px[k + 2] + 1];
+      // between two rows, seen from pixel centres; a whole-pixel error is already half a millimetre
+      const X = Math.min(W - 1, Math.max(0, Math.floor(x))), v = Math.min(H - 1.001, Math.max(0, y - 0.5)), Y = Math.floor(v), q = v - Y, k = (Y * W + X) * 4, n = k + W * 4;
+      return [0, 1, 2].map((c) => px[k + c] * (1 - q) + px[n + c] * q + 1);
     };
     const look = ([i, o], t) => { // redness, yellowness and a little brightness, averaged over 5 pixels across the line
       const x = i[0] + (o[0] - i[0]) * t, y = i[1] + (o[1] - i[1]) * t, c = [0, 0, 0];
@@ -686,12 +725,42 @@ export class LipEngine {
         const n = Math.min(cut, v.length - 2), slope = v[n] - v[n + 1];
         return STEPS[n] + 0.05 * (slope > 0.05 ? Math.min(1, Math.max(0, v[n] / slope)) : 0.5);
       });
-      const trust = Math.min(1, (apart - 6) / 14), share = this.edge[key], gain = this.edge.known ? 0.25 : 1;
+      const trust = Math.min(1, (apart - 6) / 14), share = this.edge[key], gain = this.edge.known ? 0.15 : 1;
       for (let k = 0; k < LIP; k++) {
         const q = Math.min(LIP - 3, Math.max(2, k)), near = [found[q - 1], found[q], found[q + 1]].sort((x, y) => x - y)[1];
         share[k] += gain * (1 + trust * (Math.min(1.25, Math.max(0.5, near)) - 1) - share[k]);
       }
     });
+    // The mouth line of closed lips: the darkest place between the two lips, not far from the landmarks.
+    if (closed > 0.3) {
+      const off = new Float32Array(LIP), seen = [];
+      for (let k = 2; k < LIP - 2; k++) {
+        const [u, l] = [lines[k], lines[LIP + k]], N = 28, dark = [];
+        const from = (p, t, c) => p[0][c] + (p[1][c] - p[0][c]) * t, a = [from(u, 0.7, 0), from(u, 0.7, 1)], b = [from(l, 0.5, 0), from(l, 0.5, 1)];
+        // measured in the picture: the lips are curved, so heights on the face do not compare directly
+        const mark = [0, 1].map((c) => (u[0][c] + l[0][c]) / 2), per = down[0] ** 2 + down[1] ** 2;
+        const rise = (t) => -((a[0] + (b[0] - a[0]) * t - mark[0]) * down[0] + (a[1] + (b[1] - a[1]) * t - mark[1]) * down[1]) / per;
+        for (let n = 0; n <= N; n++) {
+          let v = 0;
+          for (let d = -3; d <= 3; d++) { const c = at(a[0] + (b[0] - a[0]) * n / N + d, a[1] + (b[1] - a[1]) * n / N); v += 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; }
+          dark.push(v);
+        }
+        const mean = dark.reduce((p, q) => p + q, 0) / dark.length;
+        let best = 0.04, cut = null;
+        dark.forEach((v, n) => { const y = rise(n / N), q = 1 - v / mean - 1.0 * y * y; if (q > best) { best = q; cut = y; } });
+        if (cut !== null) { off[k] = Math.max(-0.3, Math.min(0.3, cut)); seen.push(k); }
+      }
+      // where a blurred picture shows no line, take it from the places beside it
+      for (let k = 2; k < LIP - 2; k++) if (!seen.includes(k)) {
+        const l = seen.filter((q) => q < k).pop(), h = seen.find((q) => q > k);
+        off[k] = l === undefined && h === undefined ? this.edge.line[k] * 0.5 : l === undefined ? off[h] : h === undefined ? off[l] : off[l] + (off[h] - off[l]) * (k - l) / (h - l);
+      }
+      off[1] = off[2] * 0.5; off[LIP - 2] = off[LIP - 3] * 0.5;
+      for (let k = 1; k < LIP - 1; k++) {
+        const near = k > 2 && k < LIP - 3 ? [off[k - 1], off[k], off[k + 1]].sort((x, y) => x - y)[1] : off[k];
+        this.edge.line[k] += (this.edge.known ? 0.5 : 1) * (near - this.edge.line[k]);
+      }
+    }
     if (!this.edge.known) this.usual.fresh = true;
     this.edge.known = true;
   }
@@ -708,7 +777,7 @@ export class LipEngine {
     if (seen.length < 12) return;
     const mid = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
     const tone = [0, 1, 2].map((c) => mid(seen.map((s) => s.c[c])));
-    const k = this.measured ? 0.25 : 1, blend = (a, b) => a.map((v, i) => v + k * (b[i] - v));
+    const k = this.measured ? 0.15 : 1, blend = (a, b) => a.map((v, i) => v + k * (b[i] - v));
     this.skin = blend(this.skin, tone);
     const lips = lip.map(px).filter(Boolean);
     if (lips.length > 5) this.lipColor = blend(this.lipColor, [0, 1, 2].map((c) => mid(lips.map((q) => q[c]))));

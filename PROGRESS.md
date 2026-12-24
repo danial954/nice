@@ -1566,3 +1566,11 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - At full volume: thin synthetic lip 4.6 / 5.7 mm (upper / lower) +2.5…3.5 mm; full lip 7.2 / 10.5 mm +1.9…3.1 mm. For scale: a clinical study with 1.6–1.8 mL on average reports about 1.1 mm (upper) and 0.9 mm (lower) more projection at week 8, and one example patient gained 0.7 / 1.1 mm of height (PMC8078114). So "high" goes well beyond one ordinary session; still no syringe amounts in the page.
 - The page declares its dark colours so a browser-forced dark theme no longer recolours the buttons.
 - Open: speed on the phone (`?stats` now also shows the time of both processors on the first visit); real thin-lipped people; the push (forward projection) is not adapted to thin lips.
+
+### Dec 24, night: owner's limit test (pressed, stretched lips) and graded bands
+- Owner pushed the lens with lips pressed together and asked whether an injection would look like that. Answer: not exactly. Pressed lips are not a lip at rest, "high" is beyond one session, and two things were defects: a thin line along the mouth line, and too much growth near the corners.
+- Owner proposed stretching the lip in lip-shaped bands by different amounts. Correct: the old field gave 36 % of the growth to the 13–25 % of the lip next to the mouth line (upper lip, middle: 2.9 times the average stretch there), which washed that line out. Now the body of the lip opens most and the bands at the mouth line and the outer line least (`BODY = 0.7` in `build_patch.py`; `debug: 4` in `bench.js` paints the bands).
+- Also new: growth fades to the corners (`BODY` curve in `engine.js`); the true mouth line of closed lips is read from the picture (it sits 0.2–0.6 mm, in the owner's stretched mouth up to 1.1 mm, off the landmarks); look and light run through the closed mouth line without a break; the heart shape no longer ends in a point below.
+- The before/after picture carried the "Nice" mark twice when the face was close; fixed.
+- Checked on four faces x three shapes, a blurred frame, an open mouth, and still / dim jitter (0.01 / 0.04 grey levels).
+- Open: next to a moustache the upper lip line cannot be told from the skin by colour, so there the lens still follows the landmarks, which sit a little too high; lips pressed together are not detected or announced.
