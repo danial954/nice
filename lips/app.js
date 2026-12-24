@@ -160,7 +160,7 @@ function pause() { running = false; video.pause(); wake?.release(); wake = null;
 
 function report(s) {
   const now = performance.now(), luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
-  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && settings.chin < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
   if (text !== hintText) { hintText = text; hintSince = now; }
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;

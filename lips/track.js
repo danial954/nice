@@ -7,7 +7,9 @@ export function createTracker(binary, model, delegate) {
   globalThis.ModuleFactory = wasmFactory; // the library consumes it once per tracker and cannot load it twice in a worker
   return FaceLandmarker.createFromOptions({ wasmLoaderPath: '', wasmBinaryPath: binary }, {
     baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'VIDEO', numFaces: 1,
-    minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+    // The model is unsure of any head turned more than about 60 degrees, though its points are still good enough for the chin. With 0.5 it dropped
+    // every fourth to second picture there. A face that has left or is covered scores far below 0.1.
+    minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.1, minTrackingConfidence: 0.2,
   });
 }
 
