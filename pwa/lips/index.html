@@ -18,7 +18,6 @@
 <main id="stage">
   <canvas id="view"></canvas>
   <video id="camera" playsinline muted hidden></video>
-  <div class="shade" aria-hidden="true"></div>
   <p id="hint" role="status" hidden></p>
   <p id="stats" dir="ltr" hidden></p>
 </main>
@@ -37,8 +36,10 @@
 </section>
 
 <section id="panel" hidden>
+  <button id="fold" aria-expanded="true" data-label="fold"><i></i></button>
   <div class="areas" role="tablist" data-label="areas">
     <button role="tab" aria-selected="true" aria-controls="lips" data-area="lips" data-t="lips"></button>
+    <button role="tab" aria-selected="false" aria-controls="stick" data-area="stick" data-t="stick"></button>
     <button role="tab" aria-selected="false" aria-controls="chin" data-area="chin" data-t="chin"></button>
   </div>
   <div id="lips" class="area" role="tabpanel" data-label="lips">
@@ -52,17 +53,19 @@
     <label id="lower" class="volume" hidden><span data-t="lowerLip"></span><input id="volumeLow" type="range" min="0" max="100" value="60"><output id="levelLow"></output></label>
     <button id="split" aria-pressed="false" data-label="split"><svg viewBox="0 0 24 24"><path class="top" d="M3.5 11C6.5 7 9 5.2 10.4 5.2c.7 0 1.1.5 1.6.5s.9-.5 1.6-.5C15 5.2 17.500 7 20.500 11z"/><path class="bottom" d="M3.500 13c2.500 4 5.200 5.800 8.500 5.800s6-1.800 8.500-5.800z"/></svg></button>
   </div>
-  <div class="paint">
-    <div class="sticks" role="radiogroup" data-label="lipstick">
-      <button role="radio" aria-checked="true" data-stick="bare"><i></i><span data-t="bare"></span></button>
-      <button role="radio" aria-checked="false" data-stick="own"><i></i><span data-t="own"></span></button>
-      <button role="radio" aria-checked="false" data-stick="nude"><i></i><span data-t="nude"></span></button>
-      <button role="radio" aria-checked="false" data-stick="rose"><i></i><span data-t="rose"></span></button>
-      <button role="radio" aria-checked="false" data-stick="red"><i></i><span data-t="red"></span></button>
-      <button role="radio" aria-checked="false" data-stick="wine"><i></i><span data-t="wine"></span></button>
-    </div>
-    <button id="gloss" aria-pressed="false" disabled data-t="gloss"></button>
   </div>
+  <div id="stick" class="area" role="tabpanel" data-label="lipstick" hidden>
+    <div class="paint">
+      <div class="sticks" role="radiogroup" data-label="lipstick">
+        <button role="radio" aria-checked="true" data-stick="bare"><i></i><span data-t="bare"></span></button>
+        <button role="radio" aria-checked="false" data-stick="own"><i></i><span data-t="own"></span></button>
+        <button role="radio" aria-checked="false" data-stick="nude"><i></i><span data-t="nude"></span></button>
+        <button role="radio" aria-checked="false" data-stick="rose"><i></i><span data-t="rose"></span></button>
+        <button role="radio" aria-checked="false" data-stick="red"><i></i><span data-t="red"></span></button>
+        <button role="radio" aria-checked="false" data-stick="wine"><i></i><span data-t="wine"></span></button>
+      </div>
+      <button id="gloss" aria-pressed="false" disabled data-t="gloss"></button>
+    </div>
   </div>
   <div id="chin" class="area" role="tabpanel" data-label="chin" hidden>
     <div class="shapes" role="radiogroup" data-label="chinShape">

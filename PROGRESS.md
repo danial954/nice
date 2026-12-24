@@ -1617,4 +1617,9 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
   - Fold: a first fix looked right in the model's profile but changed nothing on the owner's four three-quarter photos, because the outline runs below the corner of the mouth there. Two more sites there, amounts searched on the real outlines. Hollow below the lip at medium, before → old → new: 3.2 → 4.5 → 3.3, 1.8 → 2.6 → 1.9, 1.4 → 2.3 → 2.0, 1.0 → 1.9 → 1.4 mm; at high 5.9 → 4.6, 4.3 → 3.3, 3.4 → 2.9, 3.6 → 2.5 mm. Lower lip 0.2 mm (0.5 at high). Medium, natural form: 3.7 mm, 6.7 cc, 18 cm².
   - Drawing time and shake as before; photo, before/after, video, `worker=0` checked again. Eight tests.
   - Not good yet: near the profile the lips and lipstick still fade out (their landmarks are up to 1 cm off there); at high the hollow still gets about 1–1.5 mm deeper; turning tested on clips made from photos, not on a real moving head.
-  - Published at the same address on Dec 24, 2026 (`gh-pages` 9e3a9fa). Open: the second phone test.
+  - Published at the same address on Dec 24, 2026 (`gh-pages` 9e3a9fa). Second phone test: good; the owner asked for the next area and for smaller controls.
+
+### Dec 24: controls no longer cover the face
+- The picture used to fill the screen behind the controls, which took 46 % of the height on a phone (412 x 780 with the browser's bars): mouth and chin lay under them. My test pictures had been square and the test screen too tall, so it did not show.
+- Now the picture stands above the controls (32 %), so the face is in the middle of what is free. Lipstick has its own tab, so every tab has two short rows of the same height; upper and lower lip share one row. A touch on the picture or on the handle hides everything but the shutter row. On a phone held sideways the controls stand beside the picture.
+- Tested at 412 x 780, 360 x 600 and 780 x 360 with an upright 720 x 1280 camera, with the worker and `worker=0`: photo, before/after, video, hiding. Not published yet.

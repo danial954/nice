@@ -193,6 +193,7 @@ function split(on) {
   apart = on;
   $('split').setAttribute('aria-pressed', on);
   $('lower').hidden = !on;
+  $('lips').classList.toggle('apart', on);
   $('name').textContent = on ? T.upperLip : T.volume;
   if (on) return;
   const both = Math.round((+$('volume').value + +$('volumeLow').value) / 2);
@@ -224,14 +225,21 @@ const chin = (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v 
 $('volumeChin').addEventListener('input', (e) => chin(+e.target.value));
 choices('[data-chin]', (b) => push({ chinShape: b.dataset.chin }));
 choices('[data-area]', (b) => {
-  for (const id of ['lips', 'chin']) $(id).hidden = id !== b.dataset.area;
-  document.body.classList.toggle('low', b.dataset.area === 'chin');
+  for (const o of document.querySelectorAll('.area')) o.hidden = o.id !== b.dataset.area;
   if (b.dataset.area !== 'chin' || chinSeen) return;
   chinSeen = true;
   adviceEnds = performance.now() + ADVICE_MS; // a chin shows best from the side
   chin(60);
 }, 'aria-selected');
 chin(0);
+
+/** Without the controls the picture has the whole screen; a touch on the picture does the same as the handle. */
+function fold() {
+  const away = document.body.classList.toggle('clean');
+  $('fold').setAttribute('aria-expanded', !away);
+}
+$('fold').addEventListener('click', fold);
+$('stage').addEventListener('click', () => { if (running) fold(); });
 
 let stick = null, gloss = false;
 const paint = () => push({ stick: stick && { ...stick, contour: CONTOUR, gloss: gloss ? GLOSS : 0 } });
