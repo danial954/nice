@@ -78,7 +78,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const g = e.grow[key], add = 10 * e.shown.on * Math.hypot(g[k * 3], g[k * 3 + 1]);
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
-  out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.push[5]).toFixed(1) };
+  out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.up.push[5]).toFixed(1), calm: [e.shown.up.calm, e.shown.low.calm].map((v) => +v.toFixed(2)) };
   out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => Math.round(v)) };
   if (cells.length) {
     const cols = Math.min(2, cells.length), sheet = new OffscreenCanvas(cols * 910, Math.ceil(cells.length / cols) * 325), c = sheet.getContext('2d');

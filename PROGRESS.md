@@ -1581,5 +1581,10 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - The upper lip may take 44 % of the skin between nose and lip, measured on the person; the squeeze is spread evenly up to the nose base, so the skin never folds. The growth curve along the lip is smooth between the landmarks (Catmull-Rom).
 - Speed: tracking is the bottleneck, so `lanes.js` runs two or three trackers side by side in own workers; every frame is still drawn with its own landmarks. The page tries GPU1, GPU2, CPU2, CPU3 on the first visit, stops at the first that keeps up with the camera, and remembers it (`?plan=CPU2` forces one, `?stats` shows the frame rate of each).
 - Measured on the laptop (two cores): one tracker 21–25 fps, two on the graphics chip every camera frame (25–30). Alternating trackers add no shake: 0.04 grey levels with one and with two; error in motion 1.88 px against 1.89 px for one tracker at half the rate.
-- Open: the gain on the owner's phone is not measured yet; heat and battery with several trackers.
-- Next stage (owner): separate volume sliders for the upper and the lower lip.
+- Owner's phone (Dec 24): 28–30 of 29–30 camera frames, settled on two trackers on the processor (`CPU2`); GPU1 gave 9, GPU2 15. Heat and battery with several trackers are still open.
+
+### Dec 24, night: each lip its own volume; lipstick tried in the lab
+- A small button beside the volume slider splits it into "upper lip" and "lower lip"; closing it puts both on their mean. The engine takes `volume` (upper) and `volumeLow` (lower; the same when left out); growth, forward push, gloss and texture are now worked out per lip.
+- From the owner's screenshots: (1) at high volume the lip's fine lines were stretched into long stripes → fine texture steps back as a lip grows (`uCalm`); (2) the dark shadow under a full lower lip was taken for lip (read 17.2 mm, now 15.4) → where the brightness falls into a valley, the lip ends on the way down.
+- Shake unchanged: 0.04 (still) and 0.09 (dim) grey levels.
+- Lipstick (`settings.stick`: colour, cover, shine) works in the engine but has no control in the page yet; the owner has to choose the form. Colours are lit by the measured skin brightness; without a colour it uses the lip's own, which only evens out spots and lines.
