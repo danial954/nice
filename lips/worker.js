@@ -25,16 +25,19 @@ self.onmessage = async ({ data }) => {
   }
 };
 
-/** The same frame twice: as it is and with the lens. */
+/** The same frame three times: with the lens and our mark, with the lens alone (for the before/after picture, which adds its own mark), as it is. */
 async function take(frame, width, height, now, landmarks) {
   const id = shot, e = runner.engine, keep = { ...e.settings };
   shot = null;
   e.set({ stamp: true, compare: false });
   e.draw(frame, width, height, landmarks, now + 0.01);
   const after = await blob();
-  e.set({ compare: true, stamp: false });
+  e.set({ stamp: false });
+  e.draw(frame, width, height, landmarks, now + 0.013);
+  const clean = await blob();
+  e.set({ compare: true });
   e.draw(frame, width, height, landmarks, now + 0.02);
   const before = await blob();
   e.set(keep);
-  self.postMessage({ type: 'shot', id, before, after, mouth: landmarks && e.mouth() });
+  self.postMessage({ type: 'shot', id, before, after, clean, mouth: landmarks && e.mouth() });
 }
