@@ -1,0 +1,621 @@
+// Lip lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips.
+//
+// Runs in a worker or on the page. No library: WebGL2 with GLSL ES 3.00, the dialect of OpenGL ES 3,
+// so the Android app can reuse the shaders and patch.bin as they are.
+//
+// How a frame is drawn
+//   1. The untouched frame fills the canvas.
+//   2. patch.bin (15k triangles glued to the landmarks) redraws the area around the mouth. Texture
+//      coordinates are the undisplaced positions, so landmark noise is invisible wherever filler adds nothing.
+//   3. Filler = growth of the red lip up/down plus a push out of the face, both in the face's own 3D frame.
+//   4. Light: the scene light is measured on the person's own skin and applied to the change of slope.
+
+const STILL_LIGHT = 10; // frames between two light measurements
+const PROBE = 48; // the light probe reads a PROBE x PROBE picture of the face
+const LIP = 11; // landmarks along each lip line
+
+const vec = {
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+};
+
+// ---------------------------------------------------------------- shaders
+
+const FULL_VS = `#version 300 es
+out vec2 vUv;
+void main() {
+  vUv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(vUv * 2.0 - 1.0, 0.9999, 1.0);
+}`;
+
+const COPY_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec4 uRect;   // part of the texture to show: x, y, width, height
+in vec2 vUv;
+out vec4 color;
+void main() { color = texture(uTex, uRect.xy + vUv * uRect.zw); }`;
+
+const BLUR_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uStep;
+in vec2 vUv;
+out vec4 color;
+void main() {
+  // 13-tap Gaussian in 7 bilinear fetches
+  color = texture(uTex, vUv) * 0.1964825501511404
+    + (texture(uTex, vUv + uStep * 1.411764705882353) + texture(uTex, vUv - uStep * 1.411764705882353)) * 0.2969069646728344
+    + (texture(uTex, vUv + uStep * 3.2941176470588234) + texture(uTex, vUv - uStep * 3.2941176470588234)) * 0.09447039785044732
+    + (texture(uTex, vUv + uStep * 5.176470588235294) + texture(uTex, vUv - uStep * 5.176470588235294)) * 0.010381362401148057;
+}`;
+
+const LIP_VS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) in vec3 aBary;
+layout(location = 1) in vec4 aField;   // u along the mouth, growth up, growth low, forward push
+layout(location = 2) in vec2 aEdge;    // signed distance (cm) into the upper / lower red lip
+layout(location = 3) in vec3 aNormal;
+layout(location = 4) in vec2 aSlope;   // slope of the forward push, per cm
+layout(location = 5) in uvec3 aIndex;
+uniform sampler2D uLandmarks;          // 478 landmarks in frame pixels
+uniform vec2 uSize;
+uniform vec3 uUp[${LIP}], uLow[${LIP}]; // growth of each lip along the mouth, frame pixels
+uniform float uPush[${LIP}];            // forward push along the mouth, cm
+uniform mat3 uHead;                    // columns: the face's x, y, z axes in frame space
+uniform float uCm;                     // frame pixels per centimetre of the face
+uniform vec2 uCentre;
+uniform float uMirror;
+out vec2 vUv;
+out vec2 vEdge;
+out vec3 vN0, vN1;
+out float vPush;
+vec3 mark(uint i) { return texelFetch(uLandmarks, ivec2(int(i) & 31, int(i) >> 5), 0).xyz; }
+void main() {
+  vec3 p = mark(aIndex.x) * aBary.x + mark(aIndex.y) * aBary.y + mark(aIndex.z) * aBary.z;
+  float s = clamp((aField.x + 1.0) * 0.5, 0.0, 1.0) * float(${LIP - 1});
+  int i = int(min(floor(s), float(${LIP - 2})));
+  float f = s - float(i);
+  f = f * f * (3.0 - 2.0 * f);
+  vec3 grow = mix(uUp[i], uUp[i + 1], f) * aField.y + mix(uLow[i], uLow[i + 1], f) * aField.z;
+  float push = mix(uPush[i], uPush[i + 1], f);
+  vec3 q = p + grow + uHead[2] * (aField.w * push * uCm);
+  vUv = p.xy / uSize;
+  vEdge = aEdge;
+  vPush = aField.w * push;
+  vN0 = uHead * aNormal;
+  vN1 = uHead * normalize(aNormal + vec3(-aSlope * push, 0.0));
+  gl_Position = vec4((q.x / uSize.x * 2.0 - 1.0) * uMirror, 1.0 - q.y / uSize.y * 2.0, clamp((q.z - uCentre.x) / uCentre.y, -0.98, 0.98), 1.0);
+}`;
+
+const LIP_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex, uSoft;
+uniform vec4 uRegion;     // mouth region in texture space: x, y, width, height
+uniform vec4 uLight;      // measured light: brightness = w + dot(xyz, normal)
+uniform vec4 uLook;       // amount, gloss, redness, shadow
+uniform float uTexel;     // edge softness, cm
+uniform vec3 uSkin, uLipColor;
+uniform int uDebug;
+in vec2 vUv;
+in vec2 vEdge;
+in vec3 vN0, vN1;
+in float vPush;
+out vec4 color;
+const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+float shade(vec3 n) { return max(uLight.w + dot(uLight.xyz, normalize(n)), 0.08); }
+void main() {
+  vec3 c = texture(uTex, vUv).rgb;
+  vec3 soft = texture(uSoft, (vUv - uRegion.xy) / uRegion.zw).rgb;
+  float up = smoothstep(-uTexel, uTexel * 1.4, vEdge.x), low = smoothstep(-uTexel, uTexel * 1.4, vEdge.y);
+  float lip = max(up, low);
+
+  // where the picture itself says "skin", hold the lip look back: landmarks can be a pixel or two off
+  vec3 axis = uLipColor / dot(uLipColor, LUMA) - uSkin / dot(uSkin, LUMA);
+  vec3 here = soft * 0.5 + c * 0.5;
+  float along = dot(here / max(dot(here, LUMA), 0.02) - uSkin / dot(uSkin, LUMA), axis) / max(dot(axis, axis), 1e-4);
+  float look = lip * mix(0.35, 1.0, smoothstep(0.1, 0.6, along));
+
+  float amount = uLook.x;
+  float l = dot(c, LUMA), base = dot(soft, LUMA), fine = l - base;
+  // fuller, stretched lips: stronger wet highlights, slightly deeper creases
+  float target = l + look * amount * (max(fine, 0.0) * uLook.y + min(fine, 0.0) * 0.22);
+  // the new shape under the person's own light
+  float ratio = clamp(shade(vN1) / shade(vN0), 0.78, 1.24);
+  target *= mix(1.0, ratio, 0.85 * clamp(max(lip, vPush * 6.0), 0.0, 1.0));
+  // the fuller lower lip shades the skin right below it
+  float below = -vEdge.y;
+  float shadow = smoothstep(0.0, 0.10, below) * (1.0 - smoothstep(0.12, 0.62, below)) * (1.0 - up) * step(vEdge.x, vEdge.y);
+  target *= 1.0 - uLook.w * amount * shadow * clamp(vPush * 9.0 + 0.25, 0.0, 1.0);
+  vec3 chroma = c - l;
+  chroma *= 1.0 + look * amount * uLook.z;
+  vec3 outc = target + chroma * (target / max(l, 0.02));
+  if (uDebug == 1) { color = vec4(vec3(look), 1.0); return; }
+  if (uDebug == 2) { color = vec4(vec3(ratio * 0.5), 1.0); return; }
+  if (uDebug == 3) { color = vec4(vec3(shadow), 1.0); return; }
+  color = vec4(outc, 1.0);
+}`;
+
+// ---------------------------------------------------------------- numbers
+
+/** One Euro filter for a whole array: steady when slow, quick when fast. */
+class OneEuro {
+  constructor(size, minCutoff, beta) {
+    Object.assign(this, { x: new Float32Array(size), v: new Float32Array(size), minCutoff, beta, fresh: true });
+  }
+
+  static alpha(cutoff, dt) { const r = 2 * Math.PI * cutoff * dt; return r / (r + 1); }
+
+  run(input, dt) {
+    const { x, v } = this;
+    if (this.fresh) { x.set(input); v.fill(0); this.fresh = false; return x; }
+    const dv = OneEuro.alpha(1, dt);
+    for (let i = 0; i < x.length; i++) {
+      v[i] += dv * ((input[i] - x[i]) / dt - v[i]);
+      x[i] += OneEuro.alpha(this.minCutoff + this.beta * Math.abs(v[i]), dt) * (input[i] - x[i]);
+    }
+    return x;
+  }
+}
+
+/** Best rotation + scale + shift from the canonical face onto the landmarks (Horn's quaternion method). */
+export function fitHead(canonical, basis, weights, marks) {
+  let w = 0;
+  const a = [0, 0, 0], b = [0, 0, 0];
+  for (let k = 0; k < basis.length; k++) {
+    const i = basis[k] * 3, q = weights[k];
+    w += q;
+    for (let c = 0; c < 3; c++) { a[c] += q * canonical[i + c]; b[c] += q * marks[i + c]; }
+  }
+  for (let c = 0; c < 3; c++) { a[c] /= w; b[c] /= w; }
+  const S = new Float64Array(9);
+  let norm = 0;
+  for (let k = 0; k < basis.length; k++) {
+    const i = basis[k] * 3, q = weights[k];
+    for (let r = 0; r < 3; r++) {
+      const p = canonical[i + r] - a[r];
+      norm += q * p * p;
+      for (let c = 0; c < 3; c++) S[r * 3 + c] += q * p * (marks[i + c] - b[c]);
+    }
+  }
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S;
+  const M = [
+    [xx + yy + zz, yz - zy, zx - xz, xy - yx],
+    [yz - zy, xx - yy - zz, xy + yx, zx + xz],
+    [zx - xz, xy + yx, yy - xx - zz, yz + zy],
+    [xy - yx, zx + xz, yz + zy, zz - xx - yy]];
+  // Jacobi sweeps: small, exact, no start value needed
+  const V = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let off = 0;
+    for (let p = 0; p < 3; p++) for (let q = p + 1; q < 4; q++) {
+      off += Math.abs(M[p][q]);
+      if (Math.abs(M[p][q]) < 1e-12) continue;
+      const th = (M[q][q] - M[p][p]) / (2 * M[p][q]);
+      const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < 4; k++) { const x = M[k][p], y = M[k][q]; M[k][p] = c * x - s * y; M[k][q] = s * x + c * y; }
+      for (let k = 0; k < 4; k++) { const x = M[p][k], y = M[q][k]; M[p][k] = c * x - s * y; M[q][k] = s * x + c * y; }
+      for (let k = 0; k < 4; k++) { const x = V[k][p], y = V[k][q]; V[k][p] = c * x - s * y; V[k][q] = s * x + c * y; }
+    }
+    if (off < 1e-9) break;
+  }
+  let best = 0;
+  for (let k = 1; k < 4; k++) if (M[k][k] > M[best][best]) best = k;
+  const [q0, q1, q2, q3] = V.map((r) => r[best]);
+  const R = [ // rows
+    q0 * q0 + q1 * q1 - q2 * q2 - q3 * q3, 2 * (q1 * q2 - q0 * q3), 2 * (q1 * q3 + q0 * q2),
+    2 * (q1 * q2 + q0 * q3), q0 * q0 - q1 * q1 + q2 * q2 - q3 * q3, 2 * (q2 * q3 - q0 * q1),
+    2 * (q1 * q3 - q0 * q2), 2 * (q2 * q3 + q0 * q1), q0 * q0 - q1 * q1 - q2 * q2 + q3 * q3];
+  let trace = 0;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) trace += R[c * 3 + r] * S[r * 3 + c];
+  const scale = trace / norm;
+  const axis = (c) => [R[c], R[3 + c], R[6 + c]];
+  const x = axis(0), y = axis(1), z = axis(2);
+  const at = [0, 1, 2].map((r) => b[r] - scale * (R[r * 3] * a[0] + R[r * 3 + 1] * a[1] + R[r * 3 + 2] * a[2]));
+  return { x, y, z, scale, at, yaw: Math.atan2(z[0], -z[2]) * 180 / Math.PI, pitch: Math.atan2(-z[1], Math.hypot(z[0], z[2])) * 180 / Math.PI };
+}
+
+/** Least squares for brightness = w + n.xyz * (lx, ly, lz); lightly pulled towards flat light. */
+export function fitLight(normals, values, weights) {
+  const A = Array.from({ length: 4 }, () => new Float64Array(5));
+  values.forEach((v, k) => {
+    const r = [normals[k][0], normals[k][1], normals[k][2], 1];
+    for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) A[i][j] += weights[k] * r[i] * r[j]; A[i][4] += weights[k] * r[i] * v; }
+  });
+  const n = weights.reduce((a, b) => a + b, 0) || 1;
+  for (let i = 0; i < 3; i++) A[i][i] += 0.03 * n;
+  for (let i = 0; i < 4; i++) {
+    let p = i;
+    for (let r = i + 1; r < 4; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
+    [A[i], A[p]] = [A[p], A[i]];
+    if (Math.abs(A[i][i]) < 1e-9) return null;
+    for (let r = 0; r < 4; r++) if (r !== i) { const f = A[r][i] / A[i][i]; for (let c = i; c < 5; c++) A[r][c] -= f * A[i][c]; }
+  }
+  return A.map((r, i) => r[4] / r[i]);
+}
+
+// ---------------------------------------------------------------- lip shapes
+
+const curve = (f) => Array.from({ length: LIP }, (_, i) => f((i - 5) / 5));
+const round = (x) => Math.cos(x * Math.PI / 2) ** 0.6;
+const hill = (x, at, w) => Math.exp(-(((x - at) / w) ** 2));
+/** growth (share of the lip's height at volume 1) and forward push (cm at volume 1) along the mouth */
+export const SHAPES = {
+  // even, true to the person's own lip
+  natural: { up: curve((x) => 0.23 * round(x)), low: curve((x) => 0.18 * round(x)), push: curve((x) => 0.21 * round(x)) },
+  // fuller middle, defined bow, corners almost untouched
+  heart: { up: curve((x) => 0.31 * (hill(x, -0.24, 0.26) + hill(x, 0.24, 0.26)) * round(x) * 0.93), low: curve((x) => 0.27 * hill(x, 0, 0.5) * round(x)), push: curve((x) => 0.25 * hill(x, 0, 0.55) * round(x)) },
+  // height instead of projection, bow lifted: the look asked for as "Russian lips"
+  russian: { up: curve((x) => (0.27 * round(x) + 0.13 * (hill(x, -0.26, 0.2) + hill(x, 0.26, 0.2)))), low: curve((x) => 0.17 * round(x)), push: curve((x) => 0.12 * round(x)) },
+};
+
+// ---------------------------------------------------------------- engine
+
+export class LipEngine {
+  static async load(base) {
+    const [meta, bin] = await Promise.all([
+      fetch(new URL('patch.json', base)).then((r) => r.json()), fetch(new URL('patch.bin', base)).then((r) => r.arrayBuffer())]);
+    return { meta, bin };
+  }
+
+  constructor(canvas, { meta, bin }) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, stencil: false, powerPreference: 'high-performance', desynchronized: false, preserveDrawingBuffer: false });
+    if (!gl) throw new Error('webgl2');
+    this.meta = meta;
+    this.canonical = new Float32Array(meta.canonical);
+    this.marks = new Float32Array(478 * 3);
+    this.local = new Float32Array(478 * 3);
+    this.packed = new Float32Array(32 * 15 * 4);
+    this.filter = new OneEuro(478 * 3, 1.6, 1.1);
+    this.grow = { up: new Float32Array(LIP * 3), low: new Float32Array(LIP * 3) };
+    this.uniformsUp = new Float32Array(LIP * 3);
+    this.uniformsLow = new Float32Array(LIP * 3);
+    this.push = new Float32Array(LIP);
+    this.settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
+    this.shown = { up: new Float32Array(LIP), low: new Float32Array(LIP), push: new Float32Array(LIP), amount: 0 };
+    this.light = [0, 0, 0, 0.6];
+    this.skin = [0.75, 0.55, 0.47];
+    this.lipColor = [0.62, 0.35, 0.33];
+    this.presence = 0;
+    this.frame = 0;
+    this.last = 0;
+    this.probeNormals();
+    this.setup(bin);
+  }
+
+  setup(bin) {
+    const gl = this.gl, { vertices: n, triangles: t, floats: f } = this.meta;
+    const pad = (x) => x + (-x & 3);
+    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS) };
+    this.empty = gl.createVertexArray();
+    this.patch = gl.createVertexArray();
+    gl.bindVertexArray(this.patch);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bin, 0, n * f), gl.STATIC_DRAW);
+    [[0, 3, 0], [1, 4, 3], [2, 2, 7], [3, 3, 9], [4, 2, 12]].forEach(([loc, size, at]) => {
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, f * 4, at * 4);
+    });
+    const at = pad(n * f * 4);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Uint16Array(bin, at, n * 3), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(5);
+    gl.vertexAttribIPointer(5, 3, gl.UNSIGNED_SHORT, 6, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(bin, at + pad(n * 6), t * 3), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+
+    this.video = this.texture(gl.LINEAR);
+    this.markTexture = this.texture(gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 32, 15);
+    this.soft = [0, 1, 2].map((k) => this.target(k === 2 ? PROBE : 160, k === 2 ? PROBE : 112));
+    this.readback = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, PROBE * PROBE * 4, gl.STREAM_READ);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    this.probeBytes = new Uint8Array(PROBE * PROBE * 4);
+    this.fence = null;
+    this.videoSize = [0, 0];
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.disable(gl.DITHER);
+  }
+
+  program(vs, fs) {
+    const gl = this.gl, p = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+    const at = {};
+    for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(p, i).name.replace('[0]', '');
+      at[name] = gl.getUniformLocation(p, name);
+    }
+    return { p, at };
+  }
+
+  texture(filter) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  target(w, h) {
+    const gl = this.gl, tex = this.texture(gl.LINEAR), fbo = gl.createFramebuffer();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fbo, w, h };
+  }
+
+  /** Skin landmarks (no lips, eyes, brows, nostrils) with the canonical normal at each. */
+  probeNormals() {
+    const c = this.canonical;
+    const skin = [50, 101, 118, 117, 123, 187, 205, 36, 142, 280, 330, 347, 346, 352, 411, 425, 266, 371, 9, 8, 151, 108, 69, 337, 299, 107, 336, 168, 6, 197, 195, 5, 199, 200, 175, 208, 428, 32, 262, 171, 396];
+    // sphere-like normals from the landmark's neighbours are not needed: a smooth head is close to an ellipsoid
+    this.skinMarks = skin.map((i) => {
+      const n = [c[i * 3] / 49, (c[i * 3 + 1] - 0.5) / 100, (c[i * 3 + 2] + 2.5) / 72];
+      const l = Math.hypot(...n);
+      return { i, n: n.map((v) => v / l) };
+    });
+  }
+
+  set(settings) { Object.assign(this.settings, settings); }
+
+  /**
+   * source: VideoFrame | ImageBitmap | video | canvas; landmarks: 478 normalised points of the same source, or null.
+   */
+  draw(source, width, height, landmarks, now) {
+    const gl = this.gl;
+    if (gl.isContextLost()) return;
+    if (this.canvas.width !== width || this.canvas.height !== height) { this.canvas.width = width; this.canvas.height = height; }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.video);
+    if (this.videoSize[0] !== width || this.videoSize[1] !== height) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      this.videoSize = [width, height];
+    } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+
+    const dt = Math.min(Math.max((now - this.last) / 1000, 1 / 120), 0.2);
+    if (now - this.last > 600) this.filter.fresh = true;
+    this.last = now;
+    this.frame++;
+    if (landmarks) this.follow(landmarks, width, height, dt);
+    this.presence += ((landmarks ? 1 : 0) - this.presence) * Math.min(1, dt * (landmarks ? 9 : 14));
+    this.ease(dt);
+
+    const on = landmarks && !this.settings.compare && this.shown.amount > 0.004;
+    if (on) this.soften();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.disable(gl.DEPTH_TEST);
+    this.full(this.programs.copy, this.video, this.settings.mirror ? [1, 1, -1, -1] : [0, 1, 1, -1]);
+    if (on) this.lips(width, height);
+    if (this.settings.stamp && this.stamp) this.drawStamp(width, height);
+    if (landmarks) this.probe(width, height);
+  }
+
+  full(prog, tex, rect, step) {
+    const gl = this.gl;
+    gl.useProgram(prog.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(prog.at.uTex, 0);
+    if (rect) gl.uniform4fv(prog.at.uRect, rect);
+    if (step) gl.uniform2fv(prog.at.uStep, step);
+    gl.bindVertexArray(this.empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /** Landmarks -> head pose, filtered face shape, growth vectors along both lips. */
+  follow(lm, W, H, dt) {
+    const m = this.marks, n = lm.length;
+    for (let i = 0; i < n; i++) { m[i * 3] = lm[i].x * W; m[i * 3 + 1] = lm[i].y * H; m[i * 3 + 2] = lm[i].z * W; }
+    const head = this.head = fitHead(this.canonical, this.meta.basis, this.meta.basisWeights, m);
+    // expression in the head's own frame (cm): head motion cannot leave the filter behind
+    const { x, y, z, scale, at } = head, loc = this.local;
+    for (let i = 0; i < n; i++) {
+      const a = m[i * 3] - at[0], b = m[i * 3 + 1] - at[1], c = m[i * 3 + 2] - at[2];
+      loc[i * 3] = (a * x[0] + b * x[1] + c * x[2]) / scale;
+      loc[i * 3 + 1] = (a * y[0] + b * y[1] + c * y[2]) / scale;
+      loc[i * 3 + 2] = (a * z[0] + b * z[1] + c * z[2]) / scale;
+    }
+    const f = this.filter.run(loc, dt), pk = this.packed;
+    for (let i = 0; i < n; i++) {
+      const a = f[i * 3] * scale, b = f[i * 3 + 1] * scale, c = f[i * 3 + 2] * scale;
+      pk[i * 4] = m[i * 3] = at[0] + a * x[0] + b * y[0] + c * z[0];
+      pk[i * 4 + 1] = m[i * 3 + 1] = at[1] + a * x[1] + b * y[1] + c * z[1];
+      pk[i * 4 + 2] = m[i * 3 + 2] = at[2] + a * x[2] + b * y[2] + c * z[2];
+    }
+    const slow = this.presence < 0.05 ? 1 : 1 - Math.exp(-dt / 0.12);
+    for (const [key, rings, ref] of [['up', this.meta.upper, 0], ['low', this.meta.lower, 1]]) {
+      for (let k = 0; k < LIP; k++) {
+        const o = rings[0][k] * 3, i = rings[3][k] * 3;
+        const d = [f[o] - f[i], f[o + 1] - f[i + 1]], len = Math.hypot(...d) || 1e-3;
+        // Filler adds volume, not a percentage: thin lips gain more than their own height would give.
+        const want = 0.55 * len + 0.45 * this.meta.lipThickness[ref] * round((k - 5) / 5);
+        // mostly along the lip, but never inwards over the teeth
+        const s = key === 'up' ? 1 : -1, dir = [d[0] / len * 0.6, d[1] / len, 0];
+        if (dir[1] * s < 0.35) dir[1] = 0.35 * s;
+        const l2 = Math.hypot(dir[0], dir[1]);
+        for (let c = 0; c < 3; c++) this.grow[key][k * 3 + c] += slow * (dir[c] / l2 * want - this.grow[key][k * 3 + c]);
+      }
+    }
+  }
+
+  /** Mouth centre and width in the picture as shown, pixels. */
+  mouth() {
+    const m = this.marks, a = 61 * 3, b = 291 * 3, x = (m[a] + m[b]) / 2;
+    return { x: this.settings.mirror ? this.videoSize[0] - x : x, y: (m[a + 1] + m[b + 1]) / 2, width: Math.max(Math.hypot(m[a] - m[b], m[a + 1] - m[b + 1]), 4.4 * (this.head?.scale || 1)) };
+  }
+
+  /** Glides from the current look to the chosen one. */
+  ease(dt) {
+    const { volume, shape } = this.settings, s = SHAPES[shape] || SHAPES.natural, k = 1 - Math.exp(-dt / 0.13), sh = this.shown;
+    const turn = this.head ? Math.max(0, 1 - Math.max(0, Math.abs(this.head.yaw) - 48) / 20) : 1; // landmarks are guesses near full profile
+    const v = volume * this.presence * turn;
+    for (let i = 0; i < LIP; i++) for (const c of ['up', 'low', 'push']) sh[c][i] += k * (s[c][i] * v - sh[c][i]);
+    sh.amount += k * (v - sh.amount);
+  }
+
+  /** Blurred copy of the mouth area: the base for highlights and creases. */
+  soften() {
+    const gl = this.gl, m = this.marks, [W, H] = this.videoSize;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const r of [this.meta.upper[0], this.meta.lower[0]]) for (const i of r) {
+      x0 = Math.min(x0, m[i * 3]); x1 = Math.max(x1, m[i * 3]); y0 = Math.min(y0, m[i * 3 + 1]); y1 = Math.max(y1, m[i * 3 + 1]);
+    }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, w = Math.max(x1 - x0, (y1 - y0) * 1.43, 3 * this.head.scale) * 1.7, h = w / 1.43;
+    this.region = [(cx - w / 2) / W, (cy - h / 2) / H, w / W, h / H];
+    gl.disable(gl.DEPTH_TEST);
+    const [a, b] = this.soft;
+    gl.viewport(0, 0, a.w, a.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fbo);
+    this.full(this.programs.copy, this.video, this.region);
+    for (const wide of [1, 1.9]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
+      this.full(this.programs.blur, a.tex, null, [wide / a.w, 0]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fbo);
+      this.full(this.programs.blur, b.tex, null, [0, wide / a.h]);
+    }
+  }
+
+  lips(W, H) {
+    const gl = this.gl, { p, at } = this.programs.lip, { x, y, z, scale, at: o } = this.head, sh = this.shown;
+    gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.markTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 15, gl.RGBA, gl.FLOAT, this.packed);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.soft[0].tex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.video);
+    gl.uniform1i(at.uTex, 0); gl.uniform1i(at.uLandmarks, 1); gl.uniform1i(at.uSoft, 2);
+    for (const [key, u] of [['up', this.uniformsUp], ['low', this.uniformsLow]]) {
+      for (let k = 0; k < LIP; k++) {
+        const g = this.grow[key], s = sh[key][k] * scale, a = g[k * 3] * s, b = g[k * 3 + 1] * s;
+        for (let c = 0; c < 3; c++) u[k * 3 + c] = a * x[c] + b * y[c];
+      }
+    }
+    gl.uniform3fv(at.uUp, this.uniformsUp);
+    gl.uniform3fv(at.uLow, this.uniformsLow);
+    gl.uniform1fv(at.uPush, sh.push);
+    gl.uniformMatrix3fv(at.uHead, false, [...x, ...y, ...z]);
+    gl.uniform1f(at.uCm, scale);
+    gl.uniform2f(at.uSize, W, H);
+    gl.uniform2f(at.uCentre, o[2] + 4 * scale * z[2], 14 * scale);
+    gl.uniform4fv(at.uRegion, this.region);
+    gl.uniform4fv(at.uLight, this.light);
+    // in the dark the fine detail of the picture is mostly noise: do not polish it
+    const level = 0.299 * this.skin[0] + 0.587 * this.skin[1] + 0.114 * this.skin[2], clean = Math.min(1, Math.max(0, (level - 0.15) / 0.25));
+    gl.uniform4f(at.uLook, Math.min(1, sh.amount), 0.45 * clean, 0.06, 0.13);
+    gl.uniform1f(at.uTexel, Math.max(0.07, 1.2 / scale));
+    gl.uniform3fv(at.uSkin, this.skin);
+    gl.uniform3fv(at.uLipColor, this.lipColor);
+    gl.uniform1i(at.uDebug, this.settings.debug);
+    gl.uniform1f(at.uMirror, this.settings.mirror ? -1 : 1);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.bindVertexArray(this.patch);
+    gl.drawElements(gl.TRIANGLES, this.meta.triangles * 3, gl.UNSIGNED_SHORT, 0);
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+  }
+
+  /** Small "Nice, simulation" mark on saved pictures and videos. */
+  setStamp(bitmap) {
+    const gl = this.gl;
+    this.stamp = { tex: this.texture(gl.LINEAR), w: bitmap.width, h: bitmap.height };
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  drawStamp(W, H) {
+    const gl = this.gl, w = Math.round(W * 0.34), h = Math.round(w * this.stamp.h / this.stamp.w);
+    gl.viewport(Math.round(W * 0.035), Math.round(W * 0.035), w, h);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.full(this.programs.copy, this.stamp.tex, [0, 1, 1, -1]);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, W, H);
+  }
+
+  /** Light and colours from the person's own skin, read back without stalling the GPU. */
+  probe(W, H) {
+    const gl = this.gl;
+    if (this.fence) {
+      const s = gl.clientWaitSync(this.fence.sync, 0, 0);
+      if (s === gl.TIMEOUT_EXPIRED) return;
+      gl.deleteSync(this.fence.sync);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.probeBytes);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const job = this.fence;
+      this.fence = null;
+      this.measure(job);
+      return;
+    }
+    if (this.frame % STILL_LIGHT && this.measured) return;
+    const m = this.marks, s = 9 * this.head.scale, cx = m[1 * 3], cy = m[1 * 3 + 1];
+    const rect = [(cx - s) / W, (cy - s * 1.15) / H, 2 * s / W, 2 * s / H], t = this.soft[2];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.viewport(0, 0, PROBE, PROBE);
+    this.full(this.programs.copy, this.video, rect);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
+    gl.readPixels(0, 0, PROBE, PROBE, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const uv = (i) => [(m[i * 3] / W - rect[0]) / rect[2], (m[i * 3 + 1] / H - rect[1]) / rect[3]];
+    const { x, y, z } = this.head;
+    this.fence = {
+      sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
+      skin: this.skinMarks.map(({ i, n }) => ({ uv: uv(i), n: [0, 1, 2].map((c) => n[0] * x[c] + n[1] * y[c] + n[2] * z[c]) })),
+      lip: [...this.meta.upper[1].slice(3, 8), ...this.meta.lower[1].slice(3, 8)].map(uv),
+    };
+    gl.flush();
+  }
+
+  measure({ skin, lip }) {
+    const px = ([u, v]) => {
+      const x = Math.floor(u * PROBE), y = Math.floor(v * PROBE);
+      if (x < 0 || y < 0 || x >= PROBE || y >= PROBE) return null;
+      const k = (y * PROBE + x) * 4, b = this.probeBytes;
+      return [b[k] / 255, b[k + 1] / 255, b[k + 2] / 255];
+    };
+    const luma = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+    const seen = skin.map((s) => ({ ...s, c: px(s.uv) })).filter((s) => s.c && s.n[2] < -0.25);
+    if (seen.length < 12) return;
+    const mid = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+    const tone = [0, 1, 2].map((c) => mid(seen.map((s) => s.c[c])));
+    const k = this.measured ? 0.25 : 1, blend = (a, b) => a.map((v, i) => v + k * (b[i] - v));
+    this.skin = blend(this.skin, tone);
+    const lips = lip.map(px).filter(Boolean);
+    if (lips.length > 5) this.lipColor = blend(this.lipColor, [0, 1, 2].map((c) => mid(lips.map((q) => q[c]))));
+    const level = luma(tone), l = seen.map((s) => luma(s.c) / level);
+    let w = l.map((v) => (v < 0.45 || v > 1.7 ? 0 : 1)), fit = null;
+    for (let round = 0; round < 3; round++) { // beards, hair and shine drop out
+      fit = fitLight(seen.map((s) => s.n), l, w) || fit;
+      if (!fit) return;
+      w = l.map((v, i) => 1 / (1 + ((v - fit[3] - vec.dot(fit, seen[i].n)) / 0.08) ** 2));
+    }
+    // a light that comes from inside the face is a bad fit, not a light
+    const strength = Math.hypot(fit[0], fit[1], fit[2]), cap = Math.min(1, 0.6 / Math.max(strength, 1e-3));
+    const next = [fit[0] * cap, fit[1] * cap, Math.min(fit[2] * cap, -0.05), 1];
+    this.light = blend(this.light, next);
+    this.measured = true;
+  }
+}
