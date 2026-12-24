@@ -1,9 +1,11 @@
 """A moving test face for the lip lens: a still synthetic face turned, tilted and made to open its mouth.
 
-Usage:  python -I tools/lab/lip_lens/puppet.py <face png> <out .mjpeg> [<frames>] [still] [dim]
+Usage:  python -I tools/lab/lip_lens/puppet.py <face png> <out .mjpeg> [<frames>] [still] [dim] [talk]
 Chrome plays the file as its camera (--use-file-for-fake-video-capture). <out>.json holds the true mouth opening and turn per frame.
 "still" keeps the face at rest with camera noise only: whatever then moves in the output is jitter made by the lens.
 "dim" is a badly lit room: a quarter of the light, twice the noise.
+"talk" is a nearly still head that speaks quickly (first 60 frames), then only parts its lips a little (the rest), under a light that pulses
+like a phone camera's exposure; <out>.json then also holds where every lip point truly is.
 """
 import json
 import os
@@ -25,7 +27,7 @@ W, H = 720, 1280
 
 
 def render(job):
-    src, out, frames, still, dim, part = job
+    src, out, frames, still, dim, talk, part = job
     img = np.ascontiguousarray(np.asarray(Image.open(src).convert("RGB")))
     det = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=F.MODEL)))
     import mediapipe as mp
@@ -51,6 +53,10 @@ def render(job):
         t = 0 if still else 2 * np.pi * k / frames
         yaw, pitch, roll = np.radians([26 * np.sin(t), 7 * np.sin(2 * t), 5 * np.sin(t + 1)])
         gap = 0 if still else max(0.0, np.sin(3 * t)) * 0.30 * np.linalg.norm(P[61, :2] - P[291, :2])
+        if talk:
+            yaw, pitch, roll = np.radians([5 * np.sin(t), 2 * np.sin(2 * t), 1.5 * np.sin(t + 1)])
+            wide = np.linalg.norm(P[61, :2] - P[291, :2])  # speech: four openings a second, then a mouth that opens by a millimetre or two
+            gap = wide * (0.20 * max(0.0, np.sin(2 * np.pi * 4 * k / 30)) if k < 60 else 0.03 + 0.03 * np.sin(2 * np.pi * 1.3 * k / 30))
         Q = P.copy()
         Q[:, 1] += jaw * gap
         Ry = np.array([[np.cos(yaw), 0, np.sin(yaw)], [0, 1, 0], [-np.sin(yaw), 0, np.cos(yaw)]])
@@ -83,10 +89,11 @@ def render(job):
                 up, lo = q[B.UPPER[3]], q[B.LOWER[3]]
                 cv2.fillPoly(im, [np.vstack([up, lo[::-1]]).astype(np.int32)], (58, 22, 22), cv2.LINE_AA)
                 cv2.fillPoly(im, [np.vstack([up, (up + (lo - up) * 0.42)[::-1]]).astype(np.int32)], (222, 212, 200), cv2.LINE_AA)
-        light = 1 if still else 1 + 0.12 * np.sin(2 * t)
-        im = np.clip(im * light * (0.28 if dim else 1) + noise[k % 7] * (2.2 if dim else 1), 0, 255).astype(np.uint8)
+        light = 1 if still else 0.8 * (1 + 0.03 * np.sin(2 * np.pi * 1.7 * k / 30)) if talk else 1 + 0.12 * np.sin(2 * t)
+        im = np.clip(im * light * (0.28 if dim else 1) + noise[k % 7] * (2.2 if dim else 1.6 if talk else 1), 0, 255).astype(np.uint8)
         data.append(cv2.imencode(".jpg", im[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 92])[1].tobytes())
-        truth.append({"gap": round(float(gap * s), 1), "yaw": round(float(np.degrees(yaw)), 1)})
+        truth.append({"gap": round(float(gap * s), 1), "yaw": round(float(np.degrees(yaw)), 1),
+                      **({"lips": [[[round(float(v), 1) for v in q[i]] for i in ring] for ring in (B.UPPER[3], B.UPPER[0], B.LOWER[3], B.LOWER[0])]} if talk else {})})
         if k in (0, frames // 6, frames // 4, frames * 5 // 6):
             Image.fromarray(im).resize((360, 640)).save("%s.%03d.jpg" % (out, k))
     return data, truth
@@ -95,10 +102,10 @@ def render(job):
 def main():
     src, out = sys.argv[1:3]
     frames = int(sys.argv[3]) if len(sys.argv) > 3 else 150
-    still, dim = "still" in sys.argv, "dim" in sys.argv
+    still, dim, talk = (n in sys.argv for n in ("still", "dim", "talk"))
     parts = [p.tolist() for p in np.array_split(np.arange(frames), 1 if still else 4)]
     with ProcessPoolExecutor(len(parts)) as ex:
-        done = list(ex.map(render, [(src, out, frames, still, dim, p) for p in parts]))
+        done = list(ex.map(render, [(src, out, frames, still, dim, talk, p) for p in parts]))
     with open(out, "wb") as fh:
         for data, _ in done:
             fh.writelines(data)

@@ -159,11 +159,14 @@ void main() {
   vec3 chroma = c - l;
   chroma *= 1.0 + look * amount * uLook.z;
   vec3 outc = target + chroma * (target / max(l, 0.02));
-  // where make-up holds: over the whole mouth line of closed lips, right into the corners
-  float corner = 1.0 - smoothstep(0.96, 1.0, abs(vU)), fold = uClosed * corner * smoothstep(-0.16, -0.07, max(vEdge.x, vEdge.y)) * (1.0 - smoothstep(0.35, 0.7, vShare)); // not on the skin beyond the lip
-  // open mouth: near the inner line only what looks like lip, not teeth (pale) or the dark behind them
-  float flesh = smoothstep(0.25, 0.5, dot(c, LUMA) / max(dot(uLipColor, LUMA), 0.05)) * smoothstep(0.0, 0.4, dot(c / max(dot(c, LUMA), 0.02) - uSkin / dot(uSkin, LUMA), axis) / max(dot(axis, axis), 1e-4));
-  float own = max(lip * mix(mix(0.5, 1.0, smoothstep(-0.1, 0.45, along)), flesh, (1.0 - uClosed) * (1.0 - smoothstep(0.2, 0.5, vShare))), fold);
+  // Where make-up holds. The lines of the lip decide, not the look of each pixel: a cover that hangs on small differences blinks.
+  // At the mouth line it reaches a little past the line, which is only known to a pixel or two; there, with an open mouth, what clearly
+  // is no lip stays bare: teeth (paler than lip and skin) and the dark behind them.
+  float corner = 1.0 - smoothstep(0.96, 1.0, abs(vU));
+  float brink = corner * smoothstep(mix(-0.09, -0.16, uClosed), mix(-0.03, -0.07, uClosed), max(vEdge.x, vEdge.y)) * (1.0 - smoothstep(0.35, 0.7, vShare)); // not on the skin beyond the lip
+  float bright = dot(here, LUMA) / max(dot(uLipColor, LUMA), 0.05), pale = (1.0 - smoothstep(-0.3, 0.3, along)) * smoothstep(0.6, 0.9, bright);
+  float bare = max(pale, 1.0 - smoothstep(0.24, 0.42, bright)) * (1.0 - smoothstep(0.35, 0.7, vShare)) * (1.0 - uClosed);
+  float own = max(lip * mix(0.7, 1.0, smoothstep(-0.3, 0.45, along)), brink) * (1.0 - bare);
   if (uStick.x > 0.0) {
     // Lipstick: one colour under the light that falls on the lip (the blurred brightness), with little of the lip's own texture left.
     float light = max(base + (target - l) + fine * mix(1.0 - 0.75 * uStick.x, 1.15, uClosed * inner * corner * step(fine, 0.0)), 0.0) / max(dot(uLipColor, LUMA), 0.05);
@@ -200,8 +203,8 @@ void main() {
 
 /** One Euro filter for a whole array: steady when slow, quick when fast. */
 class OneEuro {
-  constructor(size, minCutoff, beta) {
-    Object.assign(this, { x: new Float32Array(size), v: new Float32Array(size), minCutoff, beta, fresh: true });
+  constructor(size, minCutoff, beta, speedCutoff, still) { // still: speed that may be nothing but noise
+    Object.assign(this, { x: new Float32Array(size), v: new Float32Array(size), minCutoff, beta, speedCutoff, still, fresh: true });
   }
 
   static alpha(cutoff, dt) { const r = 2 * Math.PI * cutoff * dt; return r / (r + 1); }
@@ -209,10 +212,10 @@ class OneEuro {
   run(input, dt) {
     const { x, v } = this;
     if (this.fresh) { x.set(input); v.fill(0); this.fresh = false; return x; }
-    const dv = OneEuro.alpha(1, dt);
+    const dv = OneEuro.alpha(this.speedCutoff, dt);
     for (let i = 0; i < x.length; i++) {
       v[i] += dv * ((input[i] - x[i]) / dt - v[i]);
-      x[i] += OneEuro.alpha(this.minCutoff + this.beta * Math.abs(v[i]), dt) * (input[i] - x[i]);
+      x[i] += OneEuro.alpha(this.minCutoff + this.beta * Math.max(0, Math.abs(v[i]) - this.still), dt) * (input[i] - x[i]);
     }
     return x;
   }
@@ -366,7 +369,8 @@ export class LipEngine {
     this.marks = new Float32Array(478 * 3);
     this.local = new Float32Array(478 * 3);
     this.packed = new Float32Array(32 * 15 * 4);
-    this.filter = new OneEuro(478 * 3, 1.6, 5);
+    this.filter = new OneEuro(478 * 3, 1, 8, 5, 0.6);
+    this.poise = { minCutoff: 1, beta: 2, speedCutoff: 3, still: 1 };
     this.grow = { up: new Float32Array(LIP * 3), low: new Float32Array(LIP * 3) };
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
@@ -525,13 +529,33 @@ export class LipEngine {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** The same for the head as a whole, with one measure for place, size and turn: camera noise must not shake it, a real movement must not wait. */
+  calmHead(head, dt) {
+    const ARM = 8, { x, y, z, at, scale } = head, p = this.poise; // a turn counts as the way of a point 8 cm from the axis
+    if (this.filter.fresh || !p.v) { p.cm = scale; p.v = new Float32Array(13); p.x = null; }
+    const now = [at[0] / p.cm, at[1] / p.cm, at[2] / p.cm, Math.log(scale) * ARM, ...x.map((v) => v * ARM), ...y.map((v) => v * ARM), ...z.map((v) => v * ARM)];
+    if (!p.x) { p.x = now; return; }
+    const quick = OneEuro.alpha(p.speedCutoff, dt);
+    let speed = 0;
+    for (let i = 0; i < 13; i++) { p.v[i] += quick * ((now[i] - p.x[i]) / dt - p.v[i]); speed += p.v[i] ** 2; }
+    const follow = OneEuro.alpha(p.minCutoff + p.beta * Math.max(0, Math.sqrt(speed) - p.still), dt);
+    for (let i = 0; i < 13; i++) p.x[i] += follow * (now[i] - p.x[i]);
+    const unit = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n); }, cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    head.at = p.x.slice(0, 3).map((v) => v * p.cm);
+    head.scale = Math.exp(p.x[3] / ARM);
+    head.z = unit(p.x.slice(10, 13));
+    head.x = unit(cross(p.x.slice(7, 10), head.z));
+    head.y = cross(head.z, head.x);
+  }
+
   /** Landmarks -> head pose, filtered face shape with the true lip line, growth vectors along both lips. */
   follow(lm, W, H, dt) {
     const m = this.marks, n = lm.length / 3;
     for (let i = 0; i < n * 3; i++) m[i] = lm[i] * (i % 3 === 1 ? H : W);
     const head = this.head = fitHead(this.canonical, this.meta.basis, this.meta.basisWeights, m);
     // expression in the head's own frame (cm): head motion cannot leave the filter behind
-    const { x, y, z, scale, at } = head, loc = this.local;
+    let { x, y, z, scale, at } = head;
+    const loc = this.local;
     for (let i = 0; i < n; i++) {
       const a = m[i * 3] - at[0], b = m[i * 3 + 1] - at[1], c = m[i * 3 + 2] - at[2];
       loc[i * 3] = (a * x[0] + b * x[1] + c * x[2]) / scale;
@@ -539,6 +563,8 @@ export class LipEngine {
       loc[i * 3 + 2] = (a * z[0] + b * z[1] + c * z[2]) / scale;
     }
     const f = loc, pk = this.packed;
+    this.calmHead(head, dt);
+    ({ x, y, z, scale, at } = head); // from here on the calm one
     f.set(this.filter.run(loc, dt));
     // What the picture says about the lip lines arrives a few times a second and is eased in.
     const ease = this.edge.known && this.presence > 0.05 ? 1 - Math.exp(-dt / 0.12) : 1, { upper, lower } = this.meta;
@@ -546,7 +572,7 @@ export class LipEngine {
     let gap = 0;
     for (let k = 3; k < 8; k++) gap += Math.abs(f[upper[3][k] * 3 + 1] - f[lower[3][k] * 3 + 1]) / 5;
     this.gap = gap;
-    this.closed = 1 - Math.min(1, Math.max(0, (gap - 0.12) / 0.16));
+    this.closed = 1 - Math.min(1, Math.max(0, (gap - 0.10) / 0.22));
     this.toEdge = [];
     for (const [key, rings] of [['up', upper], ['low', lower]]) for (let k = 0; k < LIP; k++) {
       const i = rings[3][k] * 3, o = rings[0][k] * 3, line = [f[i], f[i + 1], f[i + 2], f[o], f[o + 1], f[o + 2]];

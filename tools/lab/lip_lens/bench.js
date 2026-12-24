@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -10,8 +10,13 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   while (trackers.length < lanes) trackers.push(await runner.track(delegate));
   e.set({ volume: 1, mirror: false, ...settings, debug });
   if (filter) Object.assign(e.filter, filter); // e.g. { minCutoff: 99 }: no smoothing
+  if (head) Object.assign(e.poise, head);
+  const behind = [];
   if (alone) await trackers[0].setOptions({ runningMode: 'IMAGE' }); // every frame on its own: no memory, so no lag either
   const load = async (k) => createImageBitmap(await (await fetch(`/clip/${k}.jpg`)).blob());
+  const kept = globalThis.landmarks ||= {}; // the next runs of one job list with the same tracker reuse the landmarks
+  const known = `${lanes} ${clock} ${alone} ${delegate}`;
+  if (kept.of !== known) { for (const k of Object.keys(kept)) delete kept[k]; kept.of = known; }
   const cells = [], out = { delegate: runner.delegate, ready: Math.round(ready), missing: 0 }, track = [], draw = [];
   const fixed = jitter ? await load(from) : null, w = 200, h = 140, small = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
   const series = [], shape = [];
@@ -23,12 +28,14 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   for (let k = from; k < to; k += step) {
     const f = await load(k), now = 1000 + (k - from) * 1000 / FPS;
     const a = performance.now();
-    const found = alone ? detect({ detectForVideo: (x) => trackers[0].detect(x) }, f) : detect(trackers[k % lanes], f, now);
+    const found = alone ? detect({ detectForVideo: (x) => trackers[0].detect(x) }, f) : (kept[k] !== undefined ? kept[k]?.slice() ?? null : detect(trackers[k % lanes], f, now * clock));
     const b = performance.now();
+    kept[k] ??= found && found.slice();
     if (!found) out.missing++;
     if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
     if (timing) e.gl.finish();
+    if (found && k - from > 8) behind.push([1, 61, 291, 152].reduce((q, i) => q + Math.hypot(e.marks[i * 3] - found[i * 3] * f.width, e.marks[i * 3 + 1] - found[i * 3 + 1] * f.height) / 4, 0)); // drawn against found, pixels
     if (!out.first) out.first = [Math.round(b - a), Math.round(performance.now() - b)]; // first picture: tracker, drawing
     if (++warm > 6) { track.push(b - a); draw.push(performance.now() - b); }
     if (jitter && found && k - from >= 15) { // after the start-up glide
@@ -36,6 +43,24 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
       small.drawImage(canvas, ...box, 0, 0, w, h);
       series.push(small.getImageData(0, 0, w, h).data);
       shape.push([0, 13, 14, 17, 61, 291].flatMap((i) => [e.marks[i * 3], e.marks[i * 3 + 1]]));
+    }
+    if (truth) { // colours of the drawn lips at places that are known, and where the lens thought the lips were
+      const [ui, uo, li, lo] = truth[k].lips, all = [...ui, ...uo, ...li, ...lo], x0 = Math.floor(Math.min(...all.map((p) => p[0]))) - 8, y0 = Math.floor(Math.min(...all.map((p) => p[1]))) - 8;
+      const W = Math.ceil(Math.max(...all.map((p) => p[0]))) + 8 - x0, H = Math.ceil(Math.max(...all.map((p) => p[1]))) + 8 - y0;
+      const read = (src) => {
+        const c = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true }); c.drawImage(src, -x0, -y0);
+        const d = c.getImageData(0, 0, W, H).data;
+        const mean = (a, b, t) => { const v = [0, 0, 0]; let n = 0; for (let i = 3; i < 8; i++) for (let y = -2; y <= 2; y++) for (let x = -4; x <= 4; x++) { const X = Math.round(a[i][0] + (b[i][0] - a[i][0]) * t - x0 + x), Y = Math.round(a[i][1] + (b[i][1] - a[i][1]) * t - y0 + y), q = (Y * W + X) * 4; n++; for (let m = 0; m < 3; m++) v[m] += d[q + m]; } return v.map((m) => +(m / n).toFixed(2)); };
+        const grid = []; // brightness all over both lips: 7 places along, 5 across
+        for (const [a, b] of [[ui, uo], [li, lo]]) for (let i = 2; i < 9; i++) for (const t of [0.12, 0.3, 0.5, 0.7, 0.88]) {
+          let v = 0;
+          for (let y = -1; y <= 1; y++) for (let x = -2; x <= 2; x++) { const q = ((Math.round(a[i][1] + (b[i][1] - a[i][1]) * t - y0) + y) * W + Math.round(a[i][0] + (b[i][0] - a[i][0]) * t - x0) + x) * 4; v += (0.299 * d[q] + 0.587 * d[q + 1] + 0.114 * d[q + 2]) / 15; }
+          grid.push(+v.toFixed(1));
+        }
+        return { spots: [mean(ui, uo, 0.55), mean(li, lo, 0.55), mean(ui, uo, 0.15), mean(li, lo, 0.12)], grid };
+      };
+      const drawn = read(canvas), seen = read(f);
+      (out.trace ||= []).push({ k, out: drawn.spots, in: seen.spots, grid: [drawn.grid, seen.grid], marks: found && [0, 13, 14, 17].map((i) => +e.marks[i * 3 + 1].toFixed(2)), closed: +e.closed.toFixed(2), lip: e.lipColor.map((v) => +v.toFixed(3)), skin: e.skin.map((v) => +v.toFixed(3)), calm: +e.shown.up.calm.toFixed(2) });
     }
     if (pictures.includes(k)) {
       const r = mouth(), g = new OffscreenCanvas(900, 420), c = g.getContext('2d');
@@ -61,6 +86,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     f.close();
   }
   const mid = (a) => +a.slice().sort((x, y) => x - y)[a.length >> 1]?.toFixed(1);
+  out.behind = behind.length ? { mean: +(behind.reduce((x, y) => x + y) / behind.length).toFixed(2), worst: +Math.max(...behind).toFixed(1) } : null;
   out.track = mid(track); out.draw = mid(draw);
   if (series.length) {
     const n = series.length, sd = [];
