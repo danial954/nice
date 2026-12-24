@@ -48,7 +48,7 @@ def main():
     mouth = V[lips]
     nose_y, chin_y = V[2, 1], V[199, 1]
     half = np.abs(mouth[:, 0]).max()
-    inside = (V[:, 1] < nose_y + 0.05) & (V[:, 1] > chin_y - 0.6) & (np.abs(V[:, 0]) < half + 1.9)
+    inside = (V[:, 1] < nose_y + 0.45) & (V[:, 1] > chin_y - 0.6) & (np.abs(V[:, 0]) < half + 1.9)
     tris = T[inside[T].all(1)]
     print("patch triangles", len(tris), "mouth half width %.2f cm, y %.2f..%.2f" % (half, V[199, 1], nose_y))
 
@@ -146,7 +146,7 @@ def main():
         t = np.linalg.norm((V[rings[j]] - V[rings[3]])[:, :2], axis=1)[1:-1] / full[1:-1]
         return band(np.concatenate([t[:1], t, t[-1:]]).clip(0, 1))
 
-    grow = lambda rings, other: solve({**wide, **lines([(r, zeros) for r in other]), **lines([(rings[3], zeros), (rings[2], ring(rings, 2)), (rings[1], ring(rings, 1)), (rings[0], ones)])}, Bi)
+    grow = lambda rings, other, M=Bi: solve({**wide, **lines([(r, zeros) for r in other]), **lines([(rings[3], zeros), (rings[2], ring(rings, 2)), (rings[1], ring(rings, 1)), (rings[0], ones)])}, M)
     up, low = grow(UPPER, LOWER[2:]), grow(LOWER, UPPER[2:])
     env = np.cos(np.linspace(-np.pi / 2, np.pi / 2, 11)) ** 0.55
     env[[0, -1]] = 0
@@ -162,9 +162,11 @@ def main():
         return np.array([cv2.pointPolygonTest(q, (float(x), float(y)), True) for x, y in X[:, :2]])
 
     sd_up, sd_low = sdf(UPPER), sdf(LOWER)
-    # beyond the red lip the skin gives way within about a centimetre
+    # beyond the red lip the skin gives way over a centimetre or two
     fall = lambda sd, reach: np.exp(-((-sd).clip(0) / reach) ** 2)
-    up, low = up.clip(0, 1.06) * fall(sd_up, 0.6), low.clip(0, 1.06) * fall(sd_low, 0.7)
+    # there is little room under the nose: an even squeeze over all of it is the gentlest one
+    even = np.where((sd_up < 0) & (sd_low < 0), 0.75 * grow(UPPER, LOWER[2:], Lap) + 0.25 * up, up)
+    up, low = even.clip(0, 1.0), low.clip(0, 1.0) * fall(sd_low, 1.1)
     bulge = bulge.clip(0)
     hole = np.float32(np.vstack([V[UPPER[3]], V[LOWER[3]][::-1]])[:, :2])
 

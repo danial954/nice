@@ -1574,3 +1574,12 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - The before/after picture carried the "Nice" mark twice when the face was close; fixed.
 - Checked on four faces x three shapes, a blurred frame, an open mouth, and still / dim jitter (0.01 / 0.04 grey levels).
 - Open: next to a moustache the upper lip line cannot be told from the skin by colour, so there the lens still follows the landmarks, which sit a little too high; lips pressed together are not detected or announced.
+
+### Dec 24, late: overdone "high", thin lips, faster picture
+- Owner: "high" is still too little and must be exaggerated; thin lips still change too little; start on speed; next stage: separate sliders for the upper and the lower lip.
+- Each style now has two forms (`PLAIN` at slider 60, `BOLD` at 100, in `engine.js`). Medium is the full amount of the version before; high is far beyond any single treatment on purpose. At high: thin synthetic lip 4.4 / 6.1 mm +6 / +6.5…8 mm, full lip 6.9 / 11 mm +5…6 / +5…7.5 mm, owner's lip 4.6 / 7.7 mm +6…7 / +6…8 mm. At medium thin lips gain about 3 mm on each lip (before: 1.5…2).
+- The upper lip may take 44 % of the skin between nose and lip, measured on the person; the squeeze is spread evenly up to the nose base, so the skin never folds. The growth curve along the lip is smooth between the landmarks (Catmull-Rom).
+- Speed: tracking is the bottleneck, so `lanes.js` runs two or three trackers side by side in own workers; every frame is still drawn with its own landmarks. The page tries GPU1, GPU2, CPU2, CPU3 on the first visit, stops at the first that keeps up with the camera, and remembers it (`?plan=CPU2` forces one, `?stats` shows the frame rate of each).
+- Measured on the laptop (two cores): one tracker 21–25 fps, two on the graphics chip every camera frame (25–30). Alternating trackers add no shake: 0.04 grey levels with one and with two; error in motion 1.88 px against 1.89 px for one tracker at half the rate.
+- Open: the gain on the owner's phone is not measured yet; heat and battery with several trackers.
+- Next stage (owner): separate volume sliders for the upper and the lower lip.

@@ -1,13 +1,15 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false }) {
   const base = `${location.origin}/lips/`;
-  const { Runner } = await import(`${base}runner.js`);
+  const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
   const runner = await Runner.create(canvas, base, { delegate });
-  const ready = performance.now() - started, e = runner.engine;
+  const ready = performance.now() - started, e = runner.engine, trackers = [runner.tracker]; // lanes: trackers taking turns, as in lanes.js
+  while (trackers.length < lanes) trackers.push(await runner.track(delegate));
   e.set({ volume: 1, mirror: false, ...settings, debug });
+  if (alone) await trackers[0].setOptions({ runningMode: 'IMAGE' }); // every frame on its own: no memory, so no lag either
   const load = async (k) => createImageBitmap(await (await fetch(`/clip/${k}.jpg`)).blob());
   const cells = [], out = { delegate: runner.delegate, ready: Math.round(ready), missing: 0 }, track = [], draw = [];
   const fixed = jitter ? await load(from) : null, w = 200, h = 140, small = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
@@ -20,9 +22,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   for (let k = from; k < to; k += step) {
     const f = await load(k), now = 1000 + (k - from) * 1000 / FPS;
     const a = performance.now();
-    const found = runner.tracker.detectForVideo(f, now).faceLandmarks[0] || null;
+    const found = alone ? detect({ detectForVideo: (x) => trackers[0].detect(x) }, f) : detect(trackers[k % lanes], f, now);
     const b = performance.now();
     if (!found) out.missing++;
+    if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
     if (timing) e.gl.finish();
     if (!out.first) out.first = [Math.round(b - a), Math.round(performance.now() - b)]; // first picture: tracker, drawing
@@ -72,7 +75,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   // lip heights at the middle and at the bow peaks, and what the lens adds (mm on a face of average size: the canonical head is in cm)
   const f = e.local, mm = (key, rings, k) => {
     const o = rings[0][k] * 3, i = rings[3][k] * 3, had = 10 * Math.hypot(f[o] - f[i], f[o + 1] - f[i + 1]);
-    const g = e.grow[key], add = 10 * e.shown.amount * Math.hypot(g[k * 3], g[k * 3 + 1]);
+    const g = e.grow[key], add = 10 * e.shown.on * Math.hypot(g[k * 3], g[k * 3 + 1]);
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.push[5]).toFixed(1) };

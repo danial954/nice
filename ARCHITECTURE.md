@@ -214,8 +214,9 @@ The three-quarter view still uses the template method below.
 ### Live lip lens (Dec 24, 2026) — web, `pwa/lips/`
 
 ```
-app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► runner.js
-   runner: FaceLandmarker (GPU or CPU, whichever this phone runs faster) ─► 478 landmarks of this very frame
+app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► lanes.js ─► tracker.js × 1–3 (own workers)
+   tracker: FaceLandmarker (kind and number: whatever keeps up with the camera on this phone) ─► 478 landmarks of this very frame
+   (runner.js: the same on one thread, for browsers without nested workers and for the tests; track.js: shared)
    engine.js (WebGL2 / GLSL ES 3.00): head pose ─► One Euro filter in the head's own frame ─► growth vectors per lip
      ─► patch.bin (15k triangles bound to landmarks) redrawn over the frame ─► relight from light measured on the skin
 ```

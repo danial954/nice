@@ -11,7 +11,8 @@ for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('ari
 
 const settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
-let lens, stream, busy = false, fresh = false, running = false, wake = null, hintSince = 0, hintText = '';
+let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
+  arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '';
 
 // ---------------------------------------------------------------- the lens, in a worker or on the page
 
@@ -29,13 +30,13 @@ async function startLens(parts) {
       worker.postMessage({ type: 'init', canvas: off, base, parts }, [off]);
     });
     worker.onmessage = ({ data }) => {
-      if (data.type === 'done') { nextFrame(); report(data.stats); }
+      if (data.type === 'done') { room = data.room; nextFrame(); report(data.stats); }
       if (data.type === 'shot') { shots.get(data.id)?.(data); shots.delete(data.id); }
-      if (data.type === 'error') { busy = false; console.error(data.message); }
+      if (data.type === 'error') { under = 0; console.error(data.message); }
     };
     return {
       kind: 'worker', set: (s) => worker.postMessage({ type: 'set', settings: s }), stamp: (bitmap) => worker.postMessage({ type: 'stamp', bitmap }, [bitmap]),
-      frame: (frame, width, height, now) => worker.postMessage({ type: 'frame', frame, width, height, now }, [frame]),
+      frame: (frame, width, height, now) => worker.postMessage({ type: 'frame', frame, width, height, now, camera: cameraFps() }, [frame]),
       shot: () => new Promise((ok) => { shots.set(++next, ok); worker.postMessage({ type: 'shot', id: next }); }),
     };
   }
@@ -98,9 +99,9 @@ async function download(tell) {
   return { wasm, model };
 }
 
-/** Which processor was faster on this phone last time. */
-const remembered = () => { try { return localStorage.getItem('nice-lips-delegate-2'); } catch { return null; } };
-const remember = (d) => { try { localStorage.setItem('nice-lips-delegate-2', d); } catch { /* private mode */ } };
+/** What was fastest on this phone last time: the kind of processor and the number of trackers, "CPU2". */
+const remembered = () => { try { return localStorage.getItem('nice-lips-plan-1'); } catch { return null; } };
+const remember = (d) => { try { localStorage.setItem('nice-lips-plan-1', d); } catch { /* private mode */ } };
 
 // ---------------------------------------------------------------- camera
 
@@ -126,26 +127,28 @@ async function grab() {
 }
 
 const onFrame = (fn) => ('requestVideoFrameCallback' in video ? video.requestVideoFrameCallback(fn) : requestAnimationFrame(fn));
-function loop() {
+const cameraFps = () => (arrivals.length > 10 ? Math.min(30, 1000 * (arrivals.length - 1) / (arrivals.at(-1) - arrivals[0])) : 30);
+function loop(at) {
   if (!running) return;
   onFrame(loop);
+  if (at) { arrivals.push(at); if (arrivals.length > 45) arrivals.shift(); }
   fresh = true;
-  if (!busy) work();
+  if (under < room) work();
 }
 /** A picture that arrived during the work is taken at once instead of waiting for the camera's next one. */
-function nextFrame() { busy = false; if (fresh && running) work(); }
+function nextFrame() { under = Math.max(0, under - 1); if (fresh && running && under < room) work(); }
 async function work() {
   if (!video.videoWidth) return;
-  busy = true;
+  under++;
   fresh = false;
-  try { lens.frame(await grab(), video.videoWidth, video.videoHeight, performance.now()); } catch (e) { busy = false; }
+  try { lens.frame(await grab(), video.videoWidth, video.videoHeight, performance.now()); } catch (e) { under = Math.max(0, under - 1); }
 }
 
 async function resume() {
   if (!lens || running || !$('result').hidden) return;
   if (!stream?.active) await openCamera();
   await video.play();
-  busy = false;
+  arrivals.length = 0;
   running = true;
   loop();
   wake = await navigator.wakeLock?.request('screen').catch(() => null);
@@ -162,10 +165,10 @@ function report(s) {
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;
   if (!video.hidden) { video.hidden = true; document.body.classList.add('on'); }
-  if (s.settled && !query.has('delegate') && remembered() !== s.delegate) remember(s.delegate);
+  if (s.settled && !query.has('plan') && remembered() !== s.plan) remember(s.plan);
   if (query.has('stats')) {
     $('stats').hidden = false;
-    $('stats').textContent = `${s.fps.toFixed(0)} fps  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate}  draw ${s.draw.toFixed(1)} ms\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}\nlip ${s.lip.join(' / ')} mm  ${Object.entries(s.tried).map(([k, v]) => `${k} ${v < 1e4 ? v.toFixed(0) : 'x'}`).join('  ')}`;
+    $('stats').textContent = `${s.fps.toFixed(0)} fps of ${cameraFps().toFixed(0)}  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate} x${s.lanes}${s.late ? ` late ${s.late}` : ''}${s.settled ? '' : ' ...'}  draw ${s.draw.toFixed(1)} ms${s.gap ? `  gap ${s.gap.toFixed(0)}  lag ${s.lag.toFixed(0)}` : ''}\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}\nlip ${s.lip.join(' / ')} mm  ${Object.entries(s.tried).map(([k, v]) => `${k} ${v < 1e4 ? v.toFixed(0) : 'x'}`).join('  ')}`;
   }
 }
 
@@ -301,7 +304,9 @@ $('start').addEventListener('click', async () => {
       const parts = await download((p) => { b.textContent = `${T.loading} ${fa(p)}٪`; });
       mark('download');
       b.textContent = T.warming;
-      parts.delegate = query.get('delegate')?.toUpperCase() || remembered() || undefined;
+      parts.plan = query.get('plan')?.toUpperCase() || remembered() || undefined; // ?plan=CPU2, for tests
+      parts.delegate = parts.plan?.slice(0, 3);
+      parts.single = query.has('single');
       lens = await startLens(parts);
       mark('lens');
       lens.set(settings); stampBitmap().then((s) => lens.stamp(s));
