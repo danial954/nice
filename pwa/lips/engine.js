@@ -266,6 +266,7 @@ uniform sampler2D uTex;
 uniform vec4 uLight;
 uniform vec3 uSpot[${SITES}]; // the sites in the head's frame, cm
 uniform vec3 uGive[${SITES}]; // what they add, cm
+uniform float uSure;            // less on a head turned far: the patch then hangs a centimetre over the wall behind
 uniform int uDebug;
 ${SITES_GLSL}
 in vec2 vUv;
@@ -280,7 +281,7 @@ void main() {
   }
   float facing = smoothstep(0.05, 0.4, -(uHead * n).z);    // at the outline the landmarks are only guesses
   float ratio = clamp(shade(m) / shade(n), 0.7, 1.3);
-  ratio = 1.0 + (ratio - 1.0) * facing;
+  ratio = 1.0 + (ratio - 1.0) * facing * uSure;
   color = vec4(uDebug == 5 ? vec3(ratio * 0.5) : texture(uTex, vUv).rgb * ratio, 1.0);
 }`;
 
@@ -384,6 +385,7 @@ export function fitLight(normals, values, weights) {
 
 // ---------------------------------------------------------------- lip shapes
 
+const BRIDGE_YAW = 45, BRIDGE_MS = 130, FADE_MS = 200; // without landmarks: the look stays this long, then fades
 const ALONG = [-1, -0.9, -0.76, -0.55, -0.28, 0, 0.28, 0.55, 0.76, 0.9, 1]; // where the landmarks sit: corner, middle, corner
 const curve = (f) => ALONG.map(f);
 /** Filler goes into the body of the lip; the corners hardly change. */
@@ -604,13 +606,17 @@ export class LipEngine {
     if (now - this.last > 600) { this.filter.fresh = this.usual.fresh = true; this.edge.known = false; }
     this.last = now;
     this.frame++;
-    if (landmarks) this.follow(landmarks, width, height, dt);
-    this.presence += ((landmarks ? 1 : 0) - this.presence) * Math.min(1, dt * (landmarks ? 9 : 14));
+    // The tracker drops single pictures of a head turned far: the last landmarks bridge them, then the look fades. Not from the front: there the
+    // face has really gone, and lipstick would be left on the wall for a moment.
+    if (landmarks) this.held = { landmarks, now };
+    const since = landmarks ? 0 : this.held && Math.abs(this.head.yaw) > BRIDGE_YAW ? now - this.held.now : Infinity, seen = since < BRIDGE_MS + FADE_MS ? this.held.landmarks : null;
+    if (seen) this.follow(seen, width, height, dt);
+    if (landmarks || since > BRIDGE_MS) this.presence += ((landmarks ? 1 : 0) - this.presence) * Math.min(1, dt * (landmarks ? 9 : 14));
     this.ease(dt);
 
-    const on = landmarks && !this.settings.compare && Math.max(this.shown.up.amount, this.shown.low.amount, this.settings.stick ? 1 : 0) > 0.004;
+    const on = seen && !this.settings.compare && Math.max(this.shown.up.amount, this.shown.low.amount, this.settings.stick ? 1 : 0) > 0.004;
     gl.disable(gl.DEPTH_TEST);
-    this.scene = landmarks && !this.settings.compare && this.chin.on > 0.004 ? this.drawChin(width, height) : this.video; // what the lips are drawn from
+    this.scene = seen && !this.settings.compare && this.chin.on > 0.004 ? this.drawChin(width, height) : this.video; // what the lips are drawn from
     if (on) this.soften();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -732,7 +738,7 @@ export class LipEngine {
     const c = this.chin, have = chinHeight(this.local);
     c.height = this.usual.fresh || !c.height ? have : c.height + slow * (have - c.height);
     const wish = chinWish(this.settings.chinShape, this.settings.chin, c.height);
-    c.wish ||= { ...wish, push: 0, long: 0, side: 0 };
+    c.wish ||= { ...wish, push: 0, fold: 0, long: 0, side: 0 };
     for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
   }
 
@@ -790,6 +796,7 @@ export class LipEngine {
     gl.uniform4fv(chin.at.uLight, this.light);
     gl.uniform3fv(chin.at.uSpot, sites.flatMap((p) => p.at));
     gl.uniform3fv(chin.at.uGive, sites.flatMap((p) => p.give));
+    gl.uniform1f(chin.at.uSure, this.fade(50, 64));
     gl.uniform1i(chin.at.uDebug, this.settings.debug);
     gl.bindVertexArray(this.chinPatch);
     gl.drawElements(gl.TRIANGLES, this.meta.chin.triangles * 3, gl.UNSIGNED_SHORT, 0);
@@ -815,13 +822,15 @@ export class LipEngine {
     return { x: this.settings.mirror ? this.videoSize[0] - x : x, y: (m[a + 1] + m[b + 1]) / 2, chin: m[152 * 3 + 1], width: Math.max(Math.hypot(m[a] - m[b], m[a + 1] - m[b + 1]), 4.4 * (this.head?.scale || 1)) };
   }
 
+  /** 1 up to a turn of the head of `from` degrees, 0 beyond `to`: landmarks are guesses near full profile. */
+  fade(from, to) { return this.head ? Math.min(1, Math.max(0, (to - Math.abs(this.head.yaw)) / (to - from))) : 1; }
+
   /** Glides from the current look to the chosen one. */
   ease(dt) {
     const { shape } = this.settings, s = SHAPES[shape] || SHAPES.natural, k = 1 - Math.exp(-dt / 0.13), sh = this.shown;
-    const fade = (from, to) => (this.head ? Math.min(1, Math.max(0, (to - Math.abs(this.head.yaw)) / (to - from))) : 1); // landmarks are guesses near full profile
-    const on = this.presence * fade(48, 68);
+    const on = this.presence * this.fade(48, 68);
     sh.on += k * (on - sh.on);
-    this.chin.here += k * (this.presence * fade(60, 74) - this.chin.here); // wide and soft, so it bears more of a turn, and that is where it shows best
+    this.chin.here += k * (this.presence * this.fade(76, 88) - this.chin.here); // wide and soft, so it bears landmarks a centimetre off, and from the side it shows best
     this.chin.on = this.chin.wish ? this.chin.here * (this.chin.wish.push + this.chin.wish.long + this.chin.wish.side) : 0;
     for (const [key, volume] of [['up', this.settings.volume], ['low', this.settings.volumeLow]]) {
       const v = volume < MEDIUM ? volume / MEDIUM : 1 + (BOLD.push - 1) * (volume - MEDIUM) / (1 - MEDIUM), lip = sh[key];

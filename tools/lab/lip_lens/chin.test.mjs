@@ -21,6 +21,18 @@ test('nothing at zero, and more with every step of the slider', () => {
 
 test('the lower lip stays where it is, even at the end of the slider', () => { for (const f of forms) assert.ok(at(f, 1).lip < 0.6, `${f} ${at(f, 1).lip}`); });
 
+test('the fold below the lip keeps its depth: never a groove, never filled up, and the skin below the corners of the mouth comes along', () => {
+  const mark = (i) => face.marks.slice(i * 3, i * 3 + 3), depth = ([lip, fold, tip]) => 10 * (lip[2] + (tip[2] - lip[2]) * (lip[1] - fold[1]) / (lip[1] - tip[1]) - fold[2]);
+  const spots = [17, 18, 199].map(mark), own = depth(spots);
+  for (const f of forms) for (const v of [0.6, 1]) {
+    const sites = chinSites(face.marks, chinWish(f, v, have)), now = depth(spots.map((p) => p.map((x, q) => x + chinShift(p, sites)[q])));
+    assert.ok(now > 1.8 && now <= own, `${f} ${v}: ${own} -> ${now}`);
+    const push = chinShift(mark(199), sites)[2], low = [mark(291)[0], mark(18)[1], mark(204)[2]];
+    assert.ok(chinShift(low, sites)[2] > 0.18 * push, `${f} ${v}: outline of a half-turned head left behind`);
+    assert.ok(chinShift(mark(291), sites)[2] < 0.08 * push, `${f} ${v}: corner of the mouth`);
+  }
+});
+
 test('a short chin grows longer than a long one, and none shrinks', () => {
   for (const f of forms) for (const v of [0.3, 0.6, 1]) {
     const [short, usual, long] = [4.4, 5, 5.8].map((h) => chinWish(f, v, h).long);

@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0, area = 'mouth' }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0, area = 'mouth', turn = false, state = false }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -46,6 +46,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     }
     if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
+    if (turn) (out.turn ||= []).push([k, found ? 1 : 0, e.head ? Math.round(e.head.yaw) : null, +e.presence.toFixed(2), +e.chin.here.toFixed(2)]); // picture, face found, how far it is turned, how much of the chin shows
     if (off?.from) (out.recover ||= []).push(+e.marks[e.meta.upper[0][5] * 3 + 1].toFixed(1)); // how fast the line is found again
     if (timing) e.gl.finish();
     if (found && k - from > 8) behind.push([1, 61, 291, 152].reduce((q, i) => q + Math.hypot(e.marks[i * 3] - found[i * 3] * f.width, e.marks[i * 3 + 1] - found[i * 3 + 1] * f.height) / 4, 0)); // drawn against found, pixels
@@ -119,6 +120,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
   out.chin = { height: +e.chin.height.toFixed(2), ...Object.fromEntries(Object.entries(e.chin.wish).map(([k, v]) => [k, +v.toFixed(2)])) }; // cm
+  if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
   if (dump) out.jobs = globalThis.jobs;
   out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.up.push[5]).toFixed(1), calm: [e.shown.up.calm, e.shown.low.calm].map((v) => +v.toFixed(2)) };
