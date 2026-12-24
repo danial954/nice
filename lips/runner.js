@@ -1,12 +1,9 @@
-// Face tracking + engine, one frame at a time. Used by worker.js and, where workers cannot draw, by the page.
-import { FaceLandmarker } from './vendor/vision_bundle.mjs';
-import wasmFactory from './vendor/vision_wasm_module_internal.js';
+// Face tracking + engine on one thread, one frame at a time: for browsers that cannot run lanes.js, and for the tests.
+import { createTracker, detect, median } from './track.js';
 import { LipEngine } from './engine.js';
 
 const SLOW_MS = 27; // above this the other processor gets a trial
 const TRIAL = 30;
-
-const median = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
 
 export class Runner {
   /** wasm, model: Blobs the page has already downloaded; without them the files are fetched here. */
@@ -14,7 +11,7 @@ export class Runner {
     const get = (url) => fetch(new URL(url, base)).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.arrayBuffer(); });
     const [parts, bytes] = await Promise.all([LipEngine.load(base), model ? model.arrayBuffer() : get('../assets/face_landmarker.task')]);
     const self = new Runner(), binary = wasm ? URL.createObjectURL(wasm) : new URL('vendor/vision_wasm_module_internal.wasm', base).href;
-    Object.assign(self, { files: { wasmLoaderPath: '', wasmBinaryPath: binary }, bytes: new Uint8Array(bytes), engine: new LipEngine(canvas, parts), canvas, times: [], draws: [], stamps: [], tried: {} });
+    Object.assign(self, { binary, bytes: new Uint8Array(bytes), engine: new LipEngine(canvas, parts), canvas, times: [], draws: [], stamps: [], tried: {} });
     try { self.tracker = await self.track(prefer || 'GPU'); self.delegate = prefer || 'GPU'; } catch (e) {
       self.tracker = await self.track('CPU'); self.delegate = 'CPU'; self.tried.GPU = Infinity;
     }
@@ -22,19 +19,13 @@ export class Runner {
     return self;
   }
 
-  track(delegate) {
-    globalThis.ModuleFactory = wasmFactory; // the library consumes it once per tracker and cannot load it twice in a worker
-    return FaceLandmarker.createFromOptions(this.files, {
-      baseOptions: { modelAssetBuffer: this.bytes.slice(), delegate }, runningMode: 'VIDEO', numFaces: 1,
-      minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-  }
+  track(delegate) { return createTracker(this.binary, this.bytes, delegate); }
 
   /** Draws the frame with the landmarks of this very frame. */
   process(frame, width, height, now) {
     this.clock = Math.max((this.clock || 0) + 1, now); // the tracker insists on rising time stamps
     const a = performance.now();
-    const found = this.tracker.detectForVideo(frame, this.clock).faceLandmarks[0] || null;
+    const found = detect(this.tracker, frame, this.clock);
     const b = performance.now();
     this.engine.draw(frame, width, height, found, now);
     const c = performance.now();
@@ -75,8 +66,8 @@ export class Runner {
     const s = this.stamps, head = this.engine.head;
     return {
       fps: s.length > 5 ? 1000 * (s.length - 1) / (s[s.length - 1] - s[0]) : 0,
-      track: this.times.length ? median(this.times) : 0, draw: this.draws.length ? median(this.draws) : 0, delegate: this.delegate, settled: !!this.settled && !this.choosing, tried: this.tried,
-      size: `${this.canvas.width}x${this.canvas.height}`, lip: [this.engine.usual.up[5], this.engine.usual.low[5]].map((v) => +(v * 10).toFixed(1)), light: this.engine.light.map((v) => +v.toFixed(2)), skin: this.engine.skin,
+      track: this.times.length ? median(this.times) : 0, draw: this.draws.length ? median(this.draws) : 0, delegate: this.delegate, settled: !!this.settled && !this.choosing, tried: this.tried, lanes: 1, plan: `${this.delegate}1`,
+      ...this.engine.report(),
       yaw: head ? head.yaw : 0, face: this.engine.presence > 0.5,
     };
   }

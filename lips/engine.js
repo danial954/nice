@@ -82,9 +82,12 @@ void main() {
   float s = clamp((aField.x + 1.0) * 0.5, 0.0, 1.0) * float(${LIP - 1});
   int i = int(min(floor(s), float(${LIP - 2})));
   float f = s - float(i);
-  f = f * f * (3.0 - 2.0 * f);
-  vec3 grow = mix(uUp[i], uUp[i + 1], f) * aField.y + mix(uLow[i], uLow[i + 1], f) * aField.z;
-  float push = mix(uPush[i], uPush[i + 1], f);
+  // a smooth curve through the values at the landmarks (Catmull-Rom): large growth would show every corner
+  int h = max(i - 1, 0), j = i + 1, k = min(i + 2, ${LIP - 1});
+  float f2 = f * f, f3 = f2 * f;
+  vec4 w = 0.5 * vec4(2.0 * f2 - f3 - f, 3.0 * f3 - 5.0 * f2 + 2.0, 4.0 * f2 - 3.0 * f3 + f, f3 - f2);
+  vec3 grow = (uUp[h] * w.x + uUp[i] * w.y + uUp[j] * w.z + uUp[k] * w.w) * aField.y + (uLow[h] * w.x + uLow[i] * w.y + uLow[j] * w.z + uLow[k] * w.w) * aField.z;
+  float push = uPush[h] * w.x + uPush[i] * w.y + uPush[j] * w.z + uPush[k] * w.w;
   vec3 q = p + grow + uHead[2] * (aField.w * push * uCm);
   vUv = p.xy / uSize;
   vEdge = aEdge;
@@ -268,7 +271,8 @@ const hill = (x, at, w) => Math.exp(-(((x - at) / w) ** 2));
 const mound = (x, w) => Math.exp(-((x / w) ** 4)); // full middle without a point
 const bow = (x, w) => hill(x, -0.25, w) + hill(x, 0.25, w);
 /**
- * A style is a form to reach, not a factor. All numbers are cm on a face of average size, along the mouth, at full volume.
+ * A style is a form to reach, not a factor. All numbers are cm on a face of average size, along the mouth, at medium volume;
+ * past medium the slider leaves what one treatment gives and glides to an overdone version of the same form (BOLD).
  *   form  : lip height the style aims at. A thin lip grows towards it, each lip on its own, so the balance improves too.
  *   least : growth of a lip that already has that height.
  *   push  : forward projection.
@@ -291,7 +295,10 @@ export const SHAPES = {
   },
 };
 /** What the red lip can give: it cannot be stretched to any height, however thin it started. Shared out as the style prefers, so styles stay distinct on thin lips. */
-const STRETCH = 0.62, MOST = 0.34;
+const MEDIUM = 0.6; // slider position of the plain form
+const PLAIN = { form: 1, least: 1, stretch: 0.85, most: 0.42 };
+const BOLD = { form: 1.45, least: 2.5, stretch: 1.7, most: 0.8, push: 2.3 };
+const PHILTRUM = 0.44; // the skin between nose and lip folds beyond this share of its own height
 for (const s of Object.values(SHAPES)) {
   const top = Math.max(...s.least.up, ...s.least.low);
   s.part = { up: s.least.up.map((v) => 0.45 + 0.55 * v / top), low: s.least.low.map((v) => 0.45 + 0.55 * v / top) };
@@ -299,11 +306,12 @@ for (const s of Object.values(SHAPES)) {
 SHAPES.natural.part = { up: curve(() => 0.8), low: curve(() => 0.8) };
 
 const softMax = (a, b, k) => k * Math.log(Math.exp(a / k) + Math.exp(b / k));
-/** Growth (cm) at full volume of a lip `have` cm high. */
-export function growth(have, form, least, part = 1) {
+/** Growth (cm) of a lip `have` cm high towards one of the two forms of a style. */
+export function growth(have, form, least, part = 1, kind = PLAIN) {
+  form *= kind.form; least *= kind.least;
   const over = Math.min(1, Math.max(0, (have / Math.max(form, 0.05) - 1) / 0.5)); // clearly fuller than the form: add less
   const wish = softMax(form - have, least * (1 - 0.4 * over), 0.03);
-  return -softMax(-wish, -part * Math.min(STRETCH * have + 0.02, MOST), 0.02);
+  return -softMax(-wish, -part * Math.min(kind.stretch * have + 0.02, kind.most), 0.02);
 }
 
 // ---------------------------------------------------------------- engine
@@ -330,7 +338,8 @@ export class LipEngine {
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
     this.settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
-    this.shown = { push: new Float32Array(LIP), amount: 0 };
+    this.want = new Float32Array(LIP * 3);
+    this.shown = { push: new Float32Array(LIP), on: 0, amount: 0 }; // on: lens faded in, amount: how strong the look is
     this.edge = { up: new Float32Array(LIP).fill(1), low: new Float32Array(LIP).fill(1), line: new Float32Array(LIP), known: false }; // true lip line as a share of the landmark line; true mouth line, cm off the landmarks
     this.now = { up: new Float32Array(LIP).fill(1), low: new Float32Array(LIP).fill(1), line: new Float32Array(LIP) };
     this.closed = 0;
@@ -482,8 +491,8 @@ export class LipEngine {
 
   /** Landmarks -> head pose, filtered face shape with the true lip line, growth vectors along both lips. */
   follow(lm, W, H, dt) {
-    const m = this.marks, n = lm.length;
-    for (let i = 0; i < n; i++) { m[i * 3] = lm[i].x * W; m[i * 3 + 1] = lm[i].y * H; m[i * 3 + 2] = lm[i].z * W; }
+    const m = this.marks, n = lm.length / 3;
+    for (let i = 0; i < n * 3; i++) m[i] = lm[i] * (i % 3 === 1 ? H : W);
     const head = this.head = fitHead(this.canonical, this.meta.basis, this.meta.basisWeights, m);
     // expression in the head's own frame (cm): head motion cannot leave the filter behind
     const { x, y, z, scale, at } = head, loc = this.local;
@@ -521,22 +530,35 @@ export class LipEngine {
       pk[i * 4 + 2] = m[i * 3 + 2] = at[2] + a * x[2] + b * y[2] + c * z[2];
     }
     const quick = this.presence < 0.05 ? 1 : 1 - Math.exp(-dt / 0.12), slow = this.usual.fresh ? 1 : 1 - Math.exp(-dt / 1.2);
-    const style = SHAPES[this.settings.shape] || SHAPES.natural;
+    const style = SHAPES[this.settings.shape] || SHAPES.natural, volume = this.settings.volume, past = Math.max(0, (volume - MEDIUM) / (1 - MEDIUM));
+    const skin = Math.hypot(f[2 * 3] - f[0], f[2 * 3 + 1] - f[1]); // nose base to upper lip
+    this.philtrum = this.usual.fresh || !this.philtrum ? skin : this.philtrum + slow * (skin - this.philtrum);
+    const room = PHILTRUM * this.philtrum;
     for (const [key, rings] of [['up', this.meta.upper], ['low', this.meta.lower]]) {
+      let most = 0;
       for (let k = 0; k < LIP; k++) {
         const o = rings[0][k] * 3, i = rings[3][k] * 3;
         const d = [f[o] - f[i], f[o + 1] - f[i + 1]], len = Math.hypot(...d) || 1e-3;
         // The amount belongs to the person's lip at rest; pressing or stretching the lips only bends it.
         const usual = this.usual[key][k] += slow * (len - this.usual[key][k]);
-        const want = growth(usual, style.form[key][k], style.least[key][k], style.part[key][k]) * BODY[k] * Math.sqrt(Math.min(1.3, Math.max(0.45, len / Math.max(usual, 0.02))));
+        const [plain, bold] = [PLAIN, BOLD].map((kind) => growth(usual, style.form[key][k], style.least[key][k], style.part[key][k], kind));
+        const want = (volume < MEDIUM ? plain * volume / MEDIUM : plain + (Math.max(bold, plain) - plain) * past) * BODY[k] * Math.sqrt(Math.min(1.3, Math.max(0.45, len / Math.max(usual, 0.02))));
+        most = Math.max(most, want);
         // mostly along the lip, but never inwards over the teeth
         const s = key === 'up' ? 1 : -1, dir = [d[0] / len * 0.6, d[1] / len, 0];
         if (dir[1] * s < 0.35) dir[1] = 0.35 * s;
         const l2 = Math.hypot(dir[0], dir[1]);
-        for (let c = 0; c < 3; c++) this.grow[key][k * 3 + c] += quick * (dir[c] / l2 * want - this.grow[key][k * 3 + c]);
+        for (let c = 0; c < 3; c++) this.want[k * 3 + c] = dir[c] / l2 * want;
       }
+      const fit = key === 'up' && most > room ? room / most : 1; // one measure for the whole lip, so its form survives
+      for (let c = 0; c < LIP * 3; c++) this.grow[key][c] += quick * (this.want[c] * fit - this.grow[key][c]);
     }
     this.usual.fresh = false;
+  }
+
+  /** For the measurements on the page. */
+  report() {
+    return { size: `${this.canvas.width}x${this.canvas.height}`, lip: [this.usual.up[5], this.usual.low[5]].map((v) => +(v * 10).toFixed(1)), light: this.light.map((v) => +v.toFixed(2)), skin: this.skin };
   }
 
   /** Mouth centre and width in the picture as shown, pixels. */
@@ -549,9 +571,10 @@ export class LipEngine {
   ease(dt) {
     const { volume, shape } = this.settings, s = SHAPES[shape] || SHAPES.natural, k = 1 - Math.exp(-dt / 0.13), sh = this.shown;
     const turn = this.head ? Math.max(0, 1 - Math.max(0, Math.abs(this.head.yaw) - 48) / 20) : 1; // landmarks are guesses near full profile
-    const v = volume * this.presence * turn;
-    for (let i = 0; i < LIP; i++) sh.push[i] += k * (s.push[i] * v - sh.push[i]);
-    sh.amount += k * (v - sh.amount);
+    const on = this.presence * turn, v = volume < MEDIUM ? volume / MEDIUM : 1 + (BOLD.push - 1) * (volume - MEDIUM) / (1 - MEDIUM);
+    for (let i = 0; i < LIP; i++) sh.push[i] += k * (s.push[i] * v * on - sh.push[i]);
+    sh.amount += k * (Math.min(1, v) * on - sh.amount); // highlights and creases
+    sh.on += k * (on - sh.on);
   }
 
   /** Blurred copy of the mouth area: the base for highlights and creases. */
@@ -595,7 +618,7 @@ export class LipEngine {
     gl.uniform1i(at.uTex, 0); gl.uniform1i(at.uLandmarks, 1); gl.uniform1i(at.uSoft, 2);
     for (const [key, u] of [['up', this.uniformsUp], ['low', this.uniformsLow]]) {
       for (let k = 0; k < LIP; k++) {
-        const g = this.grow[key], s = sh.amount * scale, a = g[k * 3] * s, b = g[k * 3 + 1] * s;
+        const g = this.grow[key], s = sh.on * scale, a = g[k * 3] * s, b = g[k * 3 + 1] * s;
         for (let c = 0; c < 3; c++) u[k * 3 + c] = a * x[c] + b * y[c];
       }
     }

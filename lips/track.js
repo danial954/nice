@@ -1,0 +1,23 @@
+// The face tracker, one instance per thread. Used by tracker.js (own worker, see lanes.js) and by runner.js (same thread as the drawing).
+import { FaceLandmarker } from './vendor/vision_bundle.mjs';
+import wasmFactory from './vendor/vision_wasm_module_internal.js';
+
+/** binary: address of the wasm file, model: bytes of the face model. */
+export function createTracker(binary, model, delegate) {
+  globalThis.ModuleFactory = wasmFactory; // the library consumes it once per tracker and cannot load it twice in a worker
+  return FaceLandmarker.createFromOptions({ wasmLoaderPath: '', wasmBinaryPath: binary }, {
+    baseOptions: { modelAssetBuffer: model.slice(), delegate }, runningMode: 'VIDEO', numFaces: 1,
+    minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
+  });
+}
+
+/** Landmarks of the first face as x, y, z, x, y, z ... (shares of the picture), or null. */
+export function detect(tracker, frame, now) {
+  const face = tracker.detectForVideo(frame, now).faceLandmarks[0];
+  if (!face) return null;
+  const flat = new Float32Array(face.length * 3);
+  face.forEach((p, i) => { flat[i * 3] = p.x; flat[i * 3 + 1] = p.y; flat[i * 3 + 2] = p.z; });
+  return flat;
+}
+
+export const median = (a) => a.slice().sort((x, y) => x - y)[a.length >> 1];
