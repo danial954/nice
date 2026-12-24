@@ -3,7 +3,8 @@
 // Usage:  node tools/lab/lip_lens/run_page.mjs <clip.mjpeg> <out prefix> <steps.json | -> [query]
 // steps: [{ "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
 //         | { "bench": {...see bench.js}, "label": "name" }]
-// Uses its own temporary Chrome profile; nothing leaves this computer.
+// LIPS_URL=https://... tests a published copy instead of the local one.
+// Uses its own temporary Chrome profile; the clip stays on this computer.
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
@@ -72,7 +73,7 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 892, deviceScaleFactor: 2, mobile: true });
-  await send('Page.navigate', { url: `http://127.0.0.1:${port}/lips/?${query}` });
+  await send('Page.navigate', { url: `${process.env.LIPS_URL || `http://127.0.0.1:${port}/lips/`}?${query}` });
   await until("document.readyState === 'complete' && !!window.lensSet", 8000);
   const shot = async (name) => { const { result } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${prefix}${name}.png`, Buffer.from(result.data, 'base64')); };
   const steps = stepsFile === '-' ? [{ shot: 'intro' }, { start: 1 }, { wait: 4000 }, { stats: 'run' }, { shot: 'live' }] : JSON.parse(readFileSync(stepsFile, 'utf8'));
