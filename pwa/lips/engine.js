@@ -109,7 +109,8 @@ uniform vec4 uRegion;     // mouth region in texture space: x, y, width, height
 uniform vec4 uLight;      // measured light: brightness = w + dot(xyz, normal)
 uniform vec4 uLook;       // -, gloss, redness, shadow
 uniform vec3 uShade;      // lipstick: its colour where the lip has its usual brightness
-uniform vec2 uStick;      // lipstick: cover, shine
+uniform vec4 uStick;      // make-up: cover, own shine kept, gloss, contour
+uniform mat3 uHead;
 uniform vec2 uAmount;     // strength of the look on the upper / lower lip
 uniform vec2 uCalm;       // how much stretched fine texture is taken back there
 uniform float uTexel;     // edge softness, cm
@@ -158,11 +159,24 @@ void main() {
   vec3 chroma = c - l;
   chroma *= 1.0 + look * amount * uLook.z;
   vec3 outc = target + chroma * (target / max(l, 0.02));
+  float own = lip * mix(0.5, 1.0, smoothstep(-0.1, 0.45, along)); // where make-up holds
   if (uStick.x > 0.0) {
     // Lipstick: one colour under the light that falls on the lip (the blurred brightness), with little of the lip's own texture left.
     float light = max(base + (target - l) + fine * (1.0 - 0.75 * uStick.x), 0.0) / max(dot(uLipColor, LUMA), 0.05);
     vec3 paint = uShade * pow(light, 0.85) + uStick.y * (max(fine, 0.0) * 1.2 + 0.12 * smoothstep(1.05, 1.6, light));
-    outc = mix(outc, paint, uStick.x * lip * mix(0.5, 1.0, smoothstep(-0.1, 0.45, along)));
+    outc = mix(outc, paint, uStick.x * own);
+  }
+  if (uStick.z + uStick.w > 0.0) {
+    float across = clamp(vShare, 0.0, 1.0), side = abs(vU), level = dot(uSkin, LUMA);
+    // contour: darker towards the outer line and the corners, lighter on the body of the lip
+    float rim = 0.55 * smoothstep(0.55, 1.0, across) + 0.6 * smoothstep(0.35, 0.95, side), body = (1.0 - smoothstep(0.0, 0.62, side)) * smoothstep(0.08, 0.38, across) * (1.0 - smoothstep(0.5, 0.85, across));
+    outc *= 1.0 + uStick.w * own * (0.20 * body - vec3(0.30, 0.47, 0.44) * min(rim, 1.0)); // the shade stays warm, not grey
+    // gloss: a lip is a roll, so its normal turns from the mouth line to the outer line; creases break the highlight
+    vec3 n = normalize(normalize(vN1) + uHead[1] * (vSide > 0.5 ? 1.0 : -1.0) * 1.5 * (across - 0.5));
+    vec3 toLight = normalize(uLight.xyz * 1.2 + vec3(0.0, -0.32, -0.75));
+    float hit = max(dot(n, normalize(toLight + vec3(0.0, 0.0, -1.0))), 0.0);
+    float shine = (0.16 * pow(hit, 14.0) + 0.55 * pow(hit, 110.0)) * clamp(1.0 + fine * 14.0, 0.25, 1.8) * (1.0 - smoothstep(0.55, 0.9, side));
+    outc += uStick.z * own * shine * level * smoothstep(0.06, 0.22, across) * (1.0 - smoothstep(0.74, 0.96, across));
   }
   if (uDebug == 1) { color = vec4(vec3(look), 1.0); return; }
   if (uDebug == 2) { color = vec4(vec3(ratio * 0.5), 1.0); return; }
@@ -664,7 +678,7 @@ export class LipEngine {
     gl.uniform3fv(at.uSkin, this.skin);
     gl.uniform3fv(at.uLipColor, this.lipColor);
     const stick = this.settings.stick;
-    gl.uniform2f(at.uStick, stick ? stick.cover * sh.on : 0, stick?.shine ?? 0);
+    gl.uniform4f(at.uStick, (stick?.cover ?? 0) * sh.on, stick?.shine ?? 0, (stick?.gloss ?? 0) * sh.on, (stick?.contour ?? 0) * sh.on);
     if (stick) { // a colour is given as it looks next to skin of brightness SKIN; without one, the lip's own colour evens it out
       const lit = stick.color ? (0.299 * this.skin[0] + 0.587 * this.skin[1] + 0.114 * this.skin[2]) / SKIN : 1;
       gl.uniform3fv(at.uShade, (stick.color || this.lipColor).map((c) => c * lit));
