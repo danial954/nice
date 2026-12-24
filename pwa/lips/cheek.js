@@ -9,7 +9,7 @@
 // How far a cheek stands forward the landmark model reports nearly the same for everybody, so that amount is the same for all. How wide the face is at the
 // cheekbones, against the jaw, it does show: 1.2 to 1.3 on the test faces. That is what the forms aim at.
 
-import { dose, mean } from './sites.js';
+import { dose, fillUp, mean } from './sites.js';
 
 /**
  *   apex  : where the cheek stands out most: 0 = Hinderer's crossing, 1 = Wilkinson's point.
@@ -28,10 +28,7 @@ const BOLD = 2.1, SPREAD = 0.2; // end of the slider, against the middle; what i
 export const cheekWidth = (f) => Math.abs(f[454 * 3] - f[234 * 3]) / Math.max(1, Math.abs(f[397 * 3] - f[172 * 3]));
 
 /** What the bone in front of the ear gains (cm a side) on a face `have` wide: nearly all of what is missing, never less than `least` or more than `most`. */
-export const archGrowth = (have, { wide, least, most }) => {
-  const mid = (least + most) / 2, half = (most - least) / 2, missing = (wide - have) * JAW / 2;
-  return mid + half * Math.tanh((missing - mid) / half);
-};
+export const archGrowth = (have, form) => fillUp((form.wide - have) * JAW / 2, form);
 const JAW = 11.4; // usual width of the jaw, cm
 
 /** What a form asks for at one position of the slider. */

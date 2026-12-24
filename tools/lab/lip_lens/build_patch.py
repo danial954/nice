@@ -1,4 +1,4 @@
-"""Builds the lip patch and the skin patch (chin, cheeks) of the live lens from MediaPipe's canonical face (Apache 2.0).
+"""Builds the lip patch and the skin patch (chin, jaw, cheeks) of the live lens from MediaPipe's canonical face (Apache 2.0).
 
 Usage:  python -I tools/lab/lip_lens/build_patch.py [<preview png>]
 Writes pwa/lips/patch.bin + patch.json.
@@ -68,6 +68,7 @@ def skin_patch(V, T):
     for a, b in zip(rows, rows[1:]):
         for k in range(len(JAW) - 1):
             F += [(a[k], b[k], a[k + 1]), (a[k + 1], b[k], b[k + 1])]
+    F = F[len(tris):] + F[:len(tris)]  # the strip lies behind the face: drawn first
     chin, have = len(F), {tuple(t) for t in tris}
     side = np.abs(V[:, 0])
     beside = (V[:, 1] < np.where(side > 4.6, 5.2, 2.3)) & (V[:, 1] > V[17, 1] - 1.2) & (side > 1.0)
@@ -114,9 +115,11 @@ def skin_patch(V, T):
         for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
             edges[(min(a, b), max(a, b))] = edges.get((min(a, b), max(a, b)), 0) + 1
     of_chin = np.isin(np.arange(len(used)), F[: chin * 16])
-    rim = np.array(sorted({v for e, c in edges.items() if c == 1 for v in e if not of_chin[v]}))
+    out = (np.abs(at[:, 0]) - 4).clip(0, 1)  # under the chin the light goes to the very rim; at the angle of the jaw it fades like on the cheeks
+    rim = np.array(sorted({v for e, c in edges.items() if c == 1 for v in e if not of_chin[v] or out[v] > 0}))
     near = (np.linalg.norm(at[:, None] - at[rim][None], axis=2).min(1) / RIM).clip(0, 1)
-    light = np.where(of_chin, 1.0, near * near * (3 - 2 * near))
+    near = near * near * (3 - 2 * near)
+    light = np.where(of_chin, 1 - out * (1 - near), near)
     f32 = np.column_stack([bary, [P[q][1] for q in used], [N[q] for q in used], light]).astype(np.float32)
     print("skin vertices", len(used), "triangles", len(F), "of them chin", chin * 16)
     return f32, idx, F, chin * 16

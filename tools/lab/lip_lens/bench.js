@@ -30,6 +30,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
       const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale;
       return [m[2 * 3] - s / 2, m[2 * 3 + 1] - s * 0.38, s, s * 0.7];
     }
+    if (area === 'jaw') { // from the eyes to the neck, 19 cm wide on the face, both angles of the jaw in it
+      const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale, xs = [2, 58, 288, 132, 361].map((i) => m[i * 3]);
+      return [(Math.min(...xs) + Math.max(...xs)) / 2 - s / 2, m[2 * 3 + 1] - s * 0.17, s, s * 0.7];
+    }
     if (area === 'chin') { // from the nose to the neck, 13 cm wide on the face
       const m = e.marks, s = 13 * zoom / 2.6 * e.head.scale;
       return [m[200 * 3] - s / 2, m[200 * 3 + 1] - s * 0.36, s, s * 0.7];
@@ -126,6 +130,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   const wish = (w) => Object.fromEntries(Object.entries(w.wish).map(([k, v]) => [k, +v.toFixed(2)])); // cm
   out.chin = { height: +e.chin.height.toFixed(2), ...wish(e.chin) };
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
+  if (e.jaw) out.jaw = wish(e.jaw);
   if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
   if (dump) out.jobs = globalThis.jobs;
   out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels

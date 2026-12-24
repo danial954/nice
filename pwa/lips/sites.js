@@ -1,4 +1,4 @@
-// Places of injection, shared by all areas of the face that gain volume (chin.js, cheek.js). Pure numbers, no drawing.
+// Places of injection, shared by all areas of the face that gain volume (chin.js, cheek.js, jaw.js). Pure numbers, no drawing.
 //
 // A site is { at, give, reach }: where it is, what it adds there (a vector), and how far it reaches: sideways, up, down, forward and back.
 // All lengths are cm on a face of average size, in the head's own frame: x to the side, y up, z out of the face.
@@ -7,6 +7,18 @@ export const MEDIUM = 0.6; // slider position of one full treatment; the rest of
 
 /** Which part of a full treatment a slider position asks for, and how far it has gone beyond (0…1). */
 export const dose = (volume) => ({ part: Math.min(1, volume / MEDIUM), past: Math.max(0, (volume - MEDIUM) / (1 - MEDIUM)) });
+
+/** What a place gains of what is `missing` to the form: nearly all of it, never less than `least` or more than `most`. */
+export const fillUp = (missing, { least, most }) => {
+  const mid = (least + most) / 2, half = (most - least) / 2;
+  return mid + half * Math.tanh((missing - mid) / half);
+};
+
+/** Share of a site whose skin looks the way `way` (head's frame): 0 when it is turned away from the camera by more than `none`, 1 from `full` on. */
+export function facing(way, x, y, z, none, full) {
+  const t = Math.min(1, Math.max(0, (-(way[0] * x[2] + way[1] * y[2] + way[2] * z[2]) / Math.hypot(...way) - none) / (full - none)));
+  return t * t * (3 - 2 * t);
+}
 
 export const mean = (a, b, t) => a.map((v, q) => v + (b[q] - v) * t);
 

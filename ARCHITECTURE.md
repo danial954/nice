@@ -211,7 +211,7 @@ StudioViewModel ─► NoseLibraryEditor.edit (:face:engine/still)
 
 The three-quarter view still uses the template method below.
 
-### Live lens for lips, cheeks and chin (Dec 24, 2026) — web, `pwa/lips/`
+### Live lens for lips, cheeks, chin and jawline (Dec 24, 2026) — web, `pwa/lips/`
 
 ```
 app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► lanes.js ─► tracker.js × 1–3 (own workers)
@@ -237,6 +237,9 @@ app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js 
 - Cheeks (`cheek.js`, tested by `cheek.test.mjs`): `CHEEKS` holds the forms, `cheekSites()` four places a side (cheekbone, in front of the ear, beside the nose, the hollow below). The amount in front of the ear follows the person's own width at the cheekbones against the jaw, learnt only while the head faces the camera.
   - The nose stands in front of the far cheek on a turned head and must not move with it: `noseOutline()` finds the outlines of nose and cheek in the picture, `besideNose()` (GLSL: `clear()`) lets the share grow from one to the other, `cheekSeen()` gives less to a cheek of which little looks out.
   - Settings: `cheek` 0…1, `cheekShape`.
+- Jawline (`jaw.js`, tested by `jaw.test.mjs`): `JAWS` holds the forms, `jawSites()` four places a side (angle, in front of the ear, behind and before the jowl). The amount at the angle follows the person's own width of the jaw against the face (the same number the cheeks learn from the front). `jawSeen()` lets go of the places that turn away behind the face.
+  - The skin patch ends at the edge of the jaw, so its light cannot show what makes a jawline clear: darker skin below it. `jawEdges()` gives six places on the edge, `jawShade()` puts them into the picture, `under()` in the shaders (JavaScript twin: `shadeAt()`) darkens the skin below, on the neck only (`NECK`), redder than grey (`TINT`). With the jaw at 0 nothing gets darker.
+  - Settings: `jaw` 0…1, `jawShape`. The jaw needs the whole skin patch, chin part and cheek part. The skin shader drops the far side of the head, which used to be drawn over the front of a turned chin.
 - Page: the picture stands above the controls and is never covered by them; each tab is an `.area` of the same height; `.clean` on the body hides all but the shutter row.
 - Shaders and patch are plain OpenGL ES 3 so the Android app can reuse them.
 

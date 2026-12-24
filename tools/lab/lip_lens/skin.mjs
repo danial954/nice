@@ -1,4 +1,4 @@
-// The lens' skin patch on the canonical face, for the checks and tests of chin.js and cheek.js.
+// The lens' skin patch on the canonical face, for the checks and tests of chin.js, cheek.js and jaw.js.
 import { readFileSync } from 'node:fs';
 import { sitesShift } from '../../../pwa/lips/sites.js';
 
@@ -27,6 +27,9 @@ export function addedVolume(face, sites, side = 0) {
   }
   return { cc, D };
 }
+
+/** The steepest slope the change makes, cm per cm; rise: mm out of the skin at every vertex. */
+export const steepest = (face, rise) => Math.max(...face.T.flatMap((t) => t.map((a, q) => { const b = t[(q + 1) % 3]; return Math.abs(rise[a] - rise[b]) / 10 / Math.hypot(...sub(face.X[a], face.X[b])); })));
 
 /** How much a small square of the picture shrinks or grows, seen from `deg` degrees to the side, `a` and `b` cm beside `mid`; below 0 the picture is folded over. */
 export function pictureArea(sites, mid, deg, a, b) {

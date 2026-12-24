@@ -1,4 +1,4 @@
-// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks and a stronger chin.
+// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks, a stronger chin and jawline.
 //
 // Runs in a worker or on the page. No library: WebGL2 with GLSL ES 3.00, the dialect of OpenGL ES 3,
 // so the Android app can reuse the shaders and patch.bin as they are.
@@ -10,11 +10,12 @@
 //   3. Filler = growth of the red lip up/down plus a push out of the face, both in the face's own 3D frame.
 //      How much is style- and person-dependent: see growth().
 //   4. Light: the scene light is measured on the person's own skin and applied to the change of slope.
-//   5. Chin and cheeks come before the lips: a few places of injection (chin.js, cheek.js) push the face and what is seen around it, smoothly,
+//   5. Chin, cheeks and jaw come before the lips: a few places of injection (chin.js, cheek.js, jaw.js) push the face and what is seen around it, smoothly,
 //      in a copy of the frame; the lips are then drawn from that copy with their landmarks moved along.
 
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
 import { CHEEK_SITES, NOSE_ROWS, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline } from './cheek.js';
+import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
 import { MEDIUM, siteShare } from './sites.js';
 
 const SKIN = 0.62; // skin brightness the lipstick colours are chosen for
@@ -209,7 +210,7 @@ void main() {
 }`;
 
 /** What the injection sites do to a place of the picture. LipEngine.shift() is the same in JavaScript. */
-const SITES = CHIN_SITES + CHEEK_SITES;
+const SITES = CHIN_SITES + CHEEK_SITES + JAW_SITES;
 const SITES_GLSL = `
 uniform highp int uCount;             // sites in use
 uniform vec2 uMid[${SITES}];    // injection sites, frame pixels
@@ -240,18 +241,47 @@ vec2 shift(vec2 g) {
   return sum;
 }`;
 
+/** The shade a jaw that stands out further throws on the neck. shadeAt() in jaw.js is the same for one edge. */
+const UNDER_GLSL = `
+uniform int uEdges;
+uniform vec4 uJaw[${JAW_EDGES}];   // places on the edge of the jaw, frame pixels, and the direction down from it (length 1 cm)
+uniform float uDark[${JAW_EDGES}]; // share of the light lost there
+uniform vec3 uNeck;             // across the neck: cm from its middle
+float under(vec2 g) {
+  float lost = 0.0;
+  for (int i = 0; i < uEdges; i++) {
+    vec2 v = g - uJaw[i].xy;
+    float d = dot(v, uJaw[i].zw), t = dot(v, vec2(-uJaw[i].w, uJaw[i].z)) / ${SHADE.long.toFixed(2)}, e = max(d, 0.0) / ${SHADE.deep.toFixed(2)};
+    lost += uDark[i] * exp(-t * t - e * e) * smoothstep(${SHADE.from}, ${SHADE.to}, d);
+  }
+  return 1.0 - lost * (1.0 - smoothstep(${NECK.in.toFixed(1)}, ${NECK.out.toFixed(1)}, abs(dot(g, uNeck.xy) - uNeck.z)));
+}`;
+
+const UNDER_TINT = `pow(vec3(vUnder), vec3(${TINT.map((v) => v.toFixed(2)).join(', ')}))`;
+
+const NET_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec2 vUv;
+in float vUnder;
+out vec4 color;
+void main() { color = vec4(texture(uTex, vUv).rgb * ${UNDER_TINT}, 1.0); }`;
+
 const NET_VS = `#version 300 es
 precision highp float;
 uniform vec4 uBox;  // the part of the picture that may move: x, y, width, height, pixels
 uniform int uGrid;  // squares along each side
 ${SITES_GLSL}
+${UNDER_GLSL}
 out vec2 vUv;
+out float vUnder;
 void main() {
   vec2 c = min(vec2(gl_VertexID % ${GRID + 1}, gl_VertexID / ${GRID + 1}), float(uGrid));
   vec2 p = uBox.xy + uBox.zw * c / float(uGrid);
   vec2 rim = min(c, float(uGrid) - c) / 4.0; // nothing moves at the edge of the net
   vec2 q = p + shift(p) * smoothstep(0.0, 1.0, min(rim.x, rim.y));
   vUv = p / uSize;
+  vUnder = under(p);
   gl_Position = vec4(q / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -266,7 +296,9 @@ layout(location = 4) in float aLight; // less towards the rim of the patch
 uniform sampler2D uLandmarks;
 uniform vec3 uAt;                     // origin of the head, frame pixels
 ${SITES_GLSL}
+${UNDER_GLSL}
 out vec2 vUv;
+out float vUnder;
 out vec3 vPlace, vNormal;             // in the head's frame, cm
 out float vLight;
 vec3 mark(uint i) { return texelFetch(uLandmarks, ivec2(int(i) & 31, int(i) >> 5), 0).xyz; }
@@ -275,6 +307,7 @@ void main() {
   vPlace = (p - uAt) * uHead / uCm;
   vNormal = aNormal;
   vLight = aLight;
+  vUnder = under(p.xy);
   vUv = p.xy / uSize;
   gl_Position = vec4((p.xy + shift(p.xy)) / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
@@ -290,11 +323,12 @@ uniform int uDebug;
 ${SITES_GLSL}
 in vec2 vUv;
 in vec3 vPlace, vNormal;
-in float vLight;
+in float vLight, vUnder;
 out vec4 color;
 float shade(vec3 n) { return max(uLight.w + dot(uLight.xyz, normalize(uHead * n)), 0.08); }
 void main() {
   vec3 n = normalize(vNormal), m = n;
+  if ((uHead * n).z > 0.0) discard;                        // the far side of the head, behind what is seen
   vec2 cheeks = clear(vUv * uSize);
   for (int i = 0; i < uCount; i++) {
     vec3 d = vPlace - uSpot[i], r = reach(d, uReach[i]), q = d / r;
@@ -303,7 +337,7 @@ void main() {
   float facing = smoothstep(0.05, 0.4, -(uHead * n).z);    // at the outline the landmarks are only guesses
   float ratio = clamp(shade(m) / shade(n), 0.7, 1.3);
   ratio = 1.0 + (ratio - 1.0) * facing * uSure * vLight;
-  color = vec4(uDebug == 5 ? vec3(ratio * 0.5) : texture(uTex, vUv).rgb * ratio, 1.0);
+  color = vec4(uDebug == 5 ? vec3(ratio * 0.5) : texture(uTex, vUv).rgb * ratio * ${UNDER_TINT}, 1.0);
 }`;
 
 // ---------------------------------------------------------------- numbers
@@ -474,6 +508,7 @@ export class LipEngine {
     this.meta = meta;
     this.chin = { height: 0, wish: null, on: 0 };
     this.cheek = { width: 0, wish: null, on: 0 };
+    this.jaw = { wish: null, on: 0 };
     this.sites = []; // places of injection of this frame: chin and cheeks
     this.here = 0;   // how much of them shows, 0 to 1
     this.canonical = new Float32Array(meta.canonical);
@@ -486,7 +521,7 @@ export class LipEngine {
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -507,7 +542,7 @@ export class LipEngine {
   setup(bin) {
     const gl = this.gl, { vertices: n, triangles: t, floats: f } = this.meta;
     const pad = (x) => x + (-x & 3);
-    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, COPY_FS.replace('uRect.xy + vUv * uRect.zw', 'vUv')), skin: this.program(SKIN_VS, SKIN_FS) };
+    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, NET_FS), skin: this.program(SKIN_VS, SKIN_FS) };
     this.empty = gl.createVertexArray();
     this.patch = gl.createVertexArray();
     gl.bindVertexArray(this.patch);
@@ -617,7 +652,7 @@ export class LipEngine {
     });
   }
 
-  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek: 0...1 as well. */
+  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek, jaw: 0...1 as well. */
   set(settings) { Object.assign(this.settings, 'volume' in settings ? { volumeLow: settings.volume } : null, settings); }
 
   /**
@@ -648,7 +683,7 @@ export class LipEngine {
 
     const on = seen && !this.settings.compare && Math.max(this.shown.up.amount, this.shown.low.amount, this.settings.stick ? 1 : 0) > 0.004;
     gl.disable(gl.DEPTH_TEST);
-    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on) > 0.004 ? this.drawSkin(width, height) : this.video; // what the lips are drawn from
+    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on) > 0.004 ? this.drawSkin(width, height) : this.video; // what the lips are drawn from
     if (on) this.soften();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -775,13 +810,16 @@ export class LipEngine {
     for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
   }
 
-  /** The same for the cheeks. The width of the face is only learnt from the front. */
+  /** The same for the cheeks and the jaw. The width of the face is only learnt from the front. */
   shapeCheek(slow, quick) {
     const c = this.cheek, have = cheekWidth(this.local);
     c.width = !c.width ? have : c.width + slow * this.fade(12, 25) * (have - c.width);
     const wish = cheekWish(this.settings.cheekShape, this.settings.cheek, c.width);
     c.wish ||= { ...wish, bone: 0, arch: 0, front: 0, under: 0 };
     for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
+    const j = this.jaw, line = jawWish(this.settings.jawShape, this.settings.jaw, 1 / c.width);
+    j.wish ||= { ...line, angle: 0, ramus: 0, body: 0, front: 0 };
+    for (const k of Object.keys(line)) j.wish[k] += quick * (line[k] - j.wish[k]);
   }
 
   /** Where a place of the picture goes (pixels); the same as shift() in the shaders. */
@@ -798,12 +836,22 @@ export class LipEngine {
     return [sx, sy];
   }
 
+  /** The edge of the jaw in the picture, and how much darker the neck gets below it. */
+  jawShade(on, turn) {
+    const { x, y, z, scale, at } = this.head, place = (p) => turn(p).slice(0, 2).map((v, q) => at[q] + v * scale), chin = place(this.local.slice(14 * 3, 14 * 3 + 3));
+    return jawEdges(this.local, this.jaw.wish).map(({ at: edge, before, after, way, dark }) => {
+      const p = place(edge), [a, b] = [place(before), place(after)], n = Math.max(1e-3, Math.hypot(b[0] - a[0], b[1] - a[1])) * scale, down = [(b[1] - a[1]) / n, (a[0] - b[0]) / n];
+      const sign = down[0] * (p[0] - chin[0]) + down[1] * (p[1] - chin[1]) < 0 ? -1 : 1; // away from the mouth
+      return { at: [...p, down[0] * sign, down[1] * sign], dark: dark * on * jawSeen(way, x, y, z) };
+    });
+  }
+
   /** The square of the picture that may move: `mid` and `half` its side, pixels. */
-  netBox(sites, chin, cheeks) {
+  netBox(sites, chin) {
     const s = this.head.scale, box = [Infinity, Infinity, -Infinity, -Infinity];
     const add = ([x, y], r) => { box[0] = Math.min(box[0], x - r); box[1] = Math.min(box[1], y - r); box[2] = Math.max(box[2], x + r); box[3] = Math.max(box[3], y + r); };
     if (chin) add(sites[0].mid, 6 * s);
-    if (cheeks) for (const p of sites) if (p.side) add(p.mid, 3.4 * s);
+    for (const p of sites.slice(chin ? CHIN_SITES : 0)) add(p.mid, 3.4 * s);
     return { mid: [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2], half: Math.min(Math.max(box[2] - box[0], box[3] - box[1]) / 2, GRID * NET_CM / 2 * s) };
   }
 
@@ -814,11 +862,11 @@ export class LipEngine {
       if (this.stage) { gl.deleteTexture(this.stage.tex); gl.deleteFramebuffer(this.stage.fbo); }
       this.stage = this.target(W, H);
     }
-    const on = this.here, chin = this.chin.on > 0.004, cheeks = this.cheek.on > 0.004, turn = (v) => [0, 1, 2].map((q) => v[0] * x[q] + v[1] * y[q] + v[2] * z[q]), far = Math.max(W, H); // the camera's distance: a phone sees about as wide as it is far
-    const sites = this.sites = [...(chin ? chinSites(this.local, this.chin.wish) : []), ...(cheeks ? cheekSites(this.local, this.cheek.wish) : [])];
+    const on = this.here, chin = this.chin.on > 0.004, cheeks = this.cheek.on > 0.004, jaw = this.jaw.on > 0.004, turn = (v) => [0, 1, 2].map((q) => v[0] * x[q] + v[1] * y[q] + v[2] * z[q]), far = Math.max(W, H); // the camera's distance: a phone sees about as wide as it is far
+    const sites = this.sites = [...(chin ? chinSites(this.local, this.chin.wish) : []), ...(cheeks ? cheekSites(this.local, this.cheek.wish) : []), ...(jaw ? jawSites(this.local, this.jaw.wish) : [])];
     const nose = this.nose = noseOutline(this.marks, x, scale), edges = Array.from({ length: NOSE_ROWS }, (_, r) => [nose.edge[r], nose.edge[r + NOSE_ROWS], nose.strip[r], nose.strip[r + NOSE_ROWS]]).flat();
     for (const p of sites) {
-      const share = p.side ? on * cheekSeen(nose.seen[p.side > 0 ? 1 : 0], this.cheek.wish) : on;
+      const share = p.side ? on * cheekSeen(nose.seen[p.side > 0 ? 1 : 0], this.cheek.wish) : p.way ? on * jawSeen(p.way, x, y, z) : on;
       p.give = p.give.map((v) => v * share);
       p.mid = turn(p.at).map((v, q) => at[q] + v * scale);
       const g = turn(p.give).map((v) => v * scale);
@@ -827,7 +875,15 @@ export class LipEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.stage.fbo);
     gl.viewport(0, 0, W, H);
     this.full(copy, this.video, [0, 0, 1, 1]);
+    const rims = jaw ? this.jawShade(on, turn) : [];
     const send = (u) => {
+      gl.uniform1i(u.uEdges, rims.length);
+      if (jaw) {
+        const c = turn(NECK.at), m = Math.hypot(y[0], y[1]) * scale, across = [y[1] / m, -y[0] / m]; // beside the line in which the neck goes down
+        gl.uniform4fv(u.uJaw, rims.flatMap((p) => p.at));
+        gl.uniform1fv(u.uDark, rims.map((p) => p.dark));
+        gl.uniform3f(u.uNeck, ...across, across[0] * (at[0] + c[0] * scale) + across[1] * (at[1] + c[1] * scale));
+      }
       gl.uniform2fv(u.uMid, sites.flatMap((p) => p.mid.slice(0, 2)));
       gl.uniform3fv(u.uMove, sites.flatMap((p) => p.move));
       gl.uniform4fv(u.uReach, sites.flatMap((p) => p.reach));
@@ -843,7 +899,7 @@ export class LipEngine {
     };
     gl.useProgram(net.p);
     send(net.at);
-    const { mid, half } = this.netBox(sites, chin, cheeks), grid = Math.round(2 * half / scale / NET_CM);
+    const { mid, half } = this.netBox(sites, chin), grid = Math.round(2 * half / scale / NET_CM);
     gl.uniform4f(net.at.uBox, mid[0] - half, mid[1] - half, 2 * half, 2 * half);
     gl.uniform1i(net.at.uGrid, grid);
     gl.bindVertexArray(this.net);
@@ -862,7 +918,7 @@ export class LipEngine {
     gl.uniform1f(skin.at.uSure, this.fade(50, 64));
     gl.uniform1i(skin.at.uDebug, this.settings.debug);
     gl.bindVertexArray(this.skinPatch);
-    const { triangles, chin: first } = this.meta.skin, from = chin ? 0 : first, to = cheeks ? triangles : first; // the chin's part comes first in the file
+    const { triangles, chin: first } = this.meta.skin, from = chin || jaw ? 0 : first, to = cheeks || jaw ? triangles : first; // the chin's part comes first in the file
     gl.drawElements(gl.TRIANGLES, (to - from) * 3, gl.UNSIGNED_SHORT, from * 6);
     gl.bindVertexArray(null);
     const pk = this.packed;
@@ -897,6 +953,7 @@ export class LipEngine {
     this.here += k * (this.presence * this.fade(76, 88) - this.here); // wide and soft, so it bears landmarks a centimetre off, and from the side it shows best
     this.chin.on = this.chin.wish ? this.here * (this.chin.wish.push + this.chin.wish.long + this.chin.wish.side) : 0;
     this.cheek.on = this.cheek.wish ? this.here * (this.cheek.wish.bone + this.cheek.wish.arch) : 0;
+    this.jaw.on = this.jaw.wish ? this.here * (this.jaw.wish.angle + this.jaw.wish.body + this.jaw.wish.front) : 0;
     for (const [key, volume] of [['up', this.settings.volume], ['low', this.settings.volumeLow]]) {
       const v = volume < MEDIUM ? volume / MEDIUM : 1 + (BOLD.push - 1) * (volume - MEDIUM) / (1 - MEDIUM), lip = sh[key];
       for (let i = 0; i < LIP; i++) lip.push[i] += k * (s.push[i] * v * on - lip.push[i]);
