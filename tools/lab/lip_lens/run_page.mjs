@@ -3,7 +3,7 @@
 // Usage:  node tools/lab/lip_lens/run_page.mjs <clip.mjpeg> <out prefix> <steps.json | -> [query]
 // steps: [{ "cdp": [method, params] } | { "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
 //         | { "bench": {...see bench.js}, "label": "name" }]
-// LIPS_URL=https://... tests a published copy instead of the local one.
+// LIPS_URL=https://... tests a published copy instead of the local one; LIPS_WAIT=80000 gives it time to load.
 // Uses its own temporary Chrome profile; the clip stays on this computer.
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const patience = Number(process.env.LIPS_WAIT || 25000); // ms until the first face; more for a published copy over a slow line
 const [clip, prefix, stepsFile = '-', query = 'stats'] = process.argv.slice(2);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../pwa');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.ttf': 'font/ttf' };
@@ -40,7 +41,7 @@ const wsUrl = await new Promise((ok, bad) => {
   chrome.on('exit', () => bad(new Error(`chrome ended: ${text.slice(-400)}`)));
 });
 const hostPort = new URL(wsUrl).host;
-const hard = setTimeout(() => { console.log('timed out'); chrome.kill(); process.exit(2); }, 50000);
+const hard = setTimeout(() => { console.log('timed out'); chrome.kill(); process.exit(2); }, 25000 + patience);
 const page = (await (await fetch(`http://${hostPort}/json`)).json()).find((t) => t.type === 'page');
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((ok) => { ws.onopen = ok; });
@@ -81,7 +82,7 @@ try {
     if (s.start) {
       const t = Date.now();
       await js("document.getElementById('start').click()");
-      if (!await until('window.lensStats?.face', 25000)) { console.log('no face:', await js("document.getElementById('problem').textContent + ' | ' + JSON.stringify(window.lensStats || null)")); code = 1; await shot('failed'); break; }
+      if (!await until('window.lensStats?.face', patience)) { console.log('no face:', await js("document.getElementById('problem').textContent + ' | ' + JSON.stringify(window.lensStats || null)")); code = 1; await shot('failed'); break; }
       console.log('first face after', Date.now() - t, 'ms');
     }
     if (s.cdp) await send(...s.cdp);
