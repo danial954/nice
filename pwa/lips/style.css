@@ -12,11 +12,14 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 :focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; }
 
 #stage, #stage canvas, #camera { position: fixed; inset: 0; width: 100%; height: 100%; }
-#view { object-fit: cover; opacity: 0; transition: opacity .5s; }
+#view { object-fit: cover; opacity: 0; }
 #camera { object-fit: cover; transform: scaleX(-1); }
 .on #view { opacity: 1; }
 .shade { position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(transparent, #0e0f12d9 78%); opacity: 0; pointer-events: none; }
 .on .shade { opacity: 1; }
+#view, #camera { translate: 0 0; transition: opacity .5s, translate .35s; }
+.low #view, .low #camera { translate: 0 -9vh; } /* the chin sits right above the controls: the picture makes room */
+.low .shade { height: 36%; background: linear-gradient(transparent, var(--bg) 74%); }
 #hint { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 6px 18px; border-radius: 99px; background: #0e0f12b8; font-size: 15px; }
 #stats { position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 12px; padding: 6px 10px; border-radius: 10px; background: #0e0f12c4; font: 11px/1.6 ui-monospace, monospace; white-space: pre-wrap; max-width: calc(100vw - 24px); }
 
@@ -31,11 +34,17 @@ h1 { font-size: 30px; line-height: 1.55; font-weight: 700; text-wrap: balance; m
 .primary:disabled { opacity: .6; }
 
 #panel { position: fixed; inset: auto 0 0; max-width: 520px; margin-inline: auto; padding: 0 22px calc(8px + var(--edge)); display: grid; gap: 16px; }
+.areas { display: flex; justify-content: center; gap: 8px; }
+.areas button { min-width: 84px; min-height: 44px; color: var(--soft); font-size: 17px; font-weight: 500; position: relative; }
+.areas [aria-selected=true] { color: var(--text); font-weight: 700; }
+.areas [aria-selected=true]::after { content: ''; position: absolute; inset: auto 26% 5px; height: 3px; border-radius: 3px; background: var(--rose); }
+.area { display: grid; gap: 16px; }
 .shapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 99px; background: #0e0f12a6; }
 .shapes button { min-height: 44px; border-radius: 99px; font-weight: 500; }
 .shapes [aria-checked=true] { background: var(--rose); color: var(--ink); font-weight: 700; }
 .volumes { display: grid; grid-template-columns: auto 1fr 3.6em 44px; align-items: center; column-gap: 12px; }
 .volume { display: grid; grid-column: 1 / 4; grid-template-columns: subgrid; align-items: center; font-weight: 500; white-space: nowrap; }
+#panel .alone { grid-column: 1 / -1; grid-template-columns: auto 1fr 3.6em; column-gap: 12px; }
 .volume output { color: var(--rose); }
 .volume output.long { font-size: 13px; line-height: 1.25; white-space: normal; }
 #split { grid-column: 4; grid-row: 1 / span 2; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #0e0f12a6; }
@@ -82,5 +91,5 @@ h1 { font-size: 30px; line-height: 1.55; font-weight: 700; text-wrap: balance; m
 .switch input:checked + i { background: var(--rose); }
 .switch input:checked + i::after { transform: translateX(-20px); }
 .switch input:focus-visible + i { outline: 2px solid var(--rose); outline-offset: 3px; }
-@media (max-height: 620px) { #panel { gap: 8px; } .shutter { width: 64px; height: 64px; } #intro { padding-top: 7vh; } }
+@media (max-height: 620px) { #panel, .area { gap: 8px; } .shutter { width: 64px; height: 64px; } #intro { padding-top: 7vh; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

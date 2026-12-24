@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0 }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0, area = 'mouth' }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -26,6 +26,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   const series = [], shape = [];
   let box = null, warm = 0;
   const mouth = () => {
+    if (area === 'chin') { // from the nose to the neck, 13 cm wide on the face
+      const m = e.marks, s = 13 * zoom / 2.6 * e.head.scale;
+      return [m[200 * 3] - s / 2, m[200 * 3 + 1] - s * 0.36, s, s * 0.7];
+    }
     const m = e.marks, i = 61 * 3, j = 291 * 3, cx = (m[i] + m[j]) / 2, cy = (m[i + 1] + m[j + 1]) / 2, s = Math.hypot(m[i] - m[j], m[i + 1] - m[j + 1]) || 200;
     return [cx - s * zoom / 2, cy - s * zoom * 0.33, s * zoom, s * zoom * 0.7];
   };
@@ -114,10 +118,11 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const g = e.grow[key], add = 10 * e.shown.on * Math.hypot(g[k * 3], g[k * 3 + 1]);
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
+  out.chin = { height: +e.chin.height.toFixed(2), ...Object.fromEntries(Object.entries(e.chin.wish).map(([k, v]) => [k, +v.toFixed(2)])) }; // cm
   if (dump) out.jobs = globalThis.jobs;
   out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.up.push[5]).toFixed(1), calm: [e.shown.up.calm, e.shown.low.calm].map((v) => +v.toFixed(2)) };
-  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => +v.toFixed(1)) };
+  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => +(v ?? 0).toFixed(1)) };
   if (cells.length) {
     const cols = Math.min(2, cells.length), sheet = new OffscreenCanvas(cols * 910, Math.ceil(cells.length / cols) * 325), c = sheet.getContext('2d');
     cells.forEach((x, i) => c.drawImage(x, (i % cols) * 910, Math.floor(i / cols) * 325));

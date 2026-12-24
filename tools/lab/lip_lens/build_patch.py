@@ -1,4 +1,4 @@
-"""Builds the lower-face patch of the live lip lens from MediaPipe's canonical face (Apache 2.0).
+"""Builds the lip patch and the chin patch of the live lens from MediaPipe's canonical face (Apache 2.0).
 
 Usage:  python -I tools/lab/lip_lens/build_patch.py [<preview png>]
 Writes pwa/lips/patch.bin + patch.json.
@@ -37,6 +37,71 @@ def load():
         if k in rows:
             rows[k].append([float(x) for x in q])
     return [np.array(rows[k]) for k in "vtb"]
+
+
+JAW = [58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288]  # lower rim of the canonical face
+
+
+def chin_patch(V, T):
+    """Skin from below the lower lip to the jaw, and a strip that curls under the jaw, where the canonical face ends.
+
+    It only carries the light: how far a place moves and how its slope changes is worked out in the shader from the injection points.
+    Returns rows of bary3, offset3 (cm, head frame), normal3; landmark indices; triangles.
+    """
+    lower = {i for r in LOWER[:1] for i in r}
+    inside = (V[:, 1] < V[17, 1] + 0.9) & (V[:, 2] > -2.2)
+    lips = {i for r in UPPER + LOWER[1:] for i in r}
+    tris = [t for t in T if inside[t].all() and not (set(t.tolist()) & lips) and not set(t.tolist()) <= lower]
+    P, X, F = [({i: 1.0}, np.zeros(3)) for i in range(468)], V.copy(), [tuple(t) for t in tris]
+    rows = [JAW]
+    for down, back, inward in ((0.28, 0.65, 0.12), (0.34, 1.6, 0.35)):
+        side = np.sign(V[JAW, 0]) * np.minimum(np.abs(V[JAW, 0]) / 4, 1)
+        off = np.column_stack([-inward * side, np.full(len(JAW), -down), -back * (1 - 0.35 * np.abs(side))])
+        rows.append(list(range(len(P), len(P) + len(JAW))))
+        P += [({i: 1.0}, o) for i, o in zip(JAW, off)]
+        X = np.vstack([X, V[JAW] + off])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(len(JAW) - 1):
+            F += [(a[k], b[k], a[k + 1]), (a[k + 1], b[k], b[k + 1])]
+    F = np.array(F)
+    fn = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]])
+    fn *= np.sign((fn * (X[F].mean(1) - [0, -4, -3])).sum(1))[:, None]  # outwards
+    N = np.zeros_like(X)
+    for c in range(3):
+        np.add.at(N, F[:, c], fn)
+    N /= np.linalg.norm(N, axis=1, keepdims=True).clip(1e-9)
+    N = list(N)
+    for _ in range(2):
+        mid, new = {}, []
+
+        def m(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in mid:
+                w = {}
+                for q in k:
+                    for i, x in P[q][0].items():
+                        w[i] = w.get(i, 0) + x / 2
+                mid[k] = len(P)
+                P.append((w, (P[a][1] + P[b][1]) / 2))
+                n = N[a] + N[b]
+                N.append(n / np.linalg.norm(n))
+            return mid[k]
+
+        for a, b, c in F:
+            ab, bc, ca = m(a, b), m(b, c), m(c, a)
+            new += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+        F = np.array(new)
+    used = np.unique(F)
+    remap = -np.ones(len(P), int)
+    remap[used] = np.arange(len(used))
+    idx, bary = np.zeros((len(used), 3), np.uint16), np.zeros((len(used), 3), np.float32)
+    for k, q in enumerate(used):
+        assert len(P[q][0]) <= 3
+        for s, (i, w) in enumerate(P[q][0].items()):
+            idx[k, s], bary[k, s] = i, w
+    f32 = np.column_stack([bary, [P[q][1] for q in used], [N[q] for q in used]]).astype(np.float32)
+    print("chin vertices", len(used), "triangles", len(F))
+    return f32, idx, remap[F]
 
 
 def main():
@@ -205,12 +270,13 @@ def main():
     f32 = np.column_stack([bary, u, up, low, bulge, sd_up, sd_low, N, G]).astype(np.float32)
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "patch.bin"), "wb") as fh:
-        for a in (f32, idx, F.astype(np.uint16)):
+        chin = chin_patch(V, T)
+        for a in (f32, idx, F.astype(np.uint16), chin[0], chin[1], chin[2].astype(np.uint16)):
             b = a.tobytes()
             fh.write(b + b"\0" * (-len(b) % 4))
     basis = B[:, 0].astype(int).tolist()
     T_ref = [float(np.linalg.norm((V[r[0]] - V[r[3]])[:, :2], axis=1)[3:8].mean()) for r in (UPPER, LOWER)]
-    json.dump({"vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
+    json.dump({"chin": {"vertices": len(chin[0]), "triangles": len(chin[2]), "floats": chin[0].shape[1], "fields": "bary3 offset3 normal3"}, "vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
                "upper": UPPER, "lower": LOWER, "lipThickness": T_ref, "basis": basis, "basisWeights": B[:, 1].tolist(),
                "canonical": np.round(V, 4).ravel().tolist()}, open(os.path.join(OUT, "patch.json"), "w"), separators=(",", ":"))
     print("files", os.path.getsize(os.path.join(OUT, "patch.bin")), os.path.getsize(os.path.join(OUT, "patch.json")), "lip thickness cm", np.round(T_ref, 2))

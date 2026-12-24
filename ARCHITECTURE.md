@@ -211,7 +211,7 @@ StudioViewModel ─► NoseLibraryEditor.edit (:face:engine/still)
 
 The three-quarter view still uses the template method below.
 
-### Live lip lens (Dec 24, 2026) — web, `pwa/lips/`
+### Live lens for lips and chin (Dec 24, 2026) — web, `pwa/lips/`
 
 ```
 app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► lanes.js ─► tracker.js × 1–3 (own workers)
@@ -227,6 +227,11 @@ app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js 
 - A lip style is a target form, not a factor: `growth()` fills the gap between the person's own lip and the form, within what skin can stretch. `findEdge()` corrects the landmark lip line from the picture several times a second: the upper line is the step in colour, followed from side to side whatever the landmarks say (`upperEdge()`); the lower one the best split into lip and skin, ending above the shadow.
 - Inside a lip the growth is graded in lip-shaped bands: most in the body, least at the mouth line and the outer line (`BODY` in `build_patch.py`), and it fades towards the corners (`BODY` in `engine.js`).
 - A new lip shape = one entry in `SHAPES` (engine.js) + a button in index.html + its name in strings.js.
+- Chin (`chin.js`: pure numbers, tested by `tools/lab/lip_lens/chin.test.mjs`): `CHINS` holds the forms, `chinWish()` what a form asks for at a slider position and for this person's chin height, `chinSites()` the five places of injection (tip, below it, the fold, both sides), each with a vector and a reach in cm.
+  - Drawing: `drawChin()` copies the frame into a texture, moves a net of 44 x 44 squares around the chin by the sum of the sites (so the neck and the background give way and the jaw outline is never cut), then draws the chin patch over it with the new slope under the measured light. The lips are drawn from that texture, with their landmarks moved by the same sum (`shift()`, the same in GLSL and JavaScript). With the chin at 0 none of this runs.
+  - The chin patch is the second part of `patch.bin`: skin below the lower lip plus a strip that curls under the jaw. It carries only the light. `marks` stay where the camera saw them (the search for the lip line needs that); `packed` holds the moved ones.
+  - Engine settings: `chin` 0…1, `chinShape`. The middle of the slider is one full treatment as measured by face scanners, the end is overdone on purpose.
+  - A new area of the face = its own sites and form table, a patch for the light, a tab in index.html. A new chin form = one entry in `CHINS` + a button + its name.
 - Shaders and patch are plain OpenGL ES 3 so the Android app can reuse them.
 
 ### Template method (phase C2)
