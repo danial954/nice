@@ -1,10 +1,12 @@
 // Run:  node --test tools/lab/lip_lens/chin.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHINS, chinHeight, chinShift, chinSites, chinWish } from '../../../pwa/lips/chin.js';
-import { canonicalChin, measure } from './chin_check.mjs';
+import { CHINS, chinHeight, chinSites, chinWish } from '../../../pwa/lips/chin.js';
+import { sitesShift } from '../../../pwa/lips/sites.js';
+import { measure } from './chin_check.mjs';
+import { canonicalSkin, pictureArea } from './skin.mjs';
 
-const face = canonicalChin(), have = chinHeight(face.marks), forms = Object.keys(CHINS), at = (form, v, h = have) => measure(face, chinWish(form, v, h));
+const face = canonicalSkin('chin'), have = chinHeight(face.marks), forms = Object.keys(CHINS), at = (form, v, h = have) => measure(face, chinWish(form, v, h));
 
 test('the middle of the slider is one full treatment as scanners measured it (3.75 mm, 6.3 cc)', () => {
   const m = at('natural', 0.6);
@@ -25,11 +27,11 @@ test('the fold below the lip keeps its depth: never a groove, never filled up, a
   const mark = (i) => face.marks.slice(i * 3, i * 3 + 3), depth = ([lip, fold, tip]) => 10 * (lip[2] + (tip[2] - lip[2]) * (lip[1] - fold[1]) / (lip[1] - tip[1]) - fold[2]);
   const spots = [17, 18, 199].map(mark), own = depth(spots);
   for (const f of forms) for (const v of [0.6, 1]) {
-    const sites = chinSites(face.marks, chinWish(f, v, have)), now = depth(spots.map((p) => p.map((x, q) => x + chinShift(p, sites)[q])));
+    const sites = chinSites(face.marks, chinWish(f, v, have)), now = depth(spots.map((p) => p.map((x, q) => x + sitesShift(p, sites)[q])));
     assert.ok(now > 1.8 && now <= own, `${f} ${v}: ${own} -> ${now}`);
-    const push = chinShift(mark(199), sites)[2], low = [mark(291)[0], mark(18)[1], mark(204)[2]];
-    assert.ok(chinShift(low, sites)[2] > 0.18 * push, `${f} ${v}: outline of a half-turned head left behind`);
-    assert.ok(chinShift(mark(291), sites)[2] < 0.08 * push, `${f} ${v}: corner of the mouth`);
+    const push = sitesShift(mark(199), sites)[2], low = [mark(291)[0], mark(18)[1], mark(204)[2]];
+    assert.ok(sitesShift(low, sites)[2] > 0.18 * push, `${f} ${v}: outline of a half-turned head left behind`);
+    assert.ok(sitesShift(mark(291), sites)[2] < 0.08 * push, `${f} ${v}: corner of the mouth`);
   }
 });
 
@@ -53,14 +55,10 @@ test('an open mouth does not change the height of the chin', () => {
 
 test('the picture around the chin is never folded over: seen from the front, from the side and in between', () => {
   for (const f of forms) {
-    const sites = chinSites(face.marks, chinWish(f, 1, 4.4)), e = 0.02;
-    for (const deg of [0, 30, 60, 90]) {
-      const [s, c] = [Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180)], to = (a, b, m) => [m[0] + a * c, m[1] + b, m[2] + a * s];
-      for (const { at: mid } of [sites[0]]) for (let a = -5; a <= 5; a += 0.25) for (let b = -5; b <= 4; b += 0.25) {
-        const move = (u, v) => { const d = chinShift(to(u, v, mid), sites); return [u + d[0] * c + d[2] * s, v + d[1]]; };
-        const o = move(a, b), x = move(a + e, b), y = move(a, b + e), area = ((x[0] - o[0]) * (y[1] - o[1]) - (x[1] - o[1]) * (y[0] - o[0])) / e ** 2;
-        assert.ok(area > 0.1, `${f} ${deg} deg at ${a},${b}: ${area}`);
-      }
+    const sites = chinSites(face.marks, chinWish(f, 1, 4.4)), mid = sites[0].at;
+    for (const deg of [0, 30, 60, 90]) for (let a = -5; a <= 5; a += 0.25) for (let b = -5; b <= 4; b += 0.25) {
+      const area = pictureArea(sites, mid, deg, a, b);
+      assert.ok(area > 0.1, `${f} ${deg} deg at ${a},${b}: ${area}`);
     }
   }
 });

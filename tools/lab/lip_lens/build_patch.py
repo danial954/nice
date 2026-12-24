@@ -1,4 +1,4 @@
-"""Builds the lip patch and the chin patch of the live lens from MediaPipe's canonical face (Apache 2.0).
+"""Builds the lip patch and the skin patch (chin, cheeks) of the live lens from MediaPipe's canonical face (Apache 2.0).
 
 Usage:  python -I tools/lab/lip_lens/build_patch.py [<preview png>]
 Writes pwa/lips/patch.bin + patch.json.
@@ -42,11 +42,16 @@ def load():
 JAW = [58, 172, 136, 150, 149, 176, 148, 152, 377, 400, 378, 379, 365, 397, 288]  # lower rim of the canonical face
 
 
-def chin_patch(V, T):
-    """Skin from below the lower lip to the jaw, and a strip that curls under the jaw, where the canonical face ends.
+RIM = 0.7  # cm over which the light on the cheeks fades in from the rim of the patch
+EYES = [33, 7, 163, 144, 145, 153, 154, 155, 133, 263, 249, 390, 373, 374, 380, 381, 382, 362]  # lower lids
+
+
+def skin_patch(V, T):
+    """Skin from below the lower lip to the jaw, a strip that curls under the jaw, where the canonical face ends, and after that the cheeks:
+    from the lower lids and the temples to the chin's part, from the sides of the nose to the ears. The light fades out towards their rim.
 
     It only carries the light: how far a place moves and how its slope changes is worked out in the shader from the injection points.
-    Returns rows of bary3, offset3 (cm, head frame), normal3; landmark indices; triangles.
+    Returns rows of bary3, offset3 (cm, head frame), normal3, light; landmark indices; triangles; how many of them, from the first, are the chin's.
     """
     lower = {i for r in LOWER[:1] for i in r}
     inside = (V[:, 1] < V[17, 1] + 0.9) & (V[:, 2] > -2.2)
@@ -63,6 +68,10 @@ def chin_patch(V, T):
     for a, b in zip(rows, rows[1:]):
         for k in range(len(JAW) - 1):
             F += [(a[k], b[k], a[k + 1]), (a[k + 1], b[k], b[k + 1])]
+    chin, have = len(F), {tuple(t) for t in tris}
+    side = np.abs(V[:, 0])
+    beside = (V[:, 1] < np.where(side > 4.6, 5.2, 2.3)) & (V[:, 1] > V[17, 1] - 1.2) & (side > 1.0)
+    F += [tuple(t) for t in T if beside[t].all() and tuple(t) not in have and not (set(t.tolist()) & (lips | set(EYES)))]
     F = np.array(F)
     fn = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]])
     fn *= np.sign((fn * (X[F].mean(1) - [0, -4, -3])).sum(1))[:, None]  # outwards
@@ -99,9 +108,18 @@ def chin_patch(V, T):
         assert len(P[q][0]) <= 3
         for s, (i, w) in enumerate(P[q][0].items()):
             idx[k, s], bary[k, s] = i, w
-    f32 = np.column_stack([bary, [P[q][1] for q in used], [N[q] for q in used]]).astype(np.float32)
-    print("chin vertices", len(used), "triangles", len(F))
-    return f32, idx, remap[F]
+    edges, at = {}, np.array([sum(V[i] * w for i, w in P[q][0].items()) + P[q][1] for q in used])
+    F = remap[F]
+    for t in F:
+        for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+            edges[(min(a, b), max(a, b))] = edges.get((min(a, b), max(a, b)), 0) + 1
+    of_chin = np.isin(np.arange(len(used)), F[: chin * 16])
+    rim = np.array(sorted({v for e, c in edges.items() if c == 1 for v in e if not of_chin[v]}))
+    near = (np.linalg.norm(at[:, None] - at[rim][None], axis=2).min(1) / RIM).clip(0, 1)
+    light = np.where(of_chin, 1.0, near * near * (3 - 2 * near))
+    f32 = np.column_stack([bary, [P[q][1] for q in used], [N[q] for q in used], light]).astype(np.float32)
+    print("skin vertices", len(used), "triangles", len(F), "of them chin", chin * 16)
+    return f32, idx, F, chin * 16
 
 
 def main():
@@ -270,13 +288,13 @@ def main():
     f32 = np.column_stack([bary, u, up, low, bulge, sd_up, sd_low, N, G]).astype(np.float32)
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "patch.bin"), "wb") as fh:
-        chin = chin_patch(V, T)
-        for a in (f32, idx, F.astype(np.uint16), chin[0], chin[1], chin[2].astype(np.uint16)):
+        skin_part = skin_patch(V, T)
+        for a in (f32, idx, F.astype(np.uint16), skin_part[0], skin_part[1], skin_part[2].astype(np.uint16)):
             b = a.tobytes()
             fh.write(b + b"\0" * (-len(b) % 4))
     basis = B[:, 0].astype(int).tolist()
     T_ref = [float(np.linalg.norm((V[r[0]] - V[r[3]])[:, :2], axis=1)[3:8].mean()) for r in (UPPER, LOWER)]
-    json.dump({"chin": {"vertices": len(chin[0]), "triangles": len(chin[2]), "floats": chin[0].shape[1], "fields": "bary3 offset3 normal3"}, "vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
+    json.dump({"skin": {"vertices": len(skin_part[0]), "triangles": len(skin_part[2]), "chin": skin_part[3], "floats": skin_part[0].shape[1], "fields": "bary3 offset3 normal3 light"}, "vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
                "upper": UPPER, "lower": LOWER, "lipThickness": T_ref, "basis": basis, "basisWeights": B[:, 1].tolist(),
                "canonical": np.round(V, 4).ravel().tolist()}, open(os.path.join(OUT, "patch.json"), "w"), separators=(",", ":"))
     print("files", os.path.getsize(os.path.join(OUT, "patch.bin")), os.path.getsize(os.path.join(OUT, "patch.json")), "lip thickness cm", np.round(T_ref, 2))

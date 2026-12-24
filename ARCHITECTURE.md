@@ -211,7 +211,7 @@ StudioViewModel ─► NoseLibraryEditor.edit (:face:engine/still)
 
 The three-quarter view still uses the template method below.
 
-### Live lens for lips and chin (Dec 24, 2026) — web, `pwa/lips/`
+### Live lens for lips, cheeks and chin (Dec 24, 2026) — web, `pwa/lips/`
 
 ```
 app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js ─► lanes.js ─► tracker.js × 1–3 (own workers)
@@ -228,12 +228,16 @@ app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js 
 - Inside a lip the growth is graded in lip-shaped bands: most in the body, least at the mouth line and the outer line (`BODY` in `build_patch.py`), and it fades towards the corners (`BODY` in `engine.js`).
 - A new lip shape = one entry in `SHAPES` (engine.js) + a button in index.html + its name in strings.js.
 - Chin (`chin.js`: pure numbers, tested by `tools/lab/lip_lens/chin.test.mjs`): `CHINS` holds the forms, `chinWish()` what a form asks for at a slider position and for this person's chin height, `chinSites()` the seven places of injection (tip, below it, the fold below the lip, below both corners of the mouth, both sides), each with a vector and a reach in cm.
-  - Drawing: `drawChin()` copies the frame into a texture, moves a net of 44 x 44 squares around the chin by the sum of the sites (so the neck and the background give way and the jaw outline is never cut), then draws the chin patch over it with the new slope under the measured light. The lips are drawn from that texture, with their landmarks moved by the same sum (`shift()`, the same in GLSL and JavaScript). With the chin at 0 none of this runs.
-  - The chin patch is the second part of `patch.bin`: skin below the lower lip plus a strip that curls under the jaw. It carries only the light. `marks` stay where the camera saw them (the search for the lip line needs that); `packed` holds the moved ones.
+  - Drawing, shared with the cheeks: `drawSkin()` copies the frame into a texture, moves a net of small squares (`netBox()`: as large as the areas in use need) by the sum of the sites (so the neck and the background give way and the jaw outline is never cut), then draws the skin patch over it with the new slope under the measured light. The lips are drawn from that texture, with their landmarks moved by the same sum (`shift()`, the same in GLSL and JavaScript). With chin and cheeks at 0 none of this runs.
+  - The skin patch is the second part of `patch.bin`: first the chin (skin below the lower lip plus a strip that curls under the jaw), then the cheeks from lower lids and temples down. It carries only the light, which fades out at the rim of the cheeks (`light`). `marks` stay where the camera saw them (the search for the lip line needs that); `packed` holds the moved ones.
   - Turned heads: the outline of a half-turned head runs below the corner of the mouth, not along the middle, so a form is checked on both (`state` in `bench.js` gives the head for such checks). The chin shows up to full profile, the lips fade between 48 and 68 degrees, the light on the chin between 50 and 64 (the patch then hangs over the wall).
   - `track.js` keeps unsure landmarks (presence 0.1): the model doubts every head turned more than about 60 degrees. Beyond 45 degrees `draw()` also bridges pictures without a face for 130 ms and then fades; from the front it stops at once, or lipstick would stay on the wall.
   - Engine settings: `chin` 0…1, `chinShape`. The middle of the slider is one full treatment as measured by face scanners, the end is overdone on purpose.
-  - A new area of the face = its own sites and form table, a patch for the light, a tab in index.html. A new chin form = one entry in `CHINS` + a button + its name.
+  - A new area of the face = its own sites and form table on top of `sites.js` (dose of the slider, reach of a site), triangles in `skin_patch()`, a line in `drawSkin()`, a tab in index.html, and checks with `tools/lab/lip_lens/skin.mjs`. A new chin form = one entry in `CHINS` + a button + its name.
+- Cheeks (`cheek.js`, tested by `cheek.test.mjs`): `CHEEKS` holds the forms, `cheekSites()` four places a side (cheekbone, in front of the ear, beside the nose, the hollow below). The amount in front of the ear follows the person's own width at the cheekbones against the jaw, learnt only while the head faces the camera.
+  - The nose stands in front of the far cheek on a turned head and must not move with it: `noseOutline()` finds the outlines of nose and cheek in the picture, `besideNose()` (GLSL: `clear()`) lets the share grow from one to the other, `cheekSeen()` gives less to a cheek of which little looks out.
+  - Settings: `cheek` 0…1, `cheekShape`.
+- Page: the picture stands above the controls and is never covered by them; each tab is an `.area` of the same height; `.clean` on the body hides all but the shutter row.
 - Shaders and patch are plain OpenGL ES 3 so the Android app can reuse them.
 
 ### Template method (phase C2)

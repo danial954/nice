@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>لنز لب و چانه Nice</title>
-<meta name="description" content="لب پرتر و چانهٔ خوش‌فرم را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
+<title>لنز لب، گونه و چانه Nice</title>
+<meta name="description" content="لب پرتر، گونهٔ برجسته و چانهٔ خوش‌فرم را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../assets/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,6 +40,7 @@
   <div class="areas" role="tablist" data-label="areas">
     <button role="tab" aria-selected="true" aria-controls="lips" data-area="lips" data-t="lips"></button>
     <button role="tab" aria-selected="false" aria-controls="stick" data-area="stick" data-t="stick"></button>
+    <button role="tab" aria-selected="false" aria-controls="cheek" data-area="cheek" data-t="cheek"></button>
     <button role="tab" aria-selected="false" aria-controls="chin" data-area="chin" data-t="chin"></button>
   </div>
   <div id="lips" class="area" role="tabpanel" data-label="lips">
@@ -65,6 +66,16 @@
         <button role="radio" aria-checked="false" data-stick="wine"><i></i><span data-t="wine"></span></button>
       </div>
       <button id="gloss" aria-pressed="false" disabled data-t="gloss"></button>
+    </div>
+  </div>
+  <div id="cheek" class="area" role="tabpanel" data-label="cheek" hidden>
+    <div class="shapes" role="radiogroup" data-label="cheekShape">
+      <button role="radio" aria-checked="true" data-cheek="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-cheek="high" data-t="highCheek"></button>
+      <button role="radio" aria-checked="false" data-cheek="angular" data-t="square"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume alone"><span data-t="volume"></span><input id="volumeCheek" type="range" min="0" max="100" value="0"><output id="levelCheek"></output></label>
     </div>
   </div>
   <div id="chin" class="area" role="tabpanel" data-label="chin" hidden>

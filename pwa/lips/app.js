@@ -10,7 +10,7 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
   arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', adviceEnds = 0;
@@ -160,7 +160,7 @@ function pause() { running = false; video.pause(); wake?.release(); wake = null;
 
 function report(s) {
   const now = performance.now(), luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
-  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && settings.chin < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && Math.max(settings.chin, settings.cheek) < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
   if (text !== hintText) { hintText = text; hintSince = now; }
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;
@@ -220,18 +220,23 @@ function choices(selector, chosen, state = 'aria-checked') {
 choices('[data-shape]', (b) => push({ shape: b.dataset.shape }));
 
 const ADVICE_MS = 5000;
-let chinSeen = false; // the page starts with the person's own chin; opening its controls shows what they are for
-const chin = (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v / 100 }); };
-$('volumeChin').addEventListener('input', (e) => chin(+e.target.value));
+const parts = { // the page starts with the person's own cheeks and chin; opening their controls shows what they are for
+  cheek: (v) => { level($('volumeCheek'), $('levelCheek'), v); push({ cheek: v / 100 }); },
+  chin: (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v / 100 }); },
+}, opened = new Set();
+$('volumeCheek').addEventListener('input', (e) => parts.cheek(+e.target.value));
+$('volumeChin').addEventListener('input', (e) => parts.chin(+e.target.value));
+choices('[data-cheek]', (b) => push({ cheekShape: b.dataset.cheek }));
 choices('[data-chin]', (b) => push({ chinShape: b.dataset.chin }));
 choices('[data-area]', (b) => {
   for (const o of document.querySelectorAll('.area')) o.hidden = o.id !== b.dataset.area;
-  if (b.dataset.area !== 'chin' || chinSeen) return;
-  chinSeen = true;
-  adviceEnds = performance.now() + ADVICE_MS; // a chin shows best from the side
-  chin(60);
+  const part = parts[b.dataset.area];
+  if (!part || opened.has(part)) return;
+  opened.add(part);
+  adviceEnds = performance.now() + ADVICE_MS; // both show best from the side
+  part(60);
 }, 'aria-selected');
-chin(0);
+for (const part of Object.values(parts)) part(0);
 
 /** Without the controls the picture has the whole screen; a touch on the picture does the same as the handle. */
 function fold() {
@@ -264,9 +269,10 @@ const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; }
 
 async function beforeAfter({ before, clean, mouth }) {
   const [a, b] = await Promise.all([before, clean].map((x) => createImageBitmap(x)));
-  // close-up from nose to chin (to the neck when the chin is changed): the change is easy to see and the person is hard to recognise
-  const whole = settings.chin >= 0.04, w = Math.min(a.width, mouth ? mouth.width * (whole ? 3.1 : 2.3) : a.width), h = Math.min(a.height, w * 0.72);
-  const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max((mouth ? (whole ? (mouth.y + mouth.chin) / 2 : mouth.y) : a.height / 2) - h * 0.5, 0), a.height - h);
+  // close-up from nose to chin (to the neck when the chin is changed, from the eyes down with the cheeks): the change is easy to see and the person is hard to recognise
+  const whole = settings.chin >= 0.04, cheeks = settings.cheek >= 0.04, w = Math.min(a.width, mouth ? mouth.width * (cheeks ? 3.7 : whole ? 3.1 : 2.3) : a.width), h = Math.min(a.height, w * (cheeks && whole ? 0.95 : 0.72));
+  const middle = !mouth ? a.height / 2 : cheeks ? (whole ? (mouth.cheek + mouth.chin) / 2 : mouth.cheek + h * 0.12) : whole ? (mouth.y + mouth.chin) / 2 : mouth.y;
+  const x = Math.min(Math.max((mouth ? mouth.x : a.width / 2) - w / 2, 0), a.width - w), y = Math.min(Math.max(middle - h * 0.5, 0), a.height - h);
   const W = 1080, H = Math.round(W * h / w), gap = 10, c = document.createElement('canvas'), g = c.getContext('2d');
   c.width = W; c.height = H * 2 + gap;
   g.fillStyle = '#0e0f12'; g.fillRect(0, 0, W, c.height);

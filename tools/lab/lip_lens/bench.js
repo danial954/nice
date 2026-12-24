@@ -26,6 +26,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   const series = [], shape = [];
   let box = null, warm = 0;
   const mouth = () => {
+    if (area === 'cheek') { // from the eyebrows to the chin, 19 cm wide on the face
+      const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale;
+      return [m[2 * 3] - s / 2, m[2 * 3 + 1] - s * 0.38, s, s * 0.7];
+    }
     if (area === 'chin') { // from the nose to the neck, 13 cm wide on the face
       const m = e.marks, s = 13 * zoom / 2.6 * e.head.scale;
       return [m[200 * 3] - s / 2, m[200 * 3 + 1] - s * 0.36, s, s * 0.7];
@@ -46,7 +50,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     }
     if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
-    if (turn) (out.turn ||= []).push([k, found ? 1 : 0, e.head ? Math.round(e.head.yaw) : null, +e.presence.toFixed(2), +e.chin.here.toFixed(2)]); // picture, face found, how far it is turned, how much of the chin shows
+    if (turn) (out.turn ||= []).push([k, found ? 1 : 0, e.head ? Math.round(e.head.yaw) : null, +e.presence.toFixed(2), +e.here.toFixed(2)]); // picture, face found, how far it is turned, how much of the chin shows
     if (off?.from) (out.recover ||= []).push(+e.marks[e.meta.upper[0][5] * 3 + 1].toFixed(1)); // how fast the line is found again
     if (timing) e.gl.finish();
     if (found && k - from > 8) behind.push([1, 61, 291, 152].reduce((q, i) => q + Math.hypot(e.marks[i * 3] - found[i * 3] * f.width, e.marks[i * 3 + 1] - found[i * 3 + 1] * f.height) / 4, 0)); // drawn against found, pixels
@@ -119,7 +123,9 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const g = e.grow[key], add = 10 * e.shown.on * Math.hypot(g[k * 3], g[k * 3 + 1]);
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
-  out.chin = { height: +e.chin.height.toFixed(2), ...Object.fromEntries(Object.entries(e.chin.wish).map(([k, v]) => [k, +v.toFixed(2)])) }; // cm
+  const wish = (w) => Object.fromEntries(Object.entries(w.wish).map(([k, v]) => [k, +v.toFixed(2)])); // cm
+  out.chin = { height: +e.chin.height.toFixed(2), ...wish(e.chin) };
+  if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
   if (dump) out.jobs = globalThis.jobs;
   out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels
