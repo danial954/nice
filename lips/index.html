@@ -42,7 +42,11 @@
     <button role="radio" aria-checked="false" data-shape="heart" data-t="heart"></button>
     <button role="radio" aria-checked="false" data-shape="russian" data-t="russian"></button>
   </div>
-  <label class="volume"><span data-t="volume"></span><input id="volume" type="range" min="0" max="100" value="60"><output id="level"></output></label>
+  <div class="volumes">
+    <label class="volume"><span id="name" data-t="volume"></span><input id="volume" type="range" min="0" max="100" value="60"><output id="level"></output></label>
+    <label id="lower" class="volume" hidden><span data-t="lowerLip"></span><input id="volumeLow" type="range" min="0" max="100" value="60"><output id="levelLow"></output></label>
+    <button id="split" aria-pressed="false" data-label="split"><svg viewBox="0 0 24 24"><path class="top" d="M3.5 11C6.5 7 9 5.2 10.4 5.2c.7 0 1.1.5 1.6.5s.9-.5 1.6-.5C15 5.2 17.500 7 20.500 11z"/><path class="bottom" d="M3.500 13c2.500 4 5.200 5.800 8.500 5.800s6-1.800 8.500-5.800z"/></svg></button>
+  </div>
   <div class="tools">
     <button id="compare" class="round" data-label="hold"><svg viewBox="0 0 24 24"><path d="M12 3v18M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5"/></svg><span data-t="before"></span></button>
     <button id="photo" class="shutter" data-label="photo"></button>

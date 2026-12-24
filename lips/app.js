@@ -9,7 +9,7 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
   arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '';
@@ -175,14 +175,33 @@ function report(s) {
 // ---------------------------------------------------------------- controls
 
 const push = (s) => { Object.assign(settings, s); lens?.set(s); };
-function volume(v) {
-  $('volume').style.setProperty('--at', `${v}%`);
-  $('level').textContent = v < 4 ? T.none : v < 38 ? T.low : v < 72 ? T.medium : T.high;
-  $('volume').setAttribute('aria-valuetext', $('level').textContent);
-  push({ volume: v / 100 });
+// One slider for both lips; the small button gives each lip its own.
+let apart = false;
+function level(input, output, v) {
+  input.value = v;
+  input.style.setProperty('--at', `${v}%`);
+  output.textContent = v < 4 ? T.none : v < 38 ? T.low : v < 72 ? T.medium : T.high;
+  output.classList.toggle('long', v < 4);
+  input.setAttribute('aria-valuetext', output.textContent);
 }
-$('volume').addEventListener('input', (e) => volume(+e.target.value));
-volume(60);
+function volume(up, low) {
+  level($('volume'), $('level'), up);
+  level($('volumeLow'), $('levelLow'), low);
+  push({ volume: up / 100, volumeLow: low / 100 });
+}
+function split(on) {
+  apart = on;
+  $('split').setAttribute('aria-pressed', on);
+  $('lower').hidden = !on;
+  $('name').textContent = on ? T.upperLip : T.volume;
+  if (on) return;
+  const both = Math.round((+$('volume').value + +$('volumeLow').value) / 2);
+  volume(both, both);
+}
+$('volume').addEventListener('input', (e) => volume(+e.target.value, apart ? +$('volumeLow').value : +e.target.value));
+$('volumeLow').addEventListener('input', (e) => volume(+$('volume').value, +e.target.value));
+$('split').addEventListener('click', () => split(!apart));
+volume(60, 60);
 
 const shapes = [...document.querySelectorAll('[data-shape]')];
 const pick = (b) => { for (const o of shapes) { o.setAttribute('aria-checked', o === b); o.tabIndex = o === b ? 0 : -1; } push({ shape: b.dataset.shape }); };
