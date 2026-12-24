@@ -4,10 +4,9 @@
 // out and the scanner counts 6.3 cc more. That is the middle of the slider. Its end is overdone on purpose.
 // Injectors work at a few places (PMC12310882, PMC9241653, PMC11452099): the tip for projection, below it for length, both sides for width.
 // A man's chin is about as wide as his mouth, a woman's as wide as the space between her eyes; hence the forms.
-//
-// All lengths are cm on a face of average size, in the head's own frame: x to the side, y up, z out of the face.
 
-export const MEDIUM = 0.6; // slider position of one full treatment
+import { dose, mean } from './sites.js';
+
 const softMax = (a, b, k) => k * Math.log(Math.exp(a / k) + Math.exp(b / k));
 
 /**
@@ -32,7 +31,7 @@ export const chinGrowth = (have, { height, least, most }) => -softMax(-softMax(h
 
 /** What a form asks for at one position of the slider. */
 export function chinWish(form, volume, have) {
-  const c = CHINS[form] || CHINS.natural, past = Math.max(0, (volume - MEDIUM) / (1 - MEDIUM)), part = Math.min(1, volume / MEDIUM);
+  const c = CHINS[form] || CHINS.natural, { part, past } = dose(volume);
   const bold = { height: c.height + BOLD.height, least: c.least * BOLD.least, most: c.most * BOLD.most };
   const long = chinGrowth(have, c), more = Math.max(chinGrowth(have, bold), long);
   return {
@@ -44,10 +43,10 @@ export function chinWish(form, volume, have) {
 /** Height of the person's own chin; an open mouth changes nothing. `f`: landmarks in the head's frame. */
 export const chinHeight = (f) => Math.hypot(f[14 * 3 + 1] - f[152 * 3 + 1], f[14 * 3 + 2] - f[152 * 3 + 2]);
 
-export const SITES = 7;
-/** The places of injection: where, what they add (a vector), and how far each reaches: sideways, up, down, forward and back. */
+export const CHIN_SITES = 7;
+/** The places of injection of the chin. */
 export function chinSites(f, { push, fold: fill, long, side, place, wide }) {
-  const mark = (i) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]], mean = (a, b, t) => a.map((v, q) => v + (b[q] - v) * t);
+  const mark = (i) => [f[i * 3], f[i * 3 + 1], f[i * 3 + 2]];
   const tip = mean(mark(200), mark(199), 0.75), low = mark(152), fold = mean(mark(18), mark(200), 0.35);
   const room = Math.max(0.6, Math.min(1.5, (f[17 * 3 + 1] - tip[1]) / 2.4)); // the lower lip must stay where it is
   const eyes = Math.abs(f[362 * 3] - f[133 * 3]) / 2, mouth = Math.abs(f[291 * 3] - f[61 * 3]) / 2, x = eyes + (mouth - eyes) * place;
@@ -60,20 +59,4 @@ export function chinSites(f, { push, fold: fill, long, side, place, wide }) {
     corner(61), corner(291),
     beside(-1), beside(1),
   ];
-}
-
-/** Share of a site's effect at a place `d` (cm) away from it. bump() in the shaders is the same. */
-export function siteShare([dx, dy, dz], [side, up, down, depth]) {
-  const t = Math.min(1, Math.max(0, (dy + 0.6) / 1.2)), high = down + (up - down) * t * t * (3 - 2 * t);
-  return Math.exp(-((dx / side) ** 2 + (dy / high) ** 2 + (dz / depth) ** 2));
-}
-
-/** What all sites together add at a place of the face. */
-export function chinShift(p, sites) {
-  const sum = [0, 0, 0];
-  for (const { at, give, reach } of sites) {
-    const k = siteShare(p.map((v, q) => v - at[q]), reach);
-    for (let q = 0; q < 3; q++) sum[q] += k * give[q];
-  }
-  return sum;
 }
