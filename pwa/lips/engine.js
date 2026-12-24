@@ -165,11 +165,11 @@ void main() {
   float corner = 1.0 - smoothstep(0.96, 1.0, abs(vU));
   float brink = corner * smoothstep(mix(-0.09, -0.16, uClosed), mix(-0.03, -0.07, uClosed), max(vEdge.x, vEdge.y)) * (1.0 - smoothstep(0.35, 0.7, vShare)); // not on the skin beyond the lip
   float bright = dot(here, LUMA) / max(dot(uLipColor, LUMA), 0.05), pale = (1.0 - smoothstep(-0.3, 0.3, along)) * smoothstep(0.6, 0.9, bright);
-  float bare = max(pale, 1.0 - smoothstep(0.24, 0.42, bright)) * (1.0 - smoothstep(0.35, 0.7, vShare)) * (1.0 - uClosed);
+  float bare = max(pale * (1.0 - uClosed), 1.0 - smoothstep(0.16, 0.42, bright)) * (1.0 - smoothstep(0.35, 0.7, vShare));
   float own = max(lip * mix(0.7, 1.0, smoothstep(-0.3, 0.45, along)), brink) * (1.0 - bare);
   if (uStick.x > 0.0) {
     // Lipstick: one colour under the light that falls on the lip (the blurred brightness), with little of the lip's own texture left.
-    float light = max(base + (target - l) + fine * mix(1.0 - 0.75 * uStick.x, 1.15, uClosed * inner * corner * step(fine, 0.0)), 0.0) / max(dot(uLipColor, LUMA), 0.05);
+    float light = max(base + (target - l) + fine * mix(1.0 - 0.75 * uStick.x, 1.0, inner * corner * step(fine, 0.0)), 0.0) / max(dot(uLipColor, LUMA), 0.05);
     vec3 paint = uShade * pow(light, 0.85) + uStick.y * (max(fine, 0.0) * 1.2 + 0.12 * smoothstep(1.05, 1.6, light));
     outc = mix(outc, paint, uStick.x * own);
   }
@@ -572,7 +572,9 @@ export class LipEngine {
     let gap = 0;
     for (let k = 3; k < 8; k++) gap += Math.abs(f[upper[3][k] * 3 + 1] - f[lower[3][k] * 3 + 1]) / 5;
     this.gap = gap;
-    this.closed = 1 - Math.min(1, Math.max(0, (gap - 0.10) / 0.22));
+    const shut = 1 - Math.min(1, Math.max(0, (gap - 0.10) / 0.22));
+    const turn = Math.abs(shut - this.closed); // lips that part by a millimetre must not flip it, a mouth that opens must not wait
+    this.closed += (this.usual.fresh ? 1 : 1 - Math.exp(-dt * (1 + 3 * turn * turn) / 0.12)) * (shut - this.closed);
     this.toEdge = [];
     for (const [key, rings] of [['up', upper], ['low', lower]]) for (let k = 0; k < LIP; k++) {
       const i = rings[3][k] * 3, o = rings[0][k] * 3, line = [f[i], f[i + 1], f[i + 2], f[o], f[o + 1], f[o + 2]];
@@ -782,7 +784,7 @@ export class LipEngine {
     const { x, y, z, scale, at, yaw } = this.head;
     const spot = (a, b, c) => [0, 1].map((q) => ((at[q] + scale * (a * x[q] + b * y[q] + c * z[q])) / (q ? H : W) - near[q]) / near[q + 2] * EDGE[q]);
     this.fence = {
-      lines: Math.abs(yaw) < 35 ? this.toEdge.map((p) => [spot(p[0], p[1], p[2]), spot(p[3], p[4], p[5])]) : null, closed: this.closed, down: [0, 1].map((q) => spot(0, 0, 0)[q] - spot(0, 1, 0)[q]), // one centimetre down the face, in picture pixels
+      lines: Math.abs(yaw) < 35 ? this.toEdge.map((p) => [spot(p[0], p[1], p[2]), spot(p[3], p[4], p[5])]) : null, closed: this.closed, near, down: [0, 1].map((q) => spot(0, 0, 0)[q] - spot(0, 1, 0)[q]), // one centimetre down the face, in picture pixels
       sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
       skin: this.skinMarks.map(({ i, n }) => ({ uv: uv(i), n: [0, 1, 2].map((c) => n[0] * x[c] + n[1] * y[c] + n[2] * z[c]) })),
       lip: [...this.meta.upper[1].slice(3, 8), ...this.meta.lower[1].slice(3, 8)].map(uv),
@@ -791,8 +793,43 @@ export class LipEngine {
   }
 
   /**
-   * Where the red lip really ends. The landmark model has seen mostly average lips and draws thin ones too full,
-   * so the picture decides: along each line from the mouth outwards, the best split into "like the lip" and "like the skin".
+   * The upper lip line, wherever the landmarks have put it: with a raised face they sit well inside the lip, on a thin lip far outside.
+   * Going outwards the redness drops and the brightness rises within a millimetre or two; that step is followed from one side to the other.
+   */
+  upperEdge(lines, at, cm) {
+    const FROM = 0.5, STEP = 0.05, N = 29, FINE = 0.025, scores = []; // shares of the landmark line
+    for (let k = 2; k < LIP - 2; k++) {
+      const [i, o] = lines[k], wide = Math.max(1, Math.round(Math.max(0.12 * cm, 2) / Math.max(Math.hypot(o[0] - i[0], o[1] - i[1]), 1) / FINE)); // compared stretches: 1.2 mm on either side
+      const sum = [0];
+      for (let n = 0; n < 2 * (N - 1) + 2 * wide; n++) {
+        const t = FROM + (n - wide + 0.5) * FINE, x = i[0] + (o[0] - i[0]) * t, y = i[1] + (o[1] - i[1]) * t, c = [0, 0, 0];
+        for (let d = -2; d <= 2; d++) at(x + d, y).forEach((v, q) => { c[q] += v; });
+        sum.push(sum[n] + (c[0] - c[1]) / (c[0] + c[1] + c[2]) / 0.03 - Math.log(0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 0.3);
+      }
+      scores.push(Array.from({ length: N }, (_, n) => {
+        const m = 2 * n + wide, t = FROM + n * STEP, before = this.edge.known ? (t - this.edge.up[k]) / 0.15 : 0;
+        return (2 * sum[m] - sum[m - wide] - sum[m + wide]) / wide - 0.5 * ((t - 1) / 0.45) ** 2 - 0.2 * Math.min(1, before * before);
+      }));
+    }
+    let best = scores[0];
+    const back = scores.slice(1).map((row) => {
+      const from = row.map((_, n) => { let top = -1e9, q = 0; for (let m = 0; m < N; m++) { const v = best[m] - 4 * ((n - m) * STEP) ** 2 / 0.25; if (v > top) { top = v; q = m; } } return [q, top]; });
+      best = row.map((v, n) => v + from[n][1]);
+      return from.map((v) => v[0]);
+    });
+    const path = [best.indexOf(Math.max(...best))];
+    for (const b of back.reverse()) path.unshift(b[path[0]]);
+    const found = path.map((n, k) => {
+      const [a, b, c] = [scores[k][Math.max(0, n - 1)], scores[k][n], scores[k][Math.min(N - 1, n + 1)]];
+      return FROM + STEP * (n + Math.max(-0.5, Math.min(0.5, (a - c) / (2 * (a - 2 * b + c) - 1e-6)))); // between two steps
+    });
+    const spot = (k) => found[Math.min(LIP - 5, Math.max(0, k - 2))];
+    return { sure: path.reduce((q, n, k) => q + scores[k][n], 0) / path.length, share: Array.from({ length: LIP }, (_, k) => (spot(k - 1) + 2 * spot(k) + spot(k + 1)) / 4) };
+  }
+
+  /**
+   * Where the red lip really ends. The landmark model has seen mostly average lips and draws thin ones too full, so the picture decides:
+   * for the upper lip the step in colour (upperEdge); for the lower one, with its shadow below, the best split into "like the lip" and "like the skin".
    */
   findEdge({ lines, closed, down }) {
     if (!lines) return;
@@ -808,14 +845,19 @@ export class LipEngine {
       const sum = c[0] + c[1] + c[2];
       return [(c[0] - c[1]) / sum, (c[1] - c[2]) / sum, 0.1 * Math.log(sum)];
     };
-    ['up', 'low'].forEach((key, side) => {
-      const rows = lines.slice(side * LIP, side * LIP + LIP).map((l) => STEPS.map((t) => look(l, t)));
+    const upper = this.upperEdge(lines.slice(0, LIP), at, Math.hypot(...down));
+    this.edge.upSure = upper.sure;
+    const clear = Math.min(1, Math.max(0, (upper.sure - 0.2) / 0.4)), far = upper.share.reduce((q, v, k) => q + Math.abs(v - this.edge.up[k]), 0) / LIP;
+    const step = this.edge.known ? clear * (0.2 + 0.6 * Math.min(1, Math.max(0, far - 0.03) / 0.1)) : upper.sure > 0.3 ? 1 : 0; // small doubts slowly, a head that has just been raised at once
+    upper.share.forEach((v, k) => { this.edge.up[k] += step * (v - this.edge.up[k]); });
+    const searchLower = () => {
+      const rows = lines.slice(LIP).map((l) => STEPS.map((t) => look(l, t)));
       const inner = [], outer = [];
       for (let k = 2; k < LIP - 2; k++) STEPS.forEach((t, n) => { if (t < 0.51) inner.push(rows[k][n]); else if (t > 1.34) outer.push(rows[k][n]); });
       const stat = (a) => [0, 1, 2].map((c) => { const m = a.reduce((q, v) => q + v[c], 0) / a.length; return [m, a.reduce((q, v) => q + (v[c] - m) ** 2, 0) / a.length]; });
       const lip = stat(inner), skin = stat(outer), weight = [0, 1, 2].map((c) => (lip[c][0] - skin[c][0]) / ((lip[c][1] + skin[c][1]) / 2 + 2.5e-5));
       const apart = [0, 1, 2].reduce((q, c) => q + weight[c] * (lip[c][0] - skin[c][0]), 0);
-      this.edge[`${key}Sure`] = apart;
+      this.edge.lowSure = apart;
       if (apart < 6) return; // lip and skin look alike here: keep what is known
       const found = rows.map((row) => {
         const v = row.map((p) => Math.max(-1, Math.min(1, 2 * [0, 1, 2].reduce((q, c) => q + weight[c] * (p[c] - (lip[c][0] + skin[c][0]) / 2), 0) / apart)));
@@ -825,7 +867,7 @@ export class LipEngine {
         return STEPS[n] + 0.05 * (slope > 0.05 ? Math.min(1, Math.max(0, v[n] / slope)) : 0.5);
       });
       // The shadow right below a full lip is dark and reddish too. Where the brightness falls into a valley, the lip ends on the way down.
-      if (side) lines.slice(LIP).forEach(([i, o], k) => {
+      lines.slice(LIP).forEach(([i, o], k) => {
         const tone = STEPS.map((t) => { let v = 0; for (let d = -2; d <= 2; d++) { const c = at(i[0] + (o[0] - i[0]) * t + d, i[1] + (o[1] - i[1]) * t); v += (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 5; } return v; });
         let deep = -1;
         for (let n = 9; n < STEPS.length - 2; n++) if (tone[n] <= tone[n - 1] && tone[n] < tone[n + 1] && (deep < 0 || tone[n] < tone[deep])) deep = n;
@@ -836,12 +878,13 @@ export class LipEngine {
         while (n > 0 && tone[n] < half) n--;
         found[k] = Math.min(found[k], STEPS[n] + 0.05 * (tone[n] - half) / Math.max(tone[n] - tone[n + 1], 0.1));
       });
-      const trust = Math.min(1, (apart - 6) / 14), share = this.edge[key], gain = this.edge.known ? 0.15 : 1;
+      const trust = Math.min(1, (apart - 6) / 14), most = 1.1 + 0.25 * Math.min(1, Math.max(0, (apart - 20) / 20)), share = this.edge.low, gain = this.edge.known ? 0.15 : 1;
       for (let k = 0; k < LIP; k++) {
         const q = Math.min(LIP - 3, Math.max(2, k)), near = [found[q - 1], found[q], found[q + 1]].sort((x, y) => x - y)[1];
-        share[k] += gain * (1 + trust * (Math.min(1.1, Math.max(0.5, near)) - 1) - share[k]);
+        share[k] += gain * (1 + trust * (Math.min(most, Math.max(0.5, near)) - 1) - share[k]);
       }
-    });
+    };
+    searchLower();
     // The mouth line of closed lips: the darkest place between the two lips, not far from the landmarks.
     if (closed > 0.3) {
       const off = new Float32Array(LIP), seen = [];

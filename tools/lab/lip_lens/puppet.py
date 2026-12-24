@@ -1,11 +1,12 @@
 """A moving test face for the lip lens: a still synthetic face turned, tilted and made to open its mouth.
 
-Usage:  python -I tools/lab/lip_lens/puppet.py <face png> <out .mjpeg> [<frames>] [still] [dim] [talk]
+Usage:  python -I tools/lab/lip_lens/puppet.py <face png> <out .mjpeg> [<frames>] [still] [dim] [talk] [up<degrees>]
 Chrome plays the file as its camera (--use-file-for-fake-video-capture). <out>.json holds the true mouth opening and turn per frame.
 "still" keeps the face at rest with camera noise only: whatever then moves in the output is jitter made by the lens.
 "dim" is a badly lit room: a quarter of the light, twice the noise.
 "talk" is a nearly still head that speaks quickly (first 60 frames), then only parts its lips a little (the rest), under a light that pulses
 like a phone camera's exposure; <out>.json then also holds where every lip point truly is.
+"up15" keeps the face still but raised by 15 degrees, as when the phone is held low.
 """
 import json
 import os
@@ -27,7 +28,7 @@ W, H = 720, 1280
 
 
 def render(job):
-    src, out, frames, still, dim, talk, part = job
+    src, out, frames, still, dim, talk, lift, part = job
     img = np.ascontiguousarray(np.asarray(Image.open(src).convert("RGB")))
     det = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=F.MODEL)))
     import mediapipe as mp
@@ -57,6 +58,8 @@ def render(job):
             yaw, pitch, roll = np.radians([5 * np.sin(t), 2 * np.sin(2 * t), 1.5 * np.sin(t + 1)])
             wide = np.linalg.norm(P[61, :2] - P[291, :2])  # speech: four openings a second, then a mouth that opens by a millimetre or two
             gap = wide * (0.20 * max(0.0, np.sin(2 * np.pi * 4 * k / 30)) if k < 60 else 0.03 + 0.03 * np.sin(2 * np.pi * 1.3 * k / 30))
+        if lift:
+            yaw, pitch, roll = np.radians([0, -lift, 0])
         Q = P.copy()
         Q[:, 1] += jaw * gap
         Ry = np.array([[np.cos(yaw), 0, np.sin(yaw)], [0, 1, 0], [-np.sin(yaw), 0, np.cos(yaw)]])
@@ -67,7 +70,7 @@ def render(job):
         q = q3[:, :2] + shift
         A = np.float32(np.column_stack([Rz[:2, :2] * s, shift - Rz[:2, :2] @ c[:2] * s]))
         im = cv2.warpAffine(img, A, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-        if not still:
+        if not still or lift:
             for tri in T[np.argsort(-q3[T][:, :, 2].mean(1))]:
                 if len(hole & set(tri.tolist())) == 3 and gap > 0:
                     continue
@@ -103,9 +106,10 @@ def main():
     src, out = sys.argv[1:3]
     frames = int(sys.argv[3]) if len(sys.argv) > 3 else 150
     still, dim, talk = (n in sys.argv for n in ("still", "dim", "talk"))
+    lift = next((float(a[2:]) for a in sys.argv[3:] if a.startswith("up")), 0)
     parts = [p.tolist() for p in np.array_split(np.arange(frames), 1 if still else 4)]
     with ProcessPoolExecutor(len(parts)) as ex:
-        done = list(ex.map(render, [(src, out, frames, still, dim, talk, p) for p in parts]))
+        done = list(ex.map(render, [(src, out, frames, still, dim, talk, lift, p) for p in parts]))
     with open(out, "wb") as fh:
         for data, _ in done:
             fh.writelines(data)

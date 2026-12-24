@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0 }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -12,6 +12,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   if (filter) Object.assign(e.filter, filter); // e.g. { minCutoff: 99 }: no smoothing
   if (head) Object.assign(e.poise, head);
   const behind = [];
+  if (dump) { // what the search for the lip line gets to see, to try other ways of searching without the page
+    const search = e.findEdge.bind(e), jobs = globalThis.jobs = [];
+    e.findEdge = (job) => { if (job.lines && jobs.length < dump) jobs.push({ lines: job.lines.map((l) => l.map((p) => p.map((v) => +v.toFixed(2)))), closed: +job.closed.toFixed(2), down: job.down, near: job.near, px: btoa(String.fromCharCode(...e.edgeBytes.filter((_, i) => i % 4 < 3))) }); search(job); };
+  }
   if (alone) await trackers[0].setOptions({ runningMode: 'IMAGE' }); // every frame on its own: no memory, so no lag either
   const load = async (k) => createImageBitmap(await (await fetch(`/clip/${k}.jpg`)).blob());
   const kept = globalThis.landmarks ||= {}; // the next runs of one job list with the same tracker reuse the landmarks
@@ -32,8 +36,13 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const b = performance.now();
     kept[k] ??= found && found.slice();
     if (!found) out.missing++;
+    if (found && off && k >= (off.from ?? 0)) for (const [rings, t] of [[e.meta.upper, off.up ?? 1], [e.meta.lower, off.low ?? 1]]) for (let i = 1; i < 10; i++) for (let j = 0; j < 3; j++) { // landmarks that miss the lip line: 0.8 = a fifth of the lip too low
+      const p = rings[j][i] * 3, q = rings[3][i] * 3;
+      for (let c = 0; c < 3; c++) found[p + c] = q === p ? found[p + c] : found[q + c] + (found[p + c] - found[q + c]) * t;
+    }
     if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
+    if (off?.from) (out.recover ||= []).push(+e.marks[e.meta.upper[0][5] * 3 + 1].toFixed(1)); // how fast the line is found again
     if (timing) e.gl.finish();
     if (found && k - from > 8) behind.push([1, 61, 291, 152].reduce((q, i) => q + Math.hypot(e.marks[i * 3] - found[i * 3] * f.width, e.marks[i * 3 + 1] - found[i * 3 + 1] * f.height) / 4, 0)); // drawn against found, pixels
     if (!out.first) out.first = [Math.round(b - a), Math.round(performance.now() - b)]; // first picture: tracker, drawing
@@ -60,7 +69,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
         return { spots: [mean(ui, uo, 0.55), mean(li, lo, 0.55), mean(ui, uo, 0.15), mean(li, lo, 0.12)], grid };
       };
       const drawn = read(canvas), seen = read(f);
-      (out.trace ||= []).push({ k, out: drawn.spots, in: seen.spots, grid: [drawn.grid, seen.grid], marks: found && [0, 13, 14, 17].map((i) => +e.marks[i * 3 + 1].toFixed(2)), closed: +e.closed.toFixed(2), lip: e.lipColor.map((v) => +v.toFixed(3)), skin: e.skin.map((v) => +v.toFixed(3)), calm: +e.shown.up.calm.toFixed(2) });
+      (out.trace ||= []).push({ k, out: drawn.spots, in: seen.spots, grid: [drawn.grid, seen.grid], marks: found && [0, 13, 14, 17].map((i) => +e.marks[i * 3 + 1].toFixed(2)), closed: +e.closed.toFixed(2), lip: e.lipColor.map((v) => +v.toFixed(3)), skin: e.skin.map((v) => +v.toFixed(3)), calm: +e.shown.up.calm.toFixed(2), lines: ['up', 'low', 'line'].map((n) => [3, 5, 7].map((q) => +e.now[n][q].toFixed(3))), light: e.light.map((v) => +v.toFixed(3)) });
     }
     if (pictures.includes(k)) {
       const r = mouth(), g = new OffscreenCanvas(900, 420), c = g.getContext('2d');
@@ -105,8 +114,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const g = e.grow[key], add = 10 * e.shown.on * Math.hypot(g[k * 3], g[k * 3 + 1]);
     return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
   };
+  if (dump) out.jobs = globalThis.jobs;
+  out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.up.push[5]).toFixed(1), calm: [e.shown.up.calm, e.shown.low.calm].map((v) => +v.toFixed(2)) };
-  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => Math.round(v)) };
+  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), line: [...e.edge.line].map((v) => +(10 * v).toFixed(1)).join(' '), gap: +(10 * e.gap).toFixed(1), closed: +e.closed.toFixed(2), sure: [e.edge.upSure, e.edge.lowSure].map((v) => +v.toFixed(1)) };
   if (cells.length) {
     const cols = Math.min(2, cells.length), sheet = new OffscreenCanvas(cols * 910, Math.ceil(cells.length / cols) * 325), c = sheet.getContext('2d');
     cells.forEach((x, i) => c.drawImage(x, (i % cols) * 910, Math.floor(i / cols) * 325));
