@@ -76,7 +76,7 @@ export class Runner {
     return {
       fps: s.length > 5 ? 1000 * (s.length - 1) / (s[s.length - 1] - s[0]) : 0,
       track: this.times.length ? median(this.times) : 0, draw: this.draws.length ? median(this.draws) : 0, delegate: this.delegate, settled: !!this.settled && !this.choosing, tried: this.tried,
-      size: `${this.canvas.width}x${this.canvas.height}`, light: this.engine.light.map((v) => +v.toFixed(2)), skin: this.engine.skin,
+      size: `${this.canvas.width}x${this.canvas.height}`, lip: [this.engine.usual.up[5], this.engine.usual.low[5]].map((v) => +(v * 10).toFixed(1)), light: this.engine.light.map((v) => +v.toFixed(2)), skin: this.engine.skin,
       yaw: head ? head.yaw : 0, face: this.engine.presence > 0.5,
     };
   }

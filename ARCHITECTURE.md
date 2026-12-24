@@ -222,6 +222,7 @@ app.js (page: camera, controls, photo/video) ── VideoFrame ─► worker.js 
 
 - `patch.bin/json` come from `tools/lab/lip_lens/build_patch.py` (canonical face mesh, subdivided; smooth growth and push fields).
 - Texture coordinates are the undisplaced positions, so landmark noise shows only where filler adds volume.
+- A lip style is a target form, not a factor: `growth()` fills the gap between the person's own lip and the form, within what skin can stretch. `findEdge()` corrects the landmark lip line from the picture about twice a second.
 - A new lip shape = one entry in `SHAPES` (engine.js) + a button in index.html + its name in strings.js.
 - Shaders and patch are plain OpenGL ES 3 so the Android app can reuse them.
 

@@ -1,7 +1,7 @@
 // Runs the lip lens page end to end in the installed Chrome with a recorded clip as its camera.
 //
 // Usage:  node tools/lab/lip_lens/run_page.mjs <clip.mjpeg> <out prefix> <steps.json | -> [query]
-// steps: [{ "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
+// steps: [{ "cdp": [method, params] } | { "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
 //         | { "bench": {...see bench.js}, "label": "name" }]
 // LIPS_URL=https://... tests a published copy instead of the local one.
 // Uses its own temporary Chrome profile; the clip stays on this computer.
@@ -84,6 +84,7 @@ try {
       if (!await until('window.lensStats?.face', 25000)) { console.log('no face:', await js("document.getElementById('problem').textContent + ' | ' + JSON.stringify(window.lensStats || null)")); code = 1; await shot('failed'); break; }
       console.log('first face after', Date.now() - t, 'ms');
     }
+    if (s.cdp) await send(...s.cdp);
     if (s.wait) await sleep(s.wait);
     if (s.until) console.log(s.until.slice(0, 60), await until(s.until, s.ms || 5000));
     if (s.set) await js(`lensSet(${JSON.stringify(s.set)})`);

@@ -97,8 +97,8 @@ async function download(tell) {
 }
 
 /** Which processor was faster on this phone last time. */
-const remembered = () => { try { return localStorage.getItem('nice-lips-delegate-1'); } catch { return null; } };
-const remember = (d) => { try { localStorage.setItem('nice-lips-delegate-1', d); } catch { /* private mode */ } };
+const remembered = () => { try { return localStorage.getItem('nice-lips-delegate-2'); } catch { return null; } };
+const remember = (d) => { try { localStorage.setItem('nice-lips-delegate-2', d); } catch { /* private mode */ } };
 
 // ---------------------------------------------------------------- camera
 
@@ -163,19 +163,18 @@ function report(s) {
   if (s.settled && !query.has('delegate') && remembered() !== s.delegate) remember(s.delegate);
   if (query.has('stats')) {
     $('stats').hidden = false;
-    $('stats').textContent = `${s.fps.toFixed(0)} fps  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate}  draw ${s.draw.toFixed(1)} ms\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}`;
+    $('stats').textContent = `${s.fps.toFixed(0)} fps  ${s.size}  ${lens.kind}\ntrack ${s.track.toFixed(1)} ms ${s.delegate}  draw ${s.draw.toFixed(1)} ms\nyaw ${s.yaw.toFixed(0)}  light ${s.light.join(' ')}\nlip ${s.lip.join(' / ')} mm  ${Object.entries(s.tried).map(([k, v]) => `${k} ${v < 1e4 ? v.toFixed(0) : 'x'}`).join('  ')}`;
   }
 }
 
 // ---------------------------------------------------------------- controls
 
-const STRONGEST = 1.3; // 1 = about what the reference edits show for two syringes
 const push = (s) => { Object.assign(settings, s); lens?.set(s); };
 function volume(v) {
   $('volume').style.setProperty('--at', `${v}%`);
   $('level').textContent = v < 4 ? T.none : v < 38 ? T.low : v < 72 ? T.medium : T.high;
   $('volume').setAttribute('aria-valuetext', $('level').textContent);
-  push({ volume: v / 100 * STRONGEST });
+  push({ volume: v / 100 });
 }
 $('volume').addEventListener('input', (e) => volume(+e.target.value));
 volume(60);

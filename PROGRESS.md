@@ -1558,3 +1558,11 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - **Not tested:** any real phone, iPhone/Safari, real smiles and speech, lipstick, a hand in front of the mouth, darker skin.
 - Tools: `tools/lab/lip_lens/` — `build_patch.py` (geometry), `puppet.py` (moving test face), `run_page.mjs` + `bench.js` (page tests in headless Chrome), `fetch_vendor.mjs` (library files, git-ignored on `main`), `simple_lens.py` / `try_photos.py` (still-photo study).
 - Open: owner's phone test (`/lips/?stats` shows speed); then tune strength and colour, and decide on the native Android version with the same shaders.
+
+### Dec 24, evening: owner's phone test, thin lips
+- Owner's phone (Android, Chrome): works, no trouble while the lips move; 16–19 fps, tracking 49–59 ms on the CPU, drawing 1.5 ms. The tracker is the bottleneck.
+- Owner asked whether small lips get a sensible result and proposed a minimum target form instead of one factor for all lips. Done: each style in `SHAPES` is a form (lip heights along the mouth, cm on an average-size face). A thin lip grows towards it, a full one gets the style's least growth, and growth is capped at 62 % of the own height or 3.4 mm.
+- The true lip line is now read from the picture (`findEdge`), because the landmark model draws thin lips 0.3–0.7 mm too full on the synthetic thin face. Where lip and skin look alike it stays with the landmarks.
+- At full volume: thin synthetic lip 4.6 / 5.7 mm (upper / lower) +2.5…3.5 mm; full lip 7.2 / 10.5 mm +1.9…3.1 mm. For scale: a clinical study with 1.6–1.8 mL on average reports about 1.1 mm (upper) and 0.9 mm (lower) more projection at week 8, and one example patient gained 0.7 / 1.1 mm of height (PMC8078114). So "high" goes well beyond one ordinary session; still no syringe amounts in the page.
+- The page declares its dark colours so a browser-forced dark theme no longer recolours the buttons.
+- Open: speed on the phone (`?stats` now also shows the time of both processors on the first visit); real thin-lipped people; the push (forward projection) is not adapted to thin lips.

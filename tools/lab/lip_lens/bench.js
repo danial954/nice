@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -39,6 +39,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
       const keep = e.settings.compare;
       e.set({ compare: true }); e.draw(f, f.width, f.height, found, now + 0.01);
       c.drawImage(canvas, ...r, 0, 0, 450, 315);
+      if (lines) { // yellow: landmark line, green: lip line found in the picture
+        const { x, y, scale: s, at, z } = e.head, q = (p, t) => [0, 1].map((n) => { const v = [0, 1, 2].map((m) => p[m] + (p[m + 3] - p[m]) * t); return ((at[n] + s * (v[0] * x[n] + v[1] * y[n] + v[2] * z[n])) - r[n]) * 450 / r[2]; });
+        [['#fe0', () => 1], ['#0f6', (n) => e.edge[n < 11 ? 'up' : 'low'][n % 11]]].forEach(([ink, t]) => e.toEdge.forEach((p, n) => { const [X, Y] = q(p, t(n)); c.fillStyle = ink; c.fillRect(X - 1.5, Y - 1.5, 3, 3); }));
+      }
       e.set({ compare: keep });
       cells.push(g);
     }
@@ -57,6 +61,14 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     const std = (i) => { const v = shape.map((s) => s[i]), a = v.reduce((x, y) => x + y) / n; return Math.sqrt(v.reduce((x, y) => x + (y - a) ** 2, 0) / n); };
     out.jitter = { frames: n, meanLevels: +(sd.reduce((x, y) => x + y) / sd.length).toFixed(2), p99Levels: +sd[Math.floor(sd.length * 0.99)].toFixed(2), landmarkPx: +(shape[0].reduce((x, _, i) => x + std(i), 0) / shape[0].length).toFixed(2) };
   }
+  // lip heights at the middle and at the bow peaks, and what the lens adds (mm on a face of average size: the canonical head is in cm)
+  const f = e.local, mm = (key, rings, k) => {
+    const o = rings[0][k] * 3, i = rings[3][k] * 3, had = 10 * Math.hypot(f[o] - f[i], f[o + 1] - f[i + 1]);
+    const g = e.grow[key], add = 10 * e.shown.amount * Math.hypot(g[k * 3], g[k * 3 + 1]);
+    return `${had.toFixed(1)} +${add.toFixed(1)} (${Math.round(100 * add / had)}%)`;
+  };
+  out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.push[5]).toFixed(1) };
+  out.edge = { up: [...e.edge.up].map((v) => +v.toFixed(2)).join(' '), low: [...e.edge.low].map((v) => +v.toFixed(2)).join(' '), sure: [e.edge.upSure, e.edge.lowSure].map((v) => Math.round(v)) };
   if (cells.length) {
     const cols = Math.min(2, cells.length), sheet = new OffscreenCanvas(cols * 910, Math.ceil(cells.length / cols) * 325), c = sheet.getContext('2d');
     cells.forEach((x, i) => c.drawImage(x, (i % cols) * 910, Math.floor(i / cols) * 325));
