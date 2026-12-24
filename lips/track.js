@@ -11,9 +11,13 @@ export function createTracker(binary, model, delegate) {
   });
 }
 
+// The library smooths a single face over time and so shows a quickly talking mouth only three quarters open. Its smoothing depends on the time
+// between two pictures: with a clock that runs this much faster nothing of it is left, and the lens' own filter (engine.js) does the work.
+const CLOCK = 1e4;
+
 /** Landmarks of the first face as x, y, z, x, y, z ... (shares of the picture), or null. */
 export function detect(tracker, frame, now) {
-  const face = tracker.detectForVideo(frame, now).faceLandmarks[0];
+  const face = tracker.detectForVideo(frame, now * CLOCK).faceLandmarks[0];
   if (!face) return null;
   const flat = new Float32Array(face.length * 3);
   face.forEach((p, i) => { flat[i * 3] = p.x; flat[i * 3 + 1] = p.y; flat[i * 3 + 2] = p.z; });

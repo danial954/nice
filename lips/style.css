@@ -18,7 +18,7 @@ button { border: 0; background: none; cursor: pointer; touch-action: manipulatio
 .shade { position: absolute; inset: auto 0 0; height: 46%; background: linear-gradient(transparent, #0e0f12d9 78%); opacity: 0; pointer-events: none; }
 .on .shade { opacity: 1; }
 #hint { position: absolute; top: calc(18px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 6px 18px; border-radius: 99px; background: #0e0f12b8; font-size: 15px; }
-#stats { position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 12px; padding: 6px 10px; border-radius: 10px; background: #0e0f12c4; font: 12px/1.6 ui-monospace, monospace; white-space: pre; }
+#stats { position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 12px; padding: 6px 10px; border-radius: 10px; background: #0e0f12c4; font: 11px/1.6 ui-monospace, monospace; white-space: pre-wrap; max-width: calc(100vw - 24px); }
 
 #intro { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; max-width: 520px; margin-inline: auto;
   padding: calc(15vh + env(safe-area-inset-top)) 28px calc(12px + var(--edge)); }
