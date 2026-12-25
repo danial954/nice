@@ -45,11 +45,11 @@ function show(r) {
   running = false;
   video.srcObject.getTracks().forEach((t) => t.stop());
   $('live').hidden = true; $('view').hidden = true; $('result').hidden = false;
-  const rows = [[T.bare, r.bare], ...r.results.map((s) => [`${T.model} ${s.name}`, s]), ...(r.other ? [[`${T.other} ${r.other.name}`, r.other]] : []),
-    [`${T.first} ${r.long.name}`, { ...r.long.start, plan: r.long.plan }], [`${T.late} ${r.long.name}`, { ...r.long.late, plan: r.long.plan }]];
-  const line = (tag, cells) => { const tr = document.createElement('tr'); for (const c of cells) { const e = document.createElement(tag); e.textContent = c; tr.append(e); } return tr; };
-  $('table').replaceChildren(line('th', T.head), ...rows.map(([name, s]) => line('td', [name, s.fps.toFixed(1), s.lag.toFixed(0), s.gap.toFixed(0), s.alone ? s.alone.toFixed(1) : '', s.plan])));
-  $('phone').textContent = `${video.videoWidth}x${video.videoHeight}  ${navigator.userAgent}`;
+  const fill = (id, head, rows) => $(id).replaceChildren(...[head, ...rows].map((cells, i) => { const tr = document.createElement('tr'); for (const c of cells) { const e = document.createElement(i ? 'td' : 'th'); e.textContent = c; tr.append(e); } return tr; }));
+  fill('table', T.ways, r.table.map((w) => [T.way[w.way] + (w.numbers ? ` ${w.numbers}` : ''), ...[0, 1, 2].map((i) => w.ms[i]?.toFixed(1) ?? (w.missing ? T.missing : w.error ? T.broken : ''))]));
+  fill('live-table', T.head, r.live.map((s) => [s.name ? T.model(s.name, fa(s.spread)) : T.bare, s.fps.toFixed(1), s.lag.toFixed(0), s.gap.toFixed(0)]));
+  const errors = r.table.filter((w) => w.error).map((w) => `${w.way}: ${w.error}`).join(' | ');
+  $('phone').textContent = `${r.way} ${r.plan} ${errors} ${video.videoWidth}x${video.videoHeight}  ${navigator.userAgent}`;
   $('copy').onclick = async () => { await navigator.clipboard.writeText(JSON.stringify({ ...r, phone: $('phone').textContent })); $('copy').textContent = T.copied; };
 }
 

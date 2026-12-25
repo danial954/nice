@@ -4,6 +4,7 @@
 // steps: [{ "cdp": [method, params] } | { "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
 //         | { "bench": {...see bench.js}, "label": "name" } | { "clip": "another.mjpeg" }]   the last one is for bench only: many faces in one browser
 // LIPS_URL=https://... tests a published copy instead of the local one; LIPS_WAIT=80000 gives it time to load.
+// LIPS_FLAGS="--enable-unsafe-webgpu": more switches for Chrome.
 // LIPS_PAGE=nose opens another page of pwa/.
 // Uses its own temporary Chrome profile; the clip stays on this computer.
 import { spawn } from 'node:child_process';
@@ -38,7 +39,7 @@ const { port } = server.address();
 
 const profile = mkdtempSync(path.join(tmpdir(), 'lips-'));
 const exe = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/opt/pw-browsers/chromium'].find(existsSync);
-const chrome = spawn(exe, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--ignore-gpu-blocklist',
+const chrome = spawn(exe, ['--headless=new', `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--ignore-gpu-blocklist', ...(process.env.LIPS_FLAGS || '').split(' ').filter(Boolean),
   '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${path.resolve(clip)}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((ok, bad) => {
   let text = '';

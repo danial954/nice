@@ -1,7 +1,7 @@
 // node --test tools/lab/nose_lens/*.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GOOD_FPS, OUTPUT, SIZES, network, pick, places, square, summary, work } from '../../../pwa/nose/plan.js';
+import { OUTPUT, SIZES, cuts, network, places, square, summary, work } from '../../../pwa/nose/plan.js';
 
 test('the shapes of every step fit together', () => {
   for (const size of SIZES) {
@@ -37,6 +37,14 @@ test('every size is clearly more work than the one before', () => {
   for (let i = 1; i < all.length; i++) assert.ok(all[i] > all[i - 1] * 1.5, all.join(' '));
 });
 
+test('the work is spread evenly over the pictures', () => {
+  for (const size of SIZES) for (const n of [1, 2, 3]) {
+    const plan = network(size), at = cuts(plan, n), all = work(plan);
+    assert.equal(at.length, n + 1); assert.equal(at[0], 0); assert.equal(at[n], plan.steps.length);
+    for (let i = 0; i < n; i++) assert.ok(Math.abs(work({ steps: plan.steps.slice(at[i], at[i + 1]), shapes: plan.shapes }) / all - 1 / n) < 0.08);
+  }
+});
+
 test('the work of a tiny network, by hand', () => {
   const plan = { shapes: [{ side: 4, channels: 12 }, { side: 4, channels: 8 }, { side: 2, channels: 8 }], steps: [{ op: 'pw', a: 0, b: null, out: 1 }, { op: 'dw', a: 1, b: null, stride: 2, out: 2 }] };
   assert.equal(work(plan), 16 * 12 * 8 + 4 * 9 * 8);
@@ -58,11 +66,4 @@ test('pictures a second come from the time they really took', () => {
   const s = summary([20, 20, 20, 140], [50, 60, 70]);
   assert.equal(s.fps, 20); assert.equal(s.gap, 140); assert.equal(s.lag, 60);
   assert.equal(summary([], []).fps, 0);
-});
-
-test('the largest network that runs well is taken, else the smallest', () => {
-  const r = (...l) => pick(l.map((fps) => ({ fps })), 30);
-  assert.equal(r(30, 28, GOOD_FPS, 12), 2);
-  assert.equal(r(20, 15, 9, 4), 0);
-  assert.equal(pick([20, 18, 12, 8].map((fps) => ({ fps })), 20), 1); // the lens itself is slow here
 });

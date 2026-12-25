@@ -465,8 +465,9 @@ interface Procedure {
 
 A page of its own that answers one question: how large a network can a phone run live next to the lens? It loads tracker and drawing from
 `pwa/lips/` unchanged and runs an untrained network on every picture (`worker.js` wraps `engine.draw`).
-- `plan.js`: the network as data (U-net of MobileNet blocks, four sizes), its work, its use of textures, the square around the nose, the
-  choice of size. No graphics; tested by `tools/lab/nose_lens/plan.test.mjs`.
+- `plan.js`: the network as data (U-net of MobileNet blocks, four sizes), its work, its use of textures, the square around the nose. No graphics; tested by `tools/lab/nose_lens/plan.test.mjs`.
 - `net.js`: runs such a plan in WebGL2 in the context of the lens, without any library and without copying pictures out of the graphics chip.
+- `net.js` knows three ways to do the same sums (`loop`, `fixed`, `quad`) and can spread one run over several pictures (`cuts()` in `plan.js`); `gpu.js` is
+  a fourth way with WebGPU, only for the comparison.
 - A picture counts when the graphics chip has finished it (fence), not when it was handed over.
 - `tools/lab/nose_lens/check.mjs` compares the network's answer with the same sums done on the processor.
