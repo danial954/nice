@@ -1699,3 +1699,11 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - Checked by eye: five men and women from the front, half-turned and raised, two 3D heads turning from 24 to 53 degrees, all areas and the camera together; the page at 412 x 780, photo and before/after (the close-up now takes in the brows).
 - **Not good yet / not tested:** not on a phone; no glasses and no fringe over the brows (both will bend with the skin); a real blink and raised brows only by numbers; close to the temples the background moves a little at the end of the slider.
 - Published on Dec 25, 2026 with the owner's yes (gh-pages bbad74d); good on the phone (owner: «خوب بود»), next is the upper eyelid.
+
+### Dec 25: upper eyelid (tab «پلک»)
+- Asked for by the owner after the brow lift. Measured results first: the lid seen between lashes and crease grew from 1.2 to 2.1 mm two weeks after surgery (25 people, PMC13049709) and from 2.35 to 4.09 mm with an extra lifting suture (PMC13697022). So the middle of the slider adds 0.9 to 1.7 mm in the natural form; the end is overdone on purpose (1.9 times).
+- Three forms: natural, open («باز», higher along the whole lid) and long («کشیده», highest at the outer corner). Only the natural amount follows the studies; the shapes of all three and the amounts of the other two are judged by eye. No published before/after photographs were looked at.
+- The crease is found in the picture. On clear lids it agrees with the eye; hanging lids are recognised and get made skin with a new crease.
+- By numbers: 12 new tests, 68 in all. Shake 0.02 to 0.03 levels at the end of the slider (still clips: a visible crease, a hanging lid, very weak light). Drawing time on the laptop: no difference that stands out of the noise (6.7 to 7.8 ms with and without). With the lids at 0 the picture is the published one, pixel for pixel (one clip, all other areas on).
+- Checked by eye: nine faces with three forms, two 3D heads turning from 24 to 53 degrees, the page at 412 x 780 and 360 x 640 (seven tabs fit), photo and before/after.
+- **Not good yet / not tested:** not on a phone; no real blink (only two clips in which I drew the lid down over the eye), no glasses, no heavy eye make-up; a crease that is blurred by a weak camera counts as hanging. Not published yet.

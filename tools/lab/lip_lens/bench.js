@@ -1,7 +1,7 @@
 // Runs inside the page (served by run_page.mjs as /bench.js): the lens on numbered frames, one by one, so every run is the same.
 // jitter: landmarks come from the noisy frames but one fixed frame is drawn, so all movement in the output is made by the lens.
 const FPS = 30;
-export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0, area = 'mouth', turn = false, state = false, settle = 15 }) {
+export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictures = [], settings = {}, jitter = false, zoom = 2.6, debug = 0, timing = false, lines = false, lanes = 1, path = false, alone = false, filter = null, truth = null, clock = 1, head = null, off = null, dump = 0, area = 'mouth', turn = false, blink = false, state = false, settle = 15 }) {
   const base = `${location.origin}/lips/`;
   const { Runner } = await import(`${base}runner.js`), { detect } = await import(`${base}track.js`);
   const canvas = new OffscreenCanvas(16, 16), started = performance.now();
@@ -34,6 +34,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
       const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale, xs = [2, 58, 288, 132, 361].map((i) => m[i * 3]);
       return [(Math.min(...xs) + Math.max(...xs)) / 2 - s / 2, m[2 * 3 + 1] - s * 0.17, s, s * 0.7];
     }
+    if (area === 'lid') { // both eyes, 11.5 cm wide on the face
+      const m = e.marks, s = 11.5 * zoom / 2.6 * e.head.scale;
+      return [m[168 * 3] - s / 2, m[168 * 3 + 1] - s * 0.27, s, s * 0.7];
+    }
     if (area === 'brow') { // from the forehead to the nose, 17 cm wide on the face
       const m = e.marks, s = 17 * zoom / 2.6 * e.head.scale;
       return [m[168 * 3] - s / 2, m[168 * 3 + 1] - s * 0.42, s, s * 0.7];
@@ -59,6 +63,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
     if (path) (out.path ||= []).push(found ? [61, 291, 0, 17].flatMap((i) => [found[i * 3] * f.width, found[i * 3 + 1] * f.height]).map((v) => +v.toFixed(2)) : null);
     e.draw(fixed || f, f.width, f.height, found, now);
     if (turn) (out.turn ||= []).push([k, found ? 1 : 0, e.head ? Math.round(e.head.yaw) : null, +e.presence.toFixed(2), +e.here.toFixed(2)]); // picture, face found, how far it is turned, how much of the chin shows
+    if (blink) (out.blink ||= []).push(e.lid.eyes.map((v) => [+(v.open ?? 0).toFixed(2), +(10 * (v.down ?? 0)).toFixed(1), v.known ? +(10 * v.known.crease[18]).toFixed(1) : null]).flat()); // per eye: how far open, mm below its usual place, crease
     if (off?.from) (out.recover ||= []).push(+e.marks[e.meta.upper[0][5] * 3 + 1].toFixed(1)); // how fast the line is found again
     if (timing) e.gl.finish();
     if (found && k - from > 8) behind.push([1, 61, 291, 152].reduce((q, i) => q + Math.hypot(e.marks[i * 3] - found[i * 3] * f.width, e.marks[i * 3 + 1] - found[i * 3 + 1] * f.height) / 4, 0)); // drawn against found, pixels
@@ -135,6 +140,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   out.chin = { height: +e.chin.height.toFixed(2), ...wish(e.chin) };
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (e.jaw) out.jaw = wish(e.jaw);
+  if (e.lid) out.lid = { on: +e.lid.on.toFixed(2), eyes: e.lid.eyes.map((v) => ({ show: +v.show.toFixed(2), open: +(v.open ?? 0).toFixed(2), down: +(10 * (v.down ?? 0)).toFixed(1), crease: v.known && [7, 13, 18, 23, 28].map((k) => +(10 * v.known.crease[k]).toFixed(1)), lash: v.known && [7, 18, 28].map((k) => +(10 * v.known.lash[k]).toFixed(1)), seen: v.known && [7, 18, 28].map((k) => +v.known.seen[k].toFixed(2)) })) }; // mm
   if (e.brow) out.brow = { form: e.brow.form, ...wish(e.brow) };
   if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, light: e.light, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
   if (dump) out.jobs = globalThis.jobs;
