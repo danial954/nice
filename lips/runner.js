@@ -68,7 +68,7 @@ export class Runner {
       fps: s.length > 5 ? 1000 * (s.length - 1) / (s[s.length - 1] - s[0]) : 0,
       track: this.times.length ? median(this.times) : 0, draw: this.draws.length ? median(this.draws) : 0, delegate: this.delegate, settled: !!this.settled && !this.choosing, tried: this.tried, lanes: 1, plan: `${this.delegate}1`,
       ...this.engine.report(),
-      yaw: head ? head.yaw : 0, face: this.engine.presence > 0.5, noHollow: this.engine.noHollow,
+      yaw: head ? head.yaw : 0, face: this.engine.presence > 0.5, noHollow: this.engine.noHollow, noFold: this.engine.noFold,
     };
   }
 }

@@ -117,8 +117,8 @@ const MOST = 0.9; // shade (log) one place can have
 // a slope of 1.2 times its depth per cm, a very tight one 3, an edge as the lens sees it 4 to 6. DARK: from here on (log) the edges are looked at. BLACK: no hollow is as dark.
 const DARK = [0.2, 0.32], EDGE = [3.6, 4.8], BLACK = [0.8, 1.05];
 /** How sure it is that the deepest place of a column is skin; `line`: cover() of the column. */
-function skinShade(column, line) {
-  const n = column.length, cm = (H1 - H0) / n;
+function skinShade(column, line, high) {
+  const n = column.length, cm = high / n;
   let at = 0, from = 0, to = n - 1, slope = 0;
   for (let r = 1; r < n; r++) if (line[r] - column[r] > line[at] - column[at]) at = r;
   const deep = line[at] - column[at];
@@ -130,9 +130,9 @@ function skinShade(column, line) {
 }
 
 /** One more flat picture of a side into the mean of the last few. The mean is taken here and not of what is found: the grain of a dim camera looks like shade. */
-export function settle(mean, px) {
+export function settle(mean, px, share = 0.25) {
   if (!mean) return Float32Array.from(px);
-  for (let i = 0; i < px.length; i++) mean[i] += 0.25 * (px[i] - mean[i]);
+  for (let i = 0; i < px.length; i++) mean[i] += share * (px[i] - mean[i]);
   return mean;
 }
 
@@ -141,15 +141,29 @@ export function settle(mean, px) {
 const TINT = [0.7, 1.1, 1.4], RANGE = [[0.55, 1.15], [0.9, 1.2], [0.8, 1.5]], ENOUGH = 0.15;
 const SHARE = [0.42, 0.33, 0.25]; // of each colour in the brightness of skin: the tint must change the colour of the light, not how much there is
 
-/** From the flat picture of one side (`px`: PATCH pixels, RGBA, rows down from the lid): `map`, how much darker the skin is than without the hollow (log), at the NET places, `tint`, the share each colour has in it, and `skin`: how much of it is skin, 0 behind glasses. */
-export function findHollow(px) {
+// Hair is no shade either. Skin in the shade gets redder, so blue loses more than red; black hair on skin takes more from red.
+const HAIR = [0.68, 0.86]; // loss of red against loss of blue: skin up to here, hair from there on
+/** How sure it is that what is dark in a column (`one(k, r)`: log of a colour) is not hair. */
+function bareShade(column, line, one) {
+  const loss = [0, 0], n = column.length;
+  for (let r = 1, a = 0; r < n; r++) if (line[r] - column[r] < 1e-6) {
+    for (let q = a + 1; q < r; q++) [0, 2].forEach((k, i) => { loss[i] += one(k, a) + (one(k, r) - one(k, a)) * (q - a) / (r - a) - one(k, q); });
+    a = r;
+  }
+  return 1 - step(...HAIR, Math.max(0, loss[0]) / Math.max(1e-3, loss[1]));
+}
+
+const UNDER_EYE = { high: H1 - H0, ends: (c) => { const t = T0 + (T1 - T0) * c; return step(T0, 0.02, t) * (1 - step(0.86, T1, t)); }, hair: false };
+
+/** `area`: height of the flat picture (cm), how much counts along it (0…1), and whether hair may lie in it. From the flat picture of one side (`px`: PATCH pixels, RGBA, rows down from the lid): `map`, how much darker the skin is than without the hollow (log), at the NET places, `tint`, the share each colour has in it, and `skin`: how much of it is skin, 0 behind glasses. */
+export function findHollow(px, area = UNDER_EYE) {
   const [W, N] = PATCH, [C, R] = NET, v = new Float32Array(W * N), column = new Float32Array(N), own = TINT.map((k) => k * ENOUGH);
   for (let i = 0; i < W * N; i++) v[i] = Math.log((px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3 + 8);
   blur(blur(v, W, 1, 1.2), W, W, 1.2);
   const lines = [], sure = [];
   for (let c = 0; c < W; c++) {
     for (let r = 0; r < N; r++) column[r] = v[r * W + c];
-    sure.push(skinShade(column, lines[c] = cover(column)));
+    sure.push(skinShade(column, lines[c] = cover(column), area.high) * (area.hair ? bareShade(column, lines[c], (k, r) => Math.log(px[(r * W + c) * 4 + k] + 8)) : 1));
   }
   for (let c = 0; c < W; c++) {
     for (let r = 0; r < N; r++) column[r] = v[r * W + c];
@@ -166,7 +180,7 @@ export function findHollow(px) {
   blur(v, W, 1, 1.6); // neighbours agree, or the light would come in stripes
   const out = new Float32Array(C * R);
   for (let c = 0; c < C; c++) {
-    const t = T0 + (T1 - T0) * c / (C - 1), side = step(T0, 0.02, t) * (1 - step(0.86, T1, t)), q = clamp(c * W / (C - 1) - 0.5, 0, W - 1), a = Math.min(W - 2, Math.floor(q));
+    const side = area.ends(c / (C - 1)), q = clamp(c * W / (C - 1) - 0.5, 0, W - 1), a = Math.min(W - 2, Math.floor(q));
     for (let r = 0; r < R; r++) {
       const p = clamp(r * N / (R - 1) - 0.5, 0, N - 1), b = Math.min(N - 2, Math.floor(p)), row = (j) => v[j * W + a] + (v[j * W + a + 1] - v[j * W + a]) * (q - a);
       out[r * C + c] = side * Math.min(1, r / 1.5, (R - 1 - r) / 2) * (row(b) + (row(b + 1) - row(b)) * (p - b)); // nothing at the rim of the patch

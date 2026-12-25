@@ -150,7 +150,7 @@ export class Lanes {
     return {
       fps: this.fps, camera: this.camera, track: times.length ? median(times) : 0, draw: this.draws.length ? median(this.draws) : 0, delegate: use[0]?.delegate, lanes: use.length, late: this.late,
       settled: !!this.settled && !this.busy, plan: `${use[0]?.delegate}${use.length}`, tried: this.tried, gap: this.gap, lag: this.waits.length ? median(this.waits) : 0, ...e.report(),
-      yaw: head ? head.yaw : 0, face: e.presence > 0.5, noHollow: e.noHollow,
+      yaw: head ? head.yaw : 0, face: e.presence > 0.5, noHollow: e.noHollow, noFold: e.noFold,
     };
   }
 }
