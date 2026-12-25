@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BROW_SITES, browForm, browShares, browSeen, browSites, browWish } from '../../../pwa/lips/brow.js';
+import { BUCCAL_SITES } from '../../../pwa/lips/buccal.js';
 import { CHEEK_SITES, NOSE_ROWS, cheekSites, cheekWish } from '../../../pwa/lips/cheek.js';
 import { CHIN_SITES } from '../../../pwa/lips/chin.js';
 import { JAW_SITES, jawSeen } from '../../../pwa/lips/jaw.js';
@@ -89,7 +90,7 @@ test('the picture is never folded over, alone or with cheeks and brows, all at t
 
 test('the skin shader fits into the uniforms every phone must have (224 vectors)', () => {
   const code = readFileSync(new URL('../../../pwa/lips/engine.js', import.meta.url), 'utf8'), text = (name) => code.split(`const ${name} = \``)[1].split('`;')[0];
-  const LIT = CHIN_SITES + CHEEK_SITES + JAW_SITES + SLIM_SITES + TEMPLE_SITES, size = { LIT, SITES: LIT + BROW_SITES, NOSE_ROWS };
+  const LIT = CHIN_SITES + CHEEK_SITES + JAW_SITES + SLIM_SITES + BUCCAL_SITES + TEMPLE_SITES, size = { LIT, SITES: LIT + BROW_SITES, NOSE_ROWS };
   let sum = 0;
   for (const [, type, names] of (text('SKIN_FS') + text('SITES_GLSL')).matchAll(/^uniform (?:highp )?(\w+) ([^;]+);/gm)) for (const name of names.split(',')) {
     const many = name.match(/\[(?:\$\{(\w+)\}|(\d+))\]/), n = many ? +(many[2] || size[many[1]]) : 1;

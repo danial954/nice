@@ -1749,12 +1749,23 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 11 new tests, 102 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, all other areas on). Shake at most 0.04 levels (99 % of the picture below 0.9), the same in weak light. Drawing on the laptop 1 to 2 ms more than 10.5.
 - Checked by eye: eight faces, two 3D heads turning, a talking face, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - **Not good yet / not tested:** not on a phone; from the front the lens shows a little less than the filled head (about 1 against 1.5 to 2.2 mm at the very edge); more would push the tail of the brow and the outline along; the lower side of the filled place gets a little darker than on the filled head; at the end of the slider the outer corner of a pair of glasses is pushed out a little; nobody with really hollow temples among the test faces.
-- Published on Dec 25 after the owner's yes (gh-pages ec9c821) and `main` pushed. The eight files online are the same as here, byte for byte; the live page was used at 412 x 780 and 360 x 640. Waits for the owner's test on the phone.
+- Published on Dec 25 after the owner's yes (gh-pages ec9c821) and `main` pushed. The eight files online are the same as here, byte for byte; the live page was used at 412 x 780 and 360 x 640. Good on the owner's phone (Dec 25).
+
+### Dec 25: cheek fat (second slider «لاغری» in the tab «گونه»)
+- Chosen by the owner from the list, after the temples were good on the phone.
+- Measured results first: 3.1 mL less a side by ultrasound with 2.7 mL taken out (Sezgin 2019; abstract only), 4.4 to 4.6 mL less a side on 3D photographs after twelve months (30 people, PMC9214555). A second paper by the same author (61 people, PMC11140519) counts 10 to 15 mL a side in the lower half of the face, far more than the 1.6 g taken out: not used. A preprint (17 people, rs-9724827) finds half of the face 2.95 % narrower at the angle of the jaw and 1.76 % below the cheekbone, but several people got wider: a direction, not a target.
+- **No before/after photographs were seen:** the publisher's server refused the figures. The form comes from the volumes and from where the surgeons take the fat, not from pictures.
+- The middle of the slider takes 4.0 cc a side, 3.4 mm at the deepest place; the end 7.8 cc, overdone on purpose. Everybody gets the same. The corners of the mouth, the cheekbones and the ears move less than 0.2 mm.
+- Checked against a known answer: two 3D heads lost 3.5 cc a side in 3D, and the lens was compared with them from 0 to 60 degrees. The form of that loss is my assumption (a smooth bell in front of the chewing muscle). The first version was hardly better than doing nothing (0.23 against 0.25 mm): too much from the front, and it moved the far cheek, which hardly moves in truth. Fitted: 0.10 mm; the brightness is wrong by 1.44 levels against 2.20 when nothing is done.
+- With jaw and cheekbones at the end of their sliders too, the outline got a waist beside the mouth. Now a slimmer jaw takes up to a quarter off this one, and next to overdone neighbours nothing is overdone here (`buccalWish()`).
+- By numbers: 9 new tests, 111 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, other areas on). Shake at most 0.03 levels (99 % of the picture below 0.5). Drawing time unchanged. The skin shader needs 205 of 224 numbers: room for three more places.
+- Checked by eye: nine faces (beard, weak light, turned both ways), a 3D head turning, a talking face, all areas together, the page at 412 x 780 and 360 x 640, photo and before/after.
+- **Not good yet / not tested:** not on a phone; no really full cheeks among the test faces; from the front the middle of the slider is subtle on a narrow face (about 0.5 mm a side at the jaw).
+- Not published: waits for the owner's yes.
 
 ### Where the lens stands (end of Dec 25), for the next session
-- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the temples, published on Dec 25 and not tested there yet: ask the owner first, above all whether the change shows enough from the front.
+- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), except the cheek fat: built, not published yet.
 - The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
-  - fits the way the lens works: cheek fat (like cheeks and jaw, with volume);
   - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
   - needs a decision: lines of forehead, frown and eyes after botulinum (against the rule that skin is never smoothed); whiter teeth (load not measured);
   - not for the lens: ears, hair transplant (photo and AI instead); face lift is hard and shows little on young faces.

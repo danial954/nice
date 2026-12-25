@@ -145,6 +145,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (e.jaw) out.jaw = wish(e.jaw);
   if (e.slim) out.slim = { have: +(1 / e.cheek.width).toFixed(3), ...wish(e.slim) };
+  if (e.buccal) out.buccal = wish(e.buccal);
   if (e.temple) out.temple = wish(e.temple);
   if (e.lid) out.lid = { on: +e.lid.on.toFixed(2), eyes: e.lid.eyes.map((v) => ({ show: +v.show.toFixed(2), open: +(v.open ?? 0).toFixed(2), down: +(10 * (v.down ?? 0)).toFixed(1), crease: v.known && [7, 13, 18, 23, 28].map((k) => +(10 * v.known.crease[k]).toFixed(1)), lash: v.known && [7, 18, 28].map((k) => +(10 * v.known.lash[k]).toFixed(1)), seen: v.known && [7, 18, 28].map((k) => +v.known.seen[k].toFixed(2)) })) }; // mm
   if (e.hollow) out.hollow = { fill: +e.hollow.fill.toFixed(2), eyes: e.hollow.eyes.map((v) => ({ tint: v.tint?.map((q) => +q.toFixed(2)), show: +v.show.toFixed(2), most: v.known && +Math.max(...v.known).toFixed(3), mean: v.known && +(v.known.reduce((a, b) => a + b, 0) / v.known.length).toFixed(3), where: v.known && ((k) => [k % 27, Math.floor(k / 27)])(v.known.indexOf(Math.max(...v.known))) })) };
