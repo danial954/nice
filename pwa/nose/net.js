@@ -146,12 +146,22 @@ export function stepWeights(step, shapes, next) {
   const inputs = shapes[step.a].channels, per = step.op === 'pw' ? inputs + 1 : 10, scale = step.op === 'pw' ? 2 / Math.sqrt(inputs) : 0.6;
   return { per, values: new Float32Array(shapes[step.out].channels / 4 * per * 4).map(() => next() * scale) };
 }
+/** Trained weights (one list, written by export() of tools/lab/nose_lens/model.py), step after step in the same order. */
+export function trainedWeights(all) {
+  let at = 0;
+  return (step, shapes) => {
+    const per = step.op === 'pw' ? shapes[step.a].channels + 1 : 10, from = at;
+    at += shapes[step.out].channels * per;
+    if (at > all.length) throw new Error('weights of another size');
+    return { per, values: all.subarray(from, at) };
+  };
+}
 
 export class Net {
-  /** spread: over how many pictures one run is spread. */
-  constructor(gl, size, { way = 'quad', spread = 1, seed = 1 } = {}) {
+  /** spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
+  constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null } = {}) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('half float');
-    const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
+    const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), take = weights ? trainedWeights(weights) : (s, shapes) => stepWeights(s, shapes, next), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
     Object.assign(this, { gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
     this.slots = slots.map(({ side, channels }) => (quad ? this.target(side * channels / 8, side / 2, 4) : this.target(side * channels / 4, side)));
     const chunks = [];
@@ -159,7 +169,7 @@ export class Net {
     this.steps = plan.steps.map((s) => {
       const from = plan.shapes[s.a], to = plan.shapes[s.out], tiles = to.channels / 4, step = { ...s, side: quad ? to.side / 2 : to.side, tiles, draws: [] };
       if (s.op === 'up') { step.program = program(gl, VS, quad ? UP_QUAD_FS : UP_FS); step.draws.push({ first: 0, count: tiles }); return step; }
-      const { per, values } = stepWeights(s, plan.shapes, next), group = way === 'loop' ? Math.min(tiles, Math.floor(WINDOW / per)) : 1;
+      const { per, values } = take(s, plan.shapes), group = way === 'loop' ? Math.min(tiles, Math.floor(WINDOW / per)) : 1;
       step.program = program(gl, VS, s.op === 'pw' ? pwFS(way, from.channels / 4, group, s.b !== null, s.last) : quad ? dwQuadFS(s.stride) : dwFS(way, group));
       step.bytes = group * per * VEC4;
       for (let first = 0; first < tiles; first += group) {
