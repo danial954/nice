@@ -1736,12 +1736,25 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
   - Tried on a test face with a very deep hollow and with black and brown glasses drawn into it: the hollow gets lighter in proportion, both rims stay as they are (the published version makes the brown one lighter). With glasses the page now asks to take them off; before, it said there was no hollow.
   - 14 tests for the hollow, 91 in all. Shake 0.03 / 0.04 levels on the very deep hollow, off = the published picture, turning heads and all areas together clean.
   - Not good yet: a very thin, pale rim can still get a little lighter; a shadow with a sharp edge (hard sun) is taken for glasses when it is dark; no real glasses tried.
-  - Published on Dec 25 after the owner's yes (gh-pages 8874fa5) and `main` pushed. The four files online are the same as here, byte for byte; the live page was used with the deep hollow and with the drawn glasses. Waits for the owner's test on the phone.
+  - Published on Dec 25 after the owner's yes (gh-pages 8874fa5) and `main` pushed. The four files online are the same as here, byte for byte; the live page was used with the deep hollow and with the drawn glasses. Good on the owner's phone (Dec 25).
+
+### Dec 25: temples (second slider «شقیقه» in the tab «ابرو»)
+- Chosen by the owner from the list, after the last change to the hollow under the eye was good on the phone.
+- Measured results first: 1 mL a side leaves 0.86 mL more by a 3D scanner after three months, 3.0 mm thick, the hollow goes from 4.3 to 0.7 mm (PMC11392494); 1.8 mL a side (median) leaves 1.1 cc after a month (pivotal trial of VYC-20L, PMC12184970), and on its photographs the skin beside the eye reaches 1 to 3 mm further out. As fat 5.5 to 5.9 mL a side are injected (PMC9428844).
+- The middle of the slider gives 0.92 cc a side, 2.8 mm at the deepest place; the end 2.2 cc, overdone on purpose. From the front the face gets 0.8 to 1.1 mm wider beside the eyes, each side; 1.5 mm and more at the end.
+- Everybody gets the same: the tracker does not see a hollow temple (one of 4.3 mm moved its points by 0.2 mm from the front).
+- Checked against a known answer: two 3D heads got a hollow of 4.3 mm where the papers draw it, then a filling of 2.9 mm, and the lens on the hollow head was compared with the filled head from 0 to 60 degrees. The first version was worse than doing nothing (it pushed out the outline of the head and the tail of the brow, and lay 1.5 cm too far back). Place, form, lean of the skin and when the far side lets go were then fitted to these heads: the displacement is wrong by 0.12 to 0.20 mm on the near temple instead of 0.41 to 0.54 mm when nothing is done; the smooth light by 1.9 levels instead of 2.6.
+- Skin of the temple runs backwards, so its place in the picture leans (`templeTilt()`), which no other area needs.
+- A new test counts the numbers the skin shader hands to the graphics chip: 232 of the 224 every phone must have room for. Two of them now share one place: 195. Each new place costs five, so there is room for five more.
+- By numbers: 11 new tests, 102 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, all other areas on). Shake at most 0.04 levels (99 % of the picture below 0.9), the same in weak light. Drawing on the laptop 1 to 2 ms more than 10.5.
+- Checked by eye: eight faces, two 3D heads turning, a talking face, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
+- **Not good yet / not tested:** not on a phone; from the front the lens shows a little less than the filled head (about 1 against 1.5 to 2.2 mm at the very edge); more would push the tail of the brow and the outline along; the lower side of the filled place gets a little darker than on the filled head; at the end of the slider the outer corner of a pair of glasses is pushed out a little; nobody with really hollow temples among the test faces.
+- Built and committed, not published yet: waits for the owner's yes.
 
 ### Where the lens stands (end of Dec 25), for the next session
-- Seven tabs: lips, lipstick, brows, lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the last change to the hollow, which is not tested there yet: ask the owner first.
+- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the temples, which are not published yet (Dec 25).
 - The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
-  - fits the way the lens works: temples, cheek fat (like cheeks and jaw, with volume);
+  - fits the way the lens works: cheek fat (like cheeks and jaw, with volume);
   - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
   - needs a decision: lines of forehead, frown and eyes after botulinum (against the rule that skin is never smoothed); whiter teeth (load not measured);
   - not for the lens: ears, hair transplant (photo and AI instead); face lift is hard and shows little on young faces.

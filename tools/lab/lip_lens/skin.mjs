@@ -1,4 +1,4 @@
-// The lens' skin patch on the canonical face, for the checks and tests of chin.js, cheek.js and jaw.js.
+// The lens' skin patch on the canonical face, for the checks and tests of chin.js, cheek.js, jaw.js, slim.js and temple.js.
 import { readFileSync } from 'node:fs';
 import { sitesShift } from '../../../pwa/lips/sites.js';
 
@@ -6,15 +6,15 @@ const web = new URL('../../../pwa/lips/', import.meta.url);
 export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => a.map((v, q) => v - b[q]);
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** part: 'chin', 'cheeks' or 'all'. */
+/** part: 'chin', 'cheeks', 'all' (both), or 'temples' (the whole patch). */
 export function canonicalSkin(part = 'all') {
   const meta = JSON.parse(readFileSync(new URL('patch.json', web), 'utf8')), raw = readFileSync(new URL('patch.bin', web)), bin = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
-  const pad = (x) => x + (-x & 3), { vertices: n, triangles: t, floats: f, chin } = meta.skin;
+  const pad = (x) => x + (-x & 3), { vertices: n, triangles: t, floats: f, chin, temple } = meta.skin;
   const from = pad(meta.vertices * meta.floats * 4) + pad(meta.vertices * 6) + pad(meta.triangles * 6), rows = new Float32Array(bin, from, n * f);
   const idx = new Uint16Array(bin, from + n * f * 4, n * 3), tris = new Uint16Array(bin, from + n * f * 4 + pad(n * 6), t * 3), c = meta.canonical;
   const X = Array.from({ length: n }, (_, k) => [0, 1, 2].map((q) => rows[k * f + 3 + q] + [0, 1, 2].reduce((s, j) => s + rows[k * f + j] * c[idx[k * 3 + j] * 3 + q], 0)));
   const T = Array.from({ length: t }, (_, k) => [...tris.subarray(k * 3, k * 3 + 3)]);
-  return { X, N: Array.from({ length: n }, (_, k) => [...rows.subarray(k * f + 6, k * f + 9)]), T: part === 'chin' ? T.slice(0, chin) : part === 'cheeks' ? T.slice(chin) : T, marks: c };
+  return { X, N: Array.from({ length: n }, (_, k) => [...rows.subarray(k * f + 6, k * f + 9)]), T: part === 'chin' ? T.slice(0, chin) : part === 'cheeks' ? T.slice(chin, temple) : part === 'temples' ? T : T.slice(0, temple), marks: c };
 }
 
 /** Added volume of the patch (cc); of one side only when `side` is given. D: the shift of every vertex. */

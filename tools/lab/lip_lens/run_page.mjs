@@ -2,7 +2,7 @@
 //
 // Usage:  node tools/lab/lip_lens/run_page.mjs <clip.mjpeg> <out prefix> <steps.json | -> [query]
 // steps: [{ "cdp": [method, params] } | { "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
-//         | { "bench": {...see bench.js}, "label": "name" }]
+//         | { "bench": {...see bench.js}, "label": "name" } | { "clip": "another.mjpeg" }]   the last one is for bench only: many faces in one browser
 // LIPS_URL=https://... tests a published copy instead of the local one; LIPS_WAIT=80000 gives it time to load.
 // Uses its own temporary Chrome profile; the clip stays on this computer.
 import { spawn } from 'node:child_process';
@@ -16,12 +16,16 @@ const patience = Number(process.env.LIPS_WAIT || 25000); // ms until the first f
 const [clip, prefix, stepsFile = '-', query = 'stats'] = process.argv.slice(2);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../pwa');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.ttf': 'font/ttf' };
-const raw = readFileSync(clip), frames = [];
-for (let i = raw.indexOf(Buffer.from([0xff, 0xd8, 0xff])); i >= 0;) { const n = raw.indexOf(Buffer.from([0xff, 0xd8, 0xff]), i + 3); frames.push(raw.subarray(i, n < 0 ? raw.length : n)); i = n; }
+const cut = (file) => {
+  const raw = readFileSync(file), all = [];
+  for (let i = raw.indexOf(Buffer.from([0xff, 0xd8, 0xff])); i >= 0;) { const n = raw.indexOf(Buffer.from([0xff, 0xd8, 0xff]), i + 3); all.push(raw.subarray(i, n < 0 ? raw.length : n)); i = n; }
+  return all;
+};
+let frames = cut(clip);
 const bench = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bench.js');
 const server = http.createServer((q, r) => {
   const one = /^\/clip\/(\d+)\.jpg$/.exec(q.url);
-  if (one) { r.writeHead(200, { 'content-type': 'image/jpeg' }).end(frames[one[1] % frames.length]); return; }
+  if (one) { r.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' }).end(frames[one[1] % frames.length]); return; }
   if (q.url === '/bench.js') { r.writeHead(200, { 'content-type': 'text/javascript' }).end(readFileSync(bench)); return; }
   const f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
   if (!f.startsWith(root) || !existsSync(f) || statSync(f).isDirectory()) { r.writeHead(404).end(); return; }
@@ -86,6 +90,7 @@ try {
       console.log('first face after', Date.now() - t, 'ms');
     }
     if (s.cdp) await send(...s.cdp);
+    if (s.clip) { frames = cut(s.clip); await js('globalThis.landmarks = {}'); }
     if (s.wait) await sleep(s.wait);
     if (s.until) console.log(s.until.slice(0, 60), await until(s.until, s.ms || 5000));
     if (s.set) await js(`lensSet(${JSON.stringify(s.set)})`);

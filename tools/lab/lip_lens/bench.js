@@ -34,6 +34,10 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
       const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale, xs = [2, 58, 288, 132, 361].map((i) => m[i * 3]);
       return [(Math.min(...xs) + Math.max(...xs)) / 2 - s / 2, m[2 * 3 + 1] - s * 0.17, s, s * 0.7];
     }
+    if (area === 'temple') { // from the forehead to the cheeks, 19 cm wide on the face, both temples in it
+      const m = e.marks, s = 19 * zoom / 2.6 * e.head.scale, xs = [168, 127, 356].map((i) => m[i * 3]);
+      return [(Math.min(...xs) + Math.max(...xs)) / 2 - s / 2, m[168 * 3 + 1] - s * 0.4, s, s * 0.7];
+    }
     if (area === 'lid') { // both eyes, 11.5 cm wide on the face
       const m = e.marks, s = 11.5 * zoom / 2.6 * e.head.scale;
       return [m[168 * 3] - s / 2, m[168 * 3 + 1] - s * 0.27, s, s * 0.7];
@@ -141,6 +145,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (e.jaw) out.jaw = wish(e.jaw);
   if (e.slim) out.slim = { have: +(1 / e.cheek.width).toFixed(3), ...wish(e.slim) };
+  if (e.temple) out.temple = wish(e.temple);
   if (e.lid) out.lid = { on: +e.lid.on.toFixed(2), eyes: e.lid.eyes.map((v) => ({ show: +v.show.toFixed(2), open: +(v.open ?? 0).toFixed(2), down: +(10 * (v.down ?? 0)).toFixed(1), crease: v.known && [7, 13, 18, 23, 28].map((k) => +(10 * v.known.crease[k]).toFixed(1)), lash: v.known && [7, 18, 28].map((k) => +(10 * v.known.lash[k]).toFixed(1)), seen: v.known && [7, 18, 28].map((k) => +v.known.seen[k].toFixed(2)) })) }; // mm
   if (e.hollow) out.hollow = { fill: +e.hollow.fill.toFixed(2), eyes: e.hollow.eyes.map((v) => ({ tint: v.tint?.map((q) => +q.toFixed(2)), show: +v.show.toFixed(2), most: v.known && +Math.max(...v.known).toFixed(3), mean: v.known && +(v.known.reduce((a, b) => a + b, 0) / v.known.length).toFixed(3), where: v.known && ((k) => [k % 27, Math.floor(k / 27)])(v.known.indexOf(Math.max(...v.known))) })) };
   if (e.brow) out.brow = { form: e.brow.form, ...wish(e.brow) };

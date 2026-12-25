@@ -10,7 +10,7 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', slim: 0, brow: 0, browShape: 'natural', lid: 0, lidShape: 'natural', hollow: 0, compare: false, mirror: true, camera: true, stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', slim: 0, temple: 0, brow: 0, browShape: 'natural', lid: 0, lidShape: 'natural', hollow: 0, compare: false, mirror: true, camera: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
   arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', advice = '', adviceEnds = 0;
@@ -160,7 +160,7 @@ function pause() { running = false; video.pause(); wake?.release(); wake = null;
 
 function report(s) {
   const now = performance.now(), luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
-  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && Math.max(settings.chin, settings.cheek, settings.jaw, settings.slim, settings.brow) < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? advice : '';
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && Math.max(settings.chin, settings.cheek, settings.jaw, settings.slim, settings.temple, settings.brow) < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? advice : '';
   if (text !== hintText) { hintText = text; hintSince = now; }
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;
@@ -228,9 +228,12 @@ const parts = { // the page starts with the person's own brows, lids, cheeks, ch
   chin: (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v / 100 }); },
   jaw: (v) => { level($('volumeJaw'), $('levelJaw'), v); push({ jaw: v / 100 }); },
   slim: (v) => { level($('volumeSlim'), $('levelSlim'), v); push({ slim: v / 100 }); }, // in the panel of the jaw, starts at nothing
+  temple: (v) => { level($('volumeTemple'), $('levelTemple'), v); push({ temple: v / 100 }); }, // in the panel of the brows, starts at nothing
   hollow: (v) => { level($('volumeHollow'), $('levelHollow'), v); push({ hollow: v / 100 }); }, // in the panel of the lids, starts at nothing
 }, opened = new Set();
 $('volumeBrow').addEventListener('input', (e) => parts.brow(+e.target.value));
+$('volumeTemple').addEventListener('input', (e) => parts.temple(+e.target.value));
+$('volumeTemple').addEventListener('change', (e) => { if (+e.target.value > 0 && !opened.has(parts.temple)) { opened.add(parts.temple); advise(T.turnToSee); } });
 $('volumeLid').addEventListener('input', (e) => parts.lid(+e.target.value));
 $('volumeHollow').addEventListener('input', (e) => parts.hollow(+e.target.value));
 $('volumeHollow').addEventListener('change', (e) => { const why = window.lensStats?.noHollow; if (+e.target.value > 0 && why) advise(T[why]); });
@@ -292,8 +295,8 @@ const url = (b) => { const u = URL.createObjectURL(b); urls.push(u); return u; }
 async function beforeAfter({ before, clean, mouth }) {
   const [a, b] = await Promise.all([before, clean].map((x) => createImageBitmap(x)));
   // Close-up from nose to chin (to the neck when the chin or the jaw is changed, from the eyes down with the cheeks): the change is easy to see and the
-  // person is hard to recognise. Brows, lids and the skin under the eyes need the forehead too.
-  const jaw = Math.max(settings.jaw, settings.slim) >= 0.04, whole = jaw || settings.chin >= 0.04, cheeks = settings.cheek >= 0.04, brows = mouth && Math.max(settings.brow, settings.lid, settings.hollow) >= 0.04;
+  // person is hard to recognise. Brows, temples, lids and the skin under the eyes need the forehead too.
+  const jaw = Math.max(settings.jaw, settings.slim) >= 0.04, whole = jaw || settings.chin >= 0.04, cheeks = settings.cheek >= 0.04, brows = mouth && Math.max(settings.brow, settings.temple, settings.lid, settings.hollow) >= 0.04;
   let w = Math.min(a.width, mouth ? mouth.width * (cheeks || jaw || brows ? 3.7 : whole ? 3.1 : 2.3) : a.width), h = Math.min(a.height, w * (cheeks && whole ? 0.95 : 0.72));
   let middle = !mouth ? a.height / 2 : cheeks ? (whole ? (mouth.cheek + mouth.chin) / 2 : mouth.cheek + h * 0.12) : whole ? (mouth.y + mouth.chin) / 2 : mouth.y;
   if (brows) {
