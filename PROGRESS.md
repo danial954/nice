@@ -1784,3 +1784,15 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
   - not for the lens: ears, hair transplant (photo and AI instead); face lift is hard and shows little on young faces.
 - Not decided: whether the lens goes into the Android app.
 - An eighth tab is too narrow on a 360 px phone: new areas go into an existing tab as a second slider (class `apart`), or the tabs have to scroll.
+
+## Dec 25: a learned nose lens, step 1: speed test (`pwa/nose/`)
+
+The owner wants the nose in the lens with a form that anyone would call operated, and put earlier limits on the method aside. Moving pixels
+keeps the skin but gives no operated form; one AI picture carried onto the live face breaks at 28 degrees of turn. Plan: a small network on
+the phone, trained for this one job. Steps: (1) speed on the owner's phone with an untrained network, (2) the owner approves the operated
+form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Each step that costs money needs the owner's yes.
+- Done: the test page. Sizes S/M/L/XL = 24/110/332/712 million multiplications per picture. The answer on the graphics chip agrees with sums
+  done on the processor (mean difference 0.2 %). Runs to the end with the published lens as well as with the local one.
+- On the laptop alone: 3 / 6 / 13 / 25 ms per picture; says nothing about the phone.
+- Not measured: the phone, the lens with all areas on, iPhone.
+- Open: not published yet, waits for the owner's yes. What size a good nose needs is unknown until step 3.

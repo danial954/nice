@@ -4,6 +4,7 @@
 // steps: [{ "cdp": [method, params] } | { "wait": ms } | { "set": {...} } | { "click": "#id" } | { "eval": "js" } | { "shot": "name" } | { "stats": "label" }
 //         | { "bench": {...see bench.js}, "label": "name" } | { "clip": "another.mjpeg" }]   the last one is for bench only: many faces in one browser
 // LIPS_URL=https://... tests a published copy instead of the local one; LIPS_WAIT=80000 gives it time to load.
+// LIPS_PAGE=nose opens another page of pwa/.
 // Uses its own temporary Chrome profile; the clip stays on this computer.
 import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -78,7 +79,7 @@ try {
   await send('Runtime.enable');
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 892, deviceScaleFactor: 2, mobile: true });
-  await send('Page.navigate', { url: `${process.env.LIPS_URL || `http://127.0.0.1:${port}/lips/`}?${query}` });
+  await send('Page.navigate', { url: `${process.env.LIPS_URL || `http://127.0.0.1:${port}/${process.env.LIPS_PAGE || 'lips'}/`}?${query}` });
   await until("document.readyState === 'complete' && !!window.lensSet", 8000);
   const shot = async (name) => { const { result } = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(`${prefix}${name}.png`, Buffer.from(result.data, 'base64')); };
   const steps = stepsFile === '-' ? [{ shot: 'intro' }, { start: 1 }, { wait: 4000 }, { stats: 'run' }, { shot: 'live' }] : JSON.parse(readFileSync(stepsFile, 'utf8'));
@@ -95,7 +96,7 @@ try {
     if (s.until) console.log(s.until.slice(0, 60), await until(s.until, s.ms || 5000));
     if (s.set) await js(`lensSet(${JSON.stringify(s.set)})`);
     if (s.click) await js(`document.querySelector(${JSON.stringify(s.click)}).click()`);
-    if (s.eval) { const v = await js(s.eval); if (s.save) writeFileSync(`${prefix}${s.save}`, Buffer.from(v, 'base64')); else console.log(s.label || 'eval', JSON.stringify(v)); }
+    if (s.eval) { const v = await js(s.eval); if (s.text) writeFileSync(`${prefix}${s.text}`, v); else if (s.save) writeFileSync(`${prefix}${s.save}`, Buffer.from(v, 'base64')); else console.log(s.label || 'eval', JSON.stringify(v)); }
     if (s.shot) await shot(s.shot);
     if (s.canvas) writeFileSync(`${prefix}${s.canvas}.png`, Buffer.from(await js(picture), 'base64'));
     if (s.bench) {

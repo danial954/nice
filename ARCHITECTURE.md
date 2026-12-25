@@ -460,3 +460,13 @@ interface Procedure {
 - Network only for remote config, clinic catalogue and contact requests, and — after the user's
   consent — the mid-face crop sent to the image service (HTTPS).
 - Face images never leave the device except on explicit consent (a clinic, or the image service).
+
+## Speed test for a learned nose lens (`pwa/nose/`)
+
+A page of its own that answers one question: how large a network can a phone run live next to the lens? It loads tracker and drawing from
+`pwa/lips/` unchanged and runs an untrained network on every picture (`worker.js` wraps `engine.draw`).
+- `plan.js`: the network as data (U-net of MobileNet blocks, four sizes), its work, its use of textures, the square around the nose, the
+  choice of size. No graphics; tested by `tools/lab/nose_lens/plan.test.mjs`.
+- `net.js`: runs such a plan in WebGL2 in the context of the lens, without any library and without copying pictures out of the graphics chip.
+- A picture counts when the graphics chip has finished it (fence), not when it was handed over.
+- `tools/lab/nose_lens/check.mjs` compares the network's answer with the same sums done on the processor.
