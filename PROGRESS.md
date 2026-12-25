@@ -1761,10 +1761,10 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 9 new tests, 111 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, other areas on). Shake at most 0.03 levels (99 % of the picture below 0.5). Drawing time unchanged. The skin shader needs 205 of 224 numbers: room for three more places.
 - Checked by eye: nine faces (beard, weak light, turned both ways), a 3D head turning, a talking face, all areas together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - **Not good yet / not tested:** not on a phone; no really full cheeks among the test faces; from the front the middle of the slider is subtle on a narrow face (about 0.5 mm a side at the jaw).
-- Not published: waits for the owner's yes.
+- Published on Dec 25 after the owner's yes (gh-pages 82f1bac) and `main` pushed. The four files online are the same as here, byte for byte. The live page was used at 412 x 780 and 360 x 640: a first try saw no face within 150 s (cause not found, probably the line), the second had it after 26 s. Waits for the owner's test on the phone.
 
 ### Where the lens stands (end of Dec 25), for the next session
-- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), except the cheek fat: built, not published yet.
+- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), except the cheek fat: published on Dec 25, not tested there yet; ask the owner first.
 - The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
   - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
   - needs a decision: lines of forehead, frown and eyes after botulinum (against the rule that skin is never smoothed); whiter teeth (load not measured);
