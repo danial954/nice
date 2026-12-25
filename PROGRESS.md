@@ -1774,7 +1774,11 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - Checked by eye: ten faces laid flat, six with the lens (moustache, beard, hard light, both sides), a turning 3D head, a talking face, all areas together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - Also changed: the words «there is nothing to take away» (fold and hollow) now come a second after the slider is let go. After a mere tap they never came, the lens had not looked at the skin yet.
 - **Not good yet / not tested:** not on a phone; no really deep fold among the test faces (the deepest is a middling one); the smile was painted, no real one was filmed; under a thick moustache the lower part of the fold is left alone.
-- Published Dec 25 (gh-pages 579afa5), run online incl. photo. Waits for the phone test: smile and let go, talking, a deep fold.
+- Published Dec 25 (gh-pages 579afa5), run online incl. photo. First phone test: "I see no difference", and the
+  saved pictures are the same beside the nose to 0.01 (log). The same picture in the lens on the laptop: both folds clearly lighter. Most likely cause, rebuilt here with
+  the same result: new page with the old engine. GitHub Pages lets the browser keep files for ten minutes, the speed test had just loaded the old engine, and `sw.js` did
+  not ask again. `sw.js` now asks for every file anew (`no-cache`); checked with a server that sends the same header. Not published yet. Phone test again: smile and
+  let go, talking, a deep fold.
 
 ### Where the lens stands (end of Dec 25), for the next session
 - Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), the cheek fat too. The fold from nose to mouth (with the chin) is built and not published.
