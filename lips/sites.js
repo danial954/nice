@@ -1,4 +1,4 @@
-// Places of injection, shared by all areas of the face that gain volume (chin.js, cheek.js, jaw.js). Pure numbers, no drawing.
+// Places of injection, shared by all areas of the face that gain volume (chin.js, cheek.js, jaw.js, temple.js). Pure numbers, no drawing.
 //
 // A site is { at, give, reach }: where it is, what it adds there (a vector), and how far it reaches: sideways, up, down, forward and back.
 // All lengths are cm on a face of average size, in the head's own frame: x to the side, y up, z out of the face.
@@ -28,10 +28,10 @@ export function siteShare([dx, dy, dz], [side, up, down, depth]) {
   return Math.exp(-((dx / side) ** 2 + (dy / high) ** 2 + (dz / depth) ** 2));
 }
 
-/** The same at a place of the picture (pixels), which is taken as a plane through the site; `mid`: the site in the picture. shift() in the shaders is the same. */
-export function pictureShare({ mid, reach }, gx, gy, { x, y, z, scale }) {
-  const a = (gx - mid[0]) / scale, b = (gy - mid[1]) / scale;
-  return siteShare([a * x[0] + b * x[1], a * y[0] + b * y[1], a * z[0] + b * z[1]], reach);
+/** The same at a place of the picture (pixels), which is taken as a plane through the site; `mid`: the site in the picture, `tilt`: how the plane leans. shift() in the shaders is the same. */
+export function pictureShare({ mid, reach, tilt = [0, 0] }, gx, gy, { x, y, z, scale }) {
+  const a = (gx - mid[0]) / scale, b = (gy - mid[1]) / scale, c = a * tilt[0] + b * tilt[1];
+  return siteShare([x, y, z].map((v) => a * v[0] + b * v[1] + c * v[2]), reach);
 }
 
 /** What all sites together add at a place of the face. */

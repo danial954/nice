@@ -1,4 +1,4 @@
-// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks, a stronger chin and jawline, lifted brows and upper eyelids.
+// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks, a stronger chin and jawline, filled temples, lifted brows and upper eyelids.
 //
 // Runs in a worker or on the page. No library: WebGL2 with GLSL ES 3.00, the dialect of OpenGL ES 3,
 // so the Android app can reuse the shaders and patch.bin as they are.
@@ -10,7 +10,7 @@
 //   3. Filler = growth of the red lip up/down plus a push out of the face, both in the face's own 3D frame.
 //      How much is style- and person-dependent: see growth().
 //   4. Light: the scene light is measured on the person's own skin and applied to the change of slope.
-//   5. Chin, cheeks, jaw and brows come before the lips: a few places of injection (chin.js, cheek.js, jaw.js; slim.js, where volume is taken away; brow.js, where the skin only slides) push the face and what is seen around it, smoothly,
+//   5. Chin, cheeks, jaw and brows come before the lips: a few places of injection (chin.js, cheek.js, jaw.js; slim.js, where volume is taken away; temple.js; brow.js, where the skin only slides) push the face and what is seen around it, smoothly,
 //      in a copy of the frame; the lips are then drawn from that copy with their landmarks moved along.
 //   6. The upper eyelids (lid.js) come before all of this, in a copy of their own: their crease is looked for in the picture and moved up.
 
@@ -18,6 +18,7 @@ import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
 import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekShares, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
 import { SLIM_SITES, slimSites, slimWish } from './slim.js';
+import { TEMPLE, TEMPLE_SITES, templeSites, templeTilt, templeWish } from './temple.js';
 import { BROW_SITES, browForm, browLift, browSeen, browShares, browSites, browWish } from './brow.js';
 import { COLS, FLAT_FS, LID_FS, LID_VS, STRIP, STRIP_T, T as LID_T, atRest, findCrease, lidOpen, lidPlan, lidSeen, lidShape, lidWish } from './lid.js';
 import { FAINT, HOLLOW_FS, HOLLOW_VS, NET, PATCH, findHollow, hollowClear, hollowDepth, hollowFill, hollowNet, hollowSeen, netTriangles, settle } from './hollow.js';
@@ -220,16 +221,16 @@ void main() {
 }`;
 
 /** What the injection sites do to a place of the picture. LipEngine.shift() is the same in JavaScript. */
-const LIT = CHIN_SITES + CHEEK_SITES + JAW_SITES + SLIM_SITES, SITES = LIT + BROW_SITES; // the brows come last: they change no light
+const LIT = CHIN_SITES + CHEEK_SITES + JAW_SITES + SLIM_SITES + TEMPLE_SITES, SITES = LIT + BROW_SITES; // the brows come last: they change no light
 const SITES_GLSL = `
 uniform highp int uCount;             // sites in use
-uniform vec2 uMid[${SITES}];    // injection sites, frame pixels
+uniform vec3 uMid[${SITES}];    // injection sites, frame pixels; z: the side of the nose it belongs to (-1, 1), 0: none; -2, 2: a temple. In one, as phones need not have room for more than 224 vectors
 uniform vec3 uMove[${SITES}];   // how far each one moves the picture (pixels), and how much it comes closer (share of the distance)
 uniform vec4 uReach[${SITES}];  // how far each one reaches, cm: sideways, up, down, forward and back
-uniform float uSide[${SITES}];  // side of the nose it belongs to (-1, 1), 0: none
 uniform vec3 uAcross, uAlong;   // the nose in the picture: cm beside its middle, share of its length
 uniform vec4 uEdge[${NOSE_ROWS}];       // cm to its outline on both sides, and from there to where the cheeks have their full share
 uniform vec2 uPart[${NOSE_ROWS}];       // what that share is on both sides, cheekShares()
+uniform vec2 uTilt[2];          // how steep the skin of both temples goes away from the camera, templeTilt()
 uniform mat3 uHead;
 uniform float uCm;
 uniform vec2 uSize;
@@ -241,11 +242,12 @@ vec2 clear(vec2 g) {
   vec4 edge = mix(uEdge[r], uEdge[r + 1], t - float(r));
   return smoothstep(vec2(0.0), edge.zw, vec2(-s, s) - edge.xy) * mix(uPart[r], uPart[r + 1], t - float(r));
 }
-float beside(int i, vec2 cheeks) { return uSide[i] == 0.0 ? 1.0 : uSide[i] < 0.0 ? cheeks.x : cheeks.y; }
+float beside(int i, vec2 cheeks) { return abs(uMid[i].z) != 1.0 ? 1.0 : uMid[i].z < 0.0 ? cheeks.x : cheeks.y; }
 vec2 shift(vec2 g) {
   vec2 sum = vec2(0.0), cheeks = clear(g);
   for (int i = 0; i < uCount; i++) {
-    vec3 d = vec3(g - uMid[i], 0.0) * uHead / uCm; // the picture is a plane through the site
+    vec2 v = g - uMid[i].xy;
+    vec3 d = vec3(v, abs(uMid[i].z) == 2.0 ? dot(v, uTilt[uMid[i].z < 0.0 ? 0 : 1]) : 0.0) * uHead / uCm; // the picture is a plane through the site; at the temples it leans like the skin
     vec3 q = d / reach(d, uReach[i]);
     sum += beside(i, cheeks) * exp(-dot(q, q)) * (uMove[i].xy + (g - uSize * 0.5) * uMove[i].z);
   }
@@ -304,7 +306,7 @@ layout(location = 0) in vec3 aBary;
 layout(location = 1) in vec3 aOffset; // cm in the head's frame: the strip under the jaw hangs on the jaw landmarks
 layout(location = 2) in vec3 aNormal;
 layout(location = 3) in uvec3 aIndex;
-layout(location = 4) in float aLight; // less towards the rim of the patch
+layout(location = 4) in vec2 aLight;  // less towards the rim of the patch: for all areas but the temples, and for them
 uniform sampler2D uLandmarks;
 uniform vec3 uAt;                     // origin of the head, frame pixels
 ${SITES_GLSL}
@@ -312,7 +314,7 @@ ${UNDER_GLSL}
 out vec2 vUv;
 out float vUnder;
 out vec3 vPlace, vNormal;             // in the head's frame, cm
-out float vLight;
+out vec2 vLight;
 vec3 mark(uint i) { return texelFetch(uLandmarks, ivec2(int(i) & 31, int(i) >> 5), 0).xyz; }
 void main() {
   vec3 p = mark(aIndex.x) * aBary.x + mark(aIndex.y) * aBary.y + mark(aIndex.z) * aBary.z + uHead * aOffset * uCm;
@@ -324,6 +326,7 @@ void main() {
   gl_Position = vec4((p.xy + shift(p.xy)) / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+const limit = ({ bright, dark }) => `vec2(${bright.toFixed(2)}, ${dark.toFixed(2)})`;
 const SKIN_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
@@ -337,29 +340,36 @@ uniform int uDebug;
 ${SITES_GLSL}
 in vec2 vUv;
 in vec3 vPlace, vNormal;
-in float vLight, vUnder;
+in vec2 vLight;
+in float vUnder;
 out vec4 color;
 float shade(vec4 light, vec3 n) { return max(light.w + dot(light.xyz, normalize(uHead * n)), 0.08); }
+/** How much brighter skin gets that turns from n to k. limit: what one place gains and loses at most */
+float relief(vec3 k, vec3 n, vec2 limit, float sure) {
+  float more = shade(uRelief, k) / shade(uRelief, n) - 1.0, most = more > 0.0 ? limit.x : limit.y;
+  return 1.0 + most * tanh(more / most) * sure; // levels off: skin that is much fuller must not look painted
+}
+float gleams(vec3 way, vec3 n) { return pow(max(dot(way, normalize(uHead * n)), 0.0), ${GLEAM.narrow.toFixed(1)}); }
 void main() {
-  vec3 n = normalize(vNormal), m = n, k = n;
+  vec3 n = normalize(vNormal), m = n, k = n, t = n;
   if ((uHead * n).z > 0.0) discard;                        // the far side of the head, behind what is seen
   vec2 cheeks = clear(vUv * uSize);
   for (int i = 0; i < uLit; i++) {
     vec3 d = vPlace - uSpot[i], r = reach(d, uReach[i]), q = d / r;
     vec3 slope = 2.0 * q / r * exp(-dot(q, q)) * dot(uGive[i], n); // the new slope
-    if (uSide[i] == 0.0) m += slope; else k += beside(i, cheeks) * slope;
+    if (uMid[i].z == 0.0) m += slope; else if (abs(uMid[i].z) == 2.0) t += slope - n * dot(slope, n); else k += beside(i, cheeks) * slope;
   }
   float facing = smoothstep(0.05, 0.4, -(uHead * n).z);    // at the outline the landmarks are only guesses
-  float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * facing * uSure.x * vLight;
-  float cheek = shade(uRelief, k) / shade(uRelief, n) - 1.0, most = cheek > 0.0 ? ${RELIEF.bright.toFixed(2)} : ${RELIEF.dark.toFixed(2)};
+  float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * facing * uSure.x * vLight.x;
   float turned = (uHead * vec3(sign(vPlace.x), 0.0, 0.0)).z, away = ${RELIEF.turned.toFixed(2)} * max(turned, 0.0); // above 0: the cheek turned from the camera, its rim hangs over the wall behind
-  float sure = facing * mix(uSure.x, uSure.y, smoothstep(0.2, 0.6, -turned)) * vLight * smoothstep(away, away + 0.3, -(uHead * n).z);
-  cheek = 1.0 + most * tanh(cheek / most) * sure; // levels off: skin that is much fuller must not look painted
+  float sure = facing * mix(uSure.x, uSure.y, smoothstep(0.2, 0.6, -turned)) * smoothstep(away, away + 0.3, -(uHead * n).z);
+  float cheek = relief(k, n, ${limit(RELIEF)}, sure * vLight.x), temple = relief(t, n, ${limit(TEMPLE)}, sure * vLight.y);
   vec3 half_ = normalize(normalize(uRelief.xyz) - vec3(0.0, 0.0, 1.0)); // between the light and the camera: there skin gleams
-  float gleam = (pow(max(dot(half_, normalize(uHead * k)), 0.0), ${GLEAM.narrow.toFixed(1)}) - pow(max(dot(half_, normalize(uHead * n)), 0.0), ${GLEAM.narrow.toFixed(1)})) * ${GLEAM.share.toFixed(2)} * sure;
+  vec3 shine = vec3(gleams(half_, k), gleams(half_, t), gleams(half_, n));
+  float gleam = ((shine.x - shine.z) * vLight.x + (shine.y - shine.z) * vLight.y) * ${GLEAM.share.toFixed(2)} * sure;
   vec3 c = texture(uTex, vUv).rgb;
-  c = c * ratio * ${UNDER_TINT} * pow(vec3(cheek), ${SHADE_TINT}) + gleam * dot(c, vec3(0.299, 0.587, 0.114));
-  color = vec4(uDebug == 5 ? vec3(ratio * cheek * 0.5 + gleam * 0.5) : c, 1.0);
+  c = c * ratio * ${UNDER_TINT} * pow(vec3(cheek * temple), ${SHADE_TINT}) + gleam * dot(c, vec3(0.299, 0.587, 0.114));
+  color = vec4(uDebug == 5 ? vec3(ratio * cheek * temple * 0.5 + gleam * 0.5) : c, 1.0);
 }`;
 
 // ---------------------------------------------------------------- numbers
@@ -532,6 +542,7 @@ export class LipEngine {
     this.cheek = { width: 0, wish: null, on: 0 };
     this.jaw = { wish: null, on: 0 };
     this.slim = { wish: null, on: 0 };
+    this.temple = { wish: null, on: 0 };
     this.hollow = { fill: 0, on: 0, eyes: [0, 1].map(() => ({ flat: null, known: null, now: null, tint: null, skin: 1, show: 0 })) }; // flat: the skin below the eye, laid flat; known: the shade at the NET places as the picture says, now: as it is drawn
     this.brow = { form: null, wish: null, on: 0 };
     this.lid = { wish: null, on: 0, eyes: [0, 1].map(() => ({ known: null, now: null, show: 0, high: 0, gap: 0 })) }; // known: lashes and crease of the open lid, now: the same as drawn, eased in; high, gap: how it usually stands open
@@ -548,7 +559,7 @@ export class LipEngine {
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', slim: 0, brow: 0, browShape: 'natural', lid: 0, lidShape: 'natural', hollow: 0, stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', slim: 0, temple: 0, brow: 0, browShape: 'natural', lid: 0, lidShape: 'natural', hollow: 0, stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -635,7 +646,7 @@ export class LipEngine {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bin, from, n * f), gl.STATIC_DRAW);
     for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 3, gl.FLOAT, false, f * 4, k * 12); }
     gl.enableVertexAttribArray(4);
-    gl.vertexAttribPointer(4, 1, gl.FLOAT, false, f * 4, 36);
+    gl.vertexAttribPointer(4, 2, gl.FLOAT, false, f * 4, 36);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Uint16Array(bin, from + n * f * 4, n * 3), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(3);
@@ -709,7 +720,7 @@ export class LipEngine {
     });
   }
 
-  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek, jaw, slim (a slimmer lower face), brow, lid, hollow (under the eye): 0...1 as well. */
+  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek, jaw, slim (a slimmer lower face), temple, brow, lid, hollow (under the eye): 0...1 as well. */
   set(settings) { Object.assign(this.settings, 'volume' in settings ? { volumeLow: settings.volume } : null, settings); }
 
   /**
@@ -742,7 +753,7 @@ export class LipEngine {
     const on = seen && !this.settings.compare && Math.max(this.shown.up.amount, this.shown.low.amount, this.settings.stick ? 1 : 0) > 0.004;
     gl.disable(gl.DEPTH_TEST);
     const own = seen && !this.settings.compare && Math.max(this.lid.on, this.hollow.on) > 0.004 ? this.drawEyes(width, height) : this.video;
-    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on, this.slim.on, this.brow.on) > 0.004 ? this.drawSkin(width, height, own) : own; // what the lips are drawn from
+    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on, this.slim.on, this.temple.on, this.brow.on) > 0.004 ? this.drawSkin(width, height, own) : own; // what the lips are drawn from
     if (on) this.soften();
     // Everything above and the lips are made in the picture as the camera sees it; only then the camera moves back, for "before" just the same.
     this.away += ((this.settings.camera && seen ? 1 : 0) - this.away) * (1 - Math.exp(-dt / AWAY_S));
@@ -967,7 +978,7 @@ export class LipEngine {
     for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
   }
 
-  /** The same for the cheeks and the jaw. The width of the face is only learnt from the front. */
+  /** The same for the cheeks, the jaw and the temples. The width of the face is only learnt from the front. */
   shapeCheek(slow, quick) {
     const c = this.cheek, have = cheekWidth(this.local);
     c.width = !c.width ? have : c.width + slow * this.fade(12, 25) * (have - c.width);
@@ -980,6 +991,9 @@ export class LipEngine {
     const s = this.slim, thin = slimWish(this.settings.slim, 1 / c.width);
     s.wish ||= { ...thin, less: 0 };
     for (const k of Object.keys(thin)) s.wish[k] += quick * (thin[k] - s.wish[k]);
+    const t = this.temple, full = templeWish(this.settings.temple);
+    t.wish ||= { ...full, fill: 0 };
+    for (const k of Object.keys(full)) t.wish[k] += quick * (full[k] - t.wish[k]);
   }
 
   /** The same for the brows. Raised or drawn together they keep the lift of the brow at rest. */
@@ -1124,10 +1138,10 @@ export class LipEngine {
   shift(gx, gy) {
     const [W, H] = this.videoSize;
     let sx = 0, sy = 0;
-    for (const { mid, move, reach, side } of this.sites) {
+    for (const { mid, move, reach, side, tilt } of this.sites) {
       const clear = side ? besideNose(this.nose, side, gx, gy) : 1;
       if (!clear) continue;
-      const k = clear * pictureShare({ mid, reach }, gx, gy, this.head);
+      const k = clear * pictureShare({ mid, reach, tilt }, gx, gy, this.head);
       sx += k * (move[0] + (gx - W / 2) * move[2]); sy += k * (move[1] + (gy - H / 2) * move[2]);
     }
     return [sx, sy];
@@ -1159,16 +1173,17 @@ export class LipEngine {
       if (this.stage) { gl.deleteTexture(this.stage.tex); gl.deleteFramebuffer(this.stage.fbo); }
       this.stage = this.target(W, H);
     }
-    const on = this.here, chin = this.chin.on > 0.004, cheeks = this.cheek.on > 0.004, jaw = this.jaw.on > 0.004, slim = this.slim.on > 0.004, brow = this.brow.on > 0.004, turn = (v) => [0, 1, 2].map((q) => v[0] * x[q] + v[1] * y[q] + v[2] * z[q]), far = Math.max(W, H); // the camera's distance: a phone sees about as wide as it is far
-    const sites = this.sites = [...(chin ? chinSites(this.local, this.chin.wish) : []), ...(cheeks ? cheekSites(this.local, this.cheek.wish) : []), ...(jaw ? jawSites(this.local, this.jaw.wish) : []), ...(slim ? slimSites(this.local, this.slim.wish) : [])], lit = sites.length, lifted = brow ? browSites(this.local, this.brow.wish, this.brow.form.open) : [];
+    const on = this.here, chin = this.chin.on > 0.004, cheeks = this.cheek.on > 0.004, jaw = this.jaw.on > 0.004, slim = this.slim.on > 0.004, temples = this.temple.on > 0.004, brow = this.brow.on > 0.004, turn = (v) => [0, 1, 2].map((q) => v[0] * x[q] + v[1] * y[q] + v[2] * z[q]), far = Math.max(W, H); // the camera's distance: a phone sees about as wide as it is far
+    const sites = this.sites = [...(chin ? chinSites(this.local, this.chin.wish) : []), ...(cheeks ? cheekSites(this.local, this.cheek.wish) : []), ...(jaw ? jawSites(this.local, this.jaw.wish) : []), ...(slim ? slimSites(this.local, this.slim.wish) : []), ...(temples ? templeSites(this.local, this.temple.wish) : [])], lit = sites.length, lifted = brow ? browSites(this.local, this.brow.wish, this.brow.form.open) : [];
     for (const p of lifted) p.mid = turn(p.at).map((v, q) => at[q] + v * scale);
     browShares(lifted, this.head).forEach((k, i) => { lifted[i].give = lifted[i].give.map((v) => v * k); });
     sites.push(...lifted);
     const nose = this.nose = noseOutline(this.marks, x, scale), edges = Array.from({ length: NOSE_ROWS }, (_, r) => [nose.edge[r], nose.edge[r + NOSE_ROWS], nose.strip[r], nose.strip[r + NOSE_ROWS]]).flat();
     for (const p of sites) {
-      const share = p.way ? on * (p.brow ? browSeen : jawSeen)(p.way, x, y, z) : on;
+      const share = p.way ? on * (p.seen || (p.brow ? browSeen : jawSeen))(p.way, x, y, z) : on;
       p.give = p.give.map((v) => v * share);
       p.mid = turn(p.at).map((v, q) => at[q] + v * scale);
+      if (p.temple) p.tilt = templeTilt(turn(p.way));
       const g = turn(p.give).map((v) => v * scale);
       p.move = [g[0], g[1], -g[2] / far]; // what comes closer looks bigger
     }
@@ -1185,12 +1200,12 @@ export class LipEngine {
         gl.uniform1fv(u.uDark, rims.map((p) => p.dark));
         gl.uniform3f(u.uNeck, ...across, across[0] * (at[0] + c[0] * scale) + across[1] * (at[1] + c[1] * scale));
       }
-      gl.uniform2fv(u.uMid, sites.flatMap((p) => p.mid.slice(0, 2)));
+      gl.uniform3fv(u.uMid, sites.flatMap((p) => [p.mid[0], p.mid[1], p.side || 2 * (p.temple || 0)]));
       gl.uniform3fv(u.uMove, sites.flatMap((p) => p.move));
       gl.uniform4fv(u.uReach, sites.flatMap((p) => p.reach));
-      gl.uniform1fv(u.uSide, sites.map((p) => p.side || 0));
       gl.uniform3fv(u.uAcross, nose.across);
       gl.uniform3fv(u.uAlong, nose.along);
+      if (temples) gl.uniform2fv(u.uTilt, sites.flatMap((p) => p.tilt || []));
       gl.uniform4fv(u.uEdge, edges);
       gl.uniform2fv(u.uPart, parts);
       gl.uniform1i(u.uCount, sites.length);
@@ -1224,7 +1239,7 @@ export class LipEngine {
     gl.uniform2f(skin.at.uSure, this.fade(50, 64), this.fade(70, 84));
     gl.uniform1i(skin.at.uDebug, this.settings.debug);
     gl.bindVertexArray(this.skinPatch);
-    const { triangles, chin: first } = this.meta.skin, start = chin || jaw || slim ? 0 : first, to = cheeks || jaw || slim ? triangles : first; // the chin's part comes first in the file; the brows alone need none of it
+    const { triangles, chin: first, temple: last } = this.meta.skin, start = chin || jaw || slim ? 0 : first, to = temples ? triangles : cheeks || jaw || slim ? last : first; // the file has the chin first, then the cheeks, then what the temples need besides; the brows alone need none of it
     gl.drawElements(gl.TRIANGLES, (to - start) * 3, gl.UNSIGNED_SHORT, start * 6);
     gl.bindVertexArray(null);
     const pk = this.packed;
@@ -1278,6 +1293,7 @@ export class LipEngine {
     this.lid.on = this.lid.wish ? this.here * this.lid.wish.gain * Math.max(...this.lid.eyes.map((e) => e.show)) : 0;
     this.hollow.on = this.here * this.hollow.fill * Math.max(...this.hollow.eyes.map((e) => e.show));
     this.jaw.on = this.jaw.wish ? this.here * (this.jaw.wish.angle + this.jaw.wish.body + this.jaw.wish.front) : 0;
+    this.temple.on = this.temple.wish ? this.here * this.temple.wish.fill : 0;
     this.slim.on = this.slim.wish ? this.here * this.slim.wish.less : 0;
     for (const [key, volume] of [['up', this.settings.volume], ['low', this.settings.volumeLow]]) {
       const v = volume < MEDIUM ? volume / MEDIUM : 1 + (BOLD.push - 1) * (volume - MEDIUM) / (1 - MEDIUM), lip = sh[key];
