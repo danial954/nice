@@ -1736,4 +1736,14 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
   - Tried on a test face with a very deep hollow and with black and brown glasses drawn into it: the hollow gets lighter in proportion, both rims stay as they are (the published version makes the brown one lighter). With glasses the page now asks to take them off; before, it said there was no hollow.
   - 14 tests for the hollow, 91 in all. Shake 0.03 / 0.04 levels on the very deep hollow, off = the published picture, turning heads and all areas together clean.
   - Not good yet: a very thin, pale rim can still get a little lighter; a shadow with a sharp edge (hard sun) is taken for glasses when it is dark; no real glasses tried.
-  - Not published yet: waits for the owner's yes.
+  - Published on Dec 25 after the owner's yes (gh-pages 8874fa5) and `main` pushed. The four files online are the same as here, byte for byte; the live page was used with the deep hollow and with the drawn glasses. Waits for the owner's test on the phone.
+
+### Where the lens stands (end of Dec 25), for the next session
+- Seven tabs: lips, lipstick, brows, lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the last change to the hollow, which is not tested there yet: ask the owner first.
+- The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
+  - fits the way the lens works: temples, cheek fat (like cheeks and jaw, with volume);
+  - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
+  - needs a decision: lines of forehead, frown and eyes after botulinum (against the rule that skin is never smoothed); whiter teeth (load not measured);
+  - not for the lens: ears, hair transplant (photo and AI instead); face lift is hard and shows little on young faces.
+- Not decided: whether the lens goes into the Android app.
+- An eighth tab is too narrow on a 360 px phone: new areas go into an existing tab as a second slider (class `apart`), or the tabs have to scroll.
