@@ -1777,7 +1777,7 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - Published Dec 25 (gh-pages 579afa5), run online incl. photo. First phone test: "I see no difference", and the
   saved pictures are the same beside the nose to 0.01 (log). The same picture in the lens on the laptop: both folds clearly lighter. Most likely cause, rebuilt here with
   the same result: new page with the old engine. GitHub Pages lets the browser keep files for ten minutes, the speed test had just loaded the old engine, and `sw.js` did
-  not ask again. `sw.js` now asks for every file anew (`no-cache`); checked with a server that sends the same header. Not published yet. Phone test again: smile and
+  not ask again. `sw.js` now asks for every file anew (`no-cache`); checked with a server that sends the same header. Published (gh-pages f643dfd). Phone test again: smile and
   let go, talking, a deep fold.
 
 ### Where the lens stands (end of Dec 25), for the next session
