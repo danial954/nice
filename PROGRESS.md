@@ -1749,10 +1749,10 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 11 new tests, 102 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, all other areas on). Shake at most 0.04 levels (99 % of the picture below 0.9), the same in weak light. Drawing on the laptop 1 to 2 ms more than 10.5.
 - Checked by eye: eight faces, two 3D heads turning, a talking face, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - **Not good yet / not tested:** not on a phone; from the front the lens shows a little less than the filled head (about 1 against 1.5 to 2.2 mm at the very edge); more would push the tail of the brow and the outline along; the lower side of the filled place gets a little darker than on the filled head; at the end of the slider the outer corner of a pair of glasses is pushed out a little; nobody with really hollow temples among the test faces.
-- Built and committed, not published yet: waits for the owner's yes.
+- Published on Dec 25 after the owner's yes (gh-pages ec9c821) and `main` pushed. The eight files online are the same as here, byte for byte; the live page was used at 412 x 780 and 360 x 640. Waits for the owner's test on the phone.
 
 ### Where the lens stands (end of Dec 25), for the next session
-- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the temples, which are not published yet (Dec 25).
+- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks, chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone except the temples, published on Dec 25 and not tested there yet: ask the owner first, above all whether the change shows enough from the front.
 - The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
   - fits the way the lens works: cheek fat (like cheeks and jaw, with volume);
   - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
