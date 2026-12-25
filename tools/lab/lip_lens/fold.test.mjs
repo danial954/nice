@@ -1,7 +1,7 @@
 // Run:  node --test tools/lab/lip_lens/fold.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FAINT_FOLD, findFold, foldFill, foldNet, foldSeen, follow } from '../../../pwa/lips/fold.js';
+import { FAINT_FOLD, findFold, foldFill, foldLight, foldNet, foldSeen, follow } from '../../../pwa/lips/fold.js';
 import { NET, PATCH, hollowClear, hollowDepth, settle } from '../../../pwa/lips/hollow.js';
 import { canonicalSkin } from './skin.mjs';
 
@@ -27,8 +27,17 @@ test('a fold is found where it is, and gets shallower without turning into a bri
     assert.ok(skin > 0.95, `${skin}`);
     assert.ok(Math.abs(row.indexOf(most(row)) / (R - 1) - at) < 0.08, `${deep} ${at}`);
     assert.ok(most(row) > 0.65 * deep && most(row) < 1.03 * deep, `${deep}: ${most(row)}`);
-    row.forEach((m, r) => assert.ok(foldFill(1) * m - v(0.5, r / (R - 1)) < 0.012, `${deep} ${at} ${r}`));
+    const light = foldLight(map, foldFill(1));
+    row.forEach((m, r) => assert.ok(light[r * C + 13] - v(0.5, r / (R - 1)) < 0.012, `${deep} ${at} ${r}`));
   }
+});
+
+test('up to one treatment the light is the shade itself; what the end of the slider adds runs out gently', () => {
+  const { map } = findFold(picture(valley(0.3))), middle = foldFill(0.6), end = foldFill(1), one = foldLight(map, middle), all = foldLight(map, end);
+  const steep = (m) => { let s = 0; for (let r = 0; r < R; r++) for (let c = 1; c < C; c++) s = Math.max(s, Math.abs(m[r * C + c] - m[r * C + c - 1])); return s; };
+  map.forEach((v, k) => { assert.ok(Math.abs(one[k] - v * middle) < 1e-6); assert.ok(all[k] >= one[k] - 1e-6 && all[k] <= v * end + 1e-6); });
+  assert.ok(most(all) > 1.1 * most(one));
+  assert.ok(steep(all) < 1.15 * steep(one), `${steep(all) / steep(one)}`); // with the shade itself it would be end / middle
 });
 
 test('a moustache is no fold: hair takes as much from red as from blue', () => {

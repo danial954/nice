@@ -81,7 +81,7 @@ export function hollowClear(nets, f, x, y, z) {
 }
 
 /** Softens `v` (rows of `w`) along the rows (`along` 1) or across them (`along` w), in place. */
-function blur(v, w, along, sigma) {
+export function blur(v, w, along, sigma) {
   const n = v.length / w, [long, lines, jump] = along === 1 ? [w, n, w] : [n, w, 1], r = Math.ceil(2.5 * sigma), k = new Float32Array(r + 1), line = new Float32Array(long);
   let sum = 0;
   for (let i = 0; i <= r; i++) { k[i] = Math.exp(-((i / sigma) ** 2) / 2); sum += i ? 2 * k[i] : k[i]; }

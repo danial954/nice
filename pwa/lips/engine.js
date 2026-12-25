@@ -24,7 +24,7 @@ import { TEMPLE, TEMPLE_SITES, templeSites, templeTilt, templeWish } from './tem
 import { BROW_SITES, browForm, browLift, browSeen, browShares, browSites, browWish } from './brow.js';
 import { COLS, FLAT_FS, LID_FS, LID_VS, STRIP, STRIP_T, T as LID_T, atRest, findCrease, lidOpen, lidPlan, lidSeen, lidShape, lidWish } from './lid.js';
 import { FAINT, HOLLOW_FS, HOLLOW_VS, NET, PATCH, findHollow, hollowClear, hollowDepth, hollowFill, hollowNet, hollowSeen, netTriangles, settle } from './hollow.js';
-import { FAINT_FOLD, LET_GO, findFold, foldFill, foldNet, foldSeen, follow } from './fold.js';
+import { FAINT_FOLD, LET_GO, findFold, foldFill, foldLight, foldNet, foldSeen, follow } from './fold.js';
 import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, focalLength, moved, roomShare, turnShare, upright } from './camera.js';
 import { MEDIUM, pictureShare } from './sites.js';
 
@@ -530,8 +530,8 @@ export function growth(have, form, least, part = 1, kind = PLAIN) {
 // ---------------------------------------------------------------- engine
 
 // Two places whose shade gets lighter: where the skin lies, when it shows, what is found there and how pictures are put together, whether the eye must be open for it, and where its flat picture goes
-const HOLLOWS = { net: hollowNet, seen: hollowSeen, find: findHollow, mean: settle, open: true, soft: 5, after: (PROBE * PROBE + EDGE[0] * EDGE[1] + 2 * STRIP[0] * STRIP[1]) * 4 };
-const FOLDS = { net: foldNet, seen: foldSeen, find: findFold, mean: follow, open: false, soft: 6, after: HOLLOWS.after + 2 * PATCH[0] * PATCH[1] * 4 };
+const HOLLOWS = { net: hollowNet, seen: hollowSeen, find: findHollow, light: (map, fill) => map.map((v) => v * fill), mean: settle, open: true, soft: 5, after: (PROBE * PROBE + EDGE[0] * EDGE[1] + 2 * STRIP[0] * STRIP[1]) * 4 };
+const FOLDS = { net: foldNet, seen: foldSeen, find: findFold, light: foldLight, mean: follow, open: false, soft: 6, after: HOLLOWS.after + 2 * PATCH[0] * PATCH[1] * 4 };
 
 export class LipEngine {
   static async load(base) {
@@ -1109,7 +1109,7 @@ export class LipEngine {
   drawShade(W, H, c, area) {
     const gl = this.gl, { x, y, z } = this.head, seen = area.seen(x, y, z);
     const nets = area.net(this.local), clear = hollowClear(nets, this.local, x, y, z);
-    const more = c.eyes.map((e, i) => { const on = this.here * c.fill * e.show * seen[i]; return e.now && on > 0.004 ? e.now.map((v, k) => v * on * clear[i][k]) : null; });
+    const more = c.eyes.map((e, i) => { const on = this.here * e.show * seen[i]; return e.now && on * c.fill > 0.004 ? area.light(e.now, c.fill).map((v, k) => v * on * clear[i][k]) : null; });
     gl.bindTexture(gl.TEXTURE_2D, this.video);
     const side = this.hollowSides(W, H, nets, false, more), { at } = this.programs.hollow;
     more.forEach((m, i) => { if (m) { gl.uniform3fv(at.uTint, c.eyes[i].tint); side(i); } });

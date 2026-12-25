@@ -8,11 +8,25 @@
 // The person's own fold is looked for in the picture, as the hollow under the eye is (hollow.js): the skin beside the fold is laid flat, `t` runs along the fold from the
 // nose (0) to the corner of the mouth (1), rows run across it from the cheek to the lip.
 
-import { NET, PATCH, findHollow, settle } from './hollow.js';
+import { NET, PATCH, blur, findHollow, settle } from './hollow.js';
 import { dose, facing } from './sites.js';
 
-const FILL = 0.55, BOLD = 1.55; // share of the shade that goes with one treatment, and the end of the slider against it
+const step = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
+const FILL = 0.55, BOLD = 1.4; // share of the shade that goes with one treatment, and the end of the slider against it
 export const foldFill = (volume) => { const { part, past } = dose(volume); return FILL * (part + past * (BOLD - 1)); };
+
+
+// Up to the middle of the slider the light is the shade itself, place by place. Beyond it the rim of the lit skin began to show on a phone (hard light from above, a frown), so what
+// is added there is softened and runs out slowly: over this share of the net from every rim.
+const SOFT = 2, OUT = 0.42;
+const slow = (n, share) => Float32Array.from({ length: n }, (_, i) => step(0, share, i / (n - 1)) * step(0, share, 1 - i / (n - 1)));
+/** How much lighter each place of the net gets (log). `map`: from findFold(), `fill`: from foldFill(). */
+export function foldLight(map, fill) {
+  const [C, R] = NET, more = Math.max(0, fill - FILL);
+  if (!more) return map.map((v) => v * fill);
+  const wide = blur(blur(Float32Array.from(map), C, 1, SOFT), C, C, SOFT), along = slow(C, OUT), across = slow(R, OUT);
+  return map.map((v, k) => v * FILL + Math.min(v, wide[k]) * more * along[k % C] * across[Math.floor(k / C)]);
+}
 
 // Stations along the fold; each has a place on the cheek, one on the fold and one above the lip: two landmarks and how far from the first to the second. Right side of the picture.
 const RIGHT = [
@@ -42,7 +56,6 @@ export function foldNet(f) {
   });
 }
 
-const step = (a, b, v) => { const q = Math.min(1, Math.max(0, (v - a) / (b - a))); return q * q * (3 - 2 * q); };
 const BESIDE_NOSE = { high: 2.2, ends: (t) => step(0, 0.15, t) * (1 - step(0.8, 1, t)), hair: true }; // about 2.2 cm from the cheek to the lip
 /** From the flat picture of one side: the shade of the fold, see findHollow(). */
 export const findFold = (px) => findHollow(px, BESIDE_NOSE);
