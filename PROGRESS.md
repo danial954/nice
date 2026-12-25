@@ -1795,4 +1795,5 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   done on the processor (mean difference 0.2 %). Runs to the end with the published lens as well as with the local one.
 - On the laptop alone: 3 / 6 / 13 / 25 ms per picture; says nothing about the phone.
 - Not measured: the phone, the lens with all areas on, iPhone.
-- Open: not published yet, waits for the owner's yes. What size a good nose needs is unknown until step 3.
+- Published Dec 25 (gh-pages b902d1c, https://danial954.github.io/nice/nose/), run online to the end. Waits for the table from the phone.
+- Open: what size a good nose needs is unknown until step 3.
