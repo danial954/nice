@@ -14,10 +14,10 @@
 //      in a copy of the frame; the lips are then drawn from that copy with their landmarks moved along.
 
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
-import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
+import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekShares, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
 import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, focalLength, moved, roomShare, turnShare, upright } from './camera.js';
-import { MEDIUM, siteShare } from './sites.js';
+import { MEDIUM, pictureShare } from './sites.js';
 
 const SKIN = 0.62; // skin brightness the lipstick colours are chosen for
 const STILL_LIGHT = 5; // frames between two light measurements
@@ -222,6 +222,7 @@ uniform vec4 uReach[${SITES}];  // how far each one reaches, cm: sideways, up, d
 uniform float uSide[${SITES}];  // side of the nose it belongs to (-1, 1), 0: none
 uniform vec3 uAcross, uAlong;   // the nose in the picture: cm beside its middle, share of its length
 uniform vec4 uEdge[${NOSE_ROWS}];       // cm to its outline on both sides, and from there to where the cheeks have their full share
+uniform vec2 uPart[${NOSE_ROWS}];       // what that share is on both sides, cheekShares()
 uniform mat3 uHead;
 uniform float uCm;
 uniform vec2 uSize;
@@ -231,7 +232,7 @@ vec2 clear(vec2 g) {
   float s = dot(g, uAcross.xy) - uAcross.z, t = clamp(dot(g, uAlong.xy) - uAlong.z, 0.0, 1.0) * ${NOSE_ROWS - 1}.0;
   int r = min(int(t), ${NOSE_ROWS - 2});
   vec4 edge = mix(uEdge[r], uEdge[r + 1], t - float(r));
-  return smoothstep(vec2(0.0), edge.zw, vec2(-s, s) - edge.xy);
+  return smoothstep(vec2(0.0), edge.zw, vec2(-s, s) - edge.xy) * mix(uPart[r], uPart[r + 1], t - float(r));
 }
 float beside(int i, vec2 cheeks) { return uSide[i] == 0.0 ? 1.0 : uSide[i] < 0.0 ? cheeks.x : cheeks.y; }
 vec2 shift(vec2 g) {
@@ -323,7 +324,7 @@ uniform vec4 uLight;
 uniform vec4 uRelief; // the same light as strong as it shapes the cheeks, reliefLight()
 uniform vec3 uSpot[${SITES}]; // the sites in the head's frame, cm
 uniform vec3 uGive[${SITES}]; // what they add, cm
-uniform float uSure;            // less on a head turned far: the patch then hangs a centimetre over the wall behind
+uniform vec2 uSure;             // less on a head turned far: the patch then hangs a centimetre over the wall behind. y: on the cheek towards the camera, far from any wall
 uniform int uDebug;
 ${SITES_GLSL}
 in vec2 vUv;
@@ -341,11 +342,10 @@ void main() {
     if (uSide[i] == 0.0) m += slope; else k += beside(i, cheeks) * slope;
   }
   float facing = smoothstep(0.05, 0.4, -(uHead * n).z);    // at the outline the landmarks are only guesses
-  float sure = facing * uSure * vLight;
-  float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * sure;
+  float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * facing * uSure.x * vLight;
   float cheek = shade(uRelief, k) / shade(uRelief, n) - 1.0, most = cheek > 0.0 ? ${RELIEF.bright.toFixed(2)} : ${RELIEF.dark.toFixed(2)};
-  float away = ${RELIEF.turned.toFixed(2)} * max((uHead * vec3(sign(vPlace.x), 0.0, 0.0)).z, 0.0); // the cheek turned from the camera: its rim hangs over the wall behind
-  sure *= smoothstep(away, away + 0.3, -(uHead * n).z);
+  float turned = (uHead * vec3(sign(vPlace.x), 0.0, 0.0)).z, away = ${RELIEF.turned.toFixed(2)} * max(turned, 0.0); // above 0: the cheek turned from the camera, its rim hangs over the wall behind
+  float sure = facing * mix(uSure.x, uSure.y, smoothstep(0.2, 0.6, -turned)) * vLight * smoothstep(away, away + 0.3, -(uHead * n).z);
   cheek = 1.0 + most * tanh(cheek / most) * sure; // levels off: skin that is much fuller must not look painted
   vec3 half_ = normalize(normalize(uRelief.xyz) - vec3(0.0, 0.0, 1.0)); // between the light and the camera: there skin gleams
   float gleam = (pow(max(dot(half_, normalize(uHead * k)), 0.0), ${GLEAM.narrow.toFixed(1)}) - pow(max(dot(half_, normalize(uHead * n)), 0.0), ${GLEAM.narrow.toFixed(1)})) * ${GLEAM.share.toFixed(2)} * sure;
@@ -951,13 +951,12 @@ export class LipEngine {
 
   /** Where a place of the picture goes (pixels); the same as shift() in the shaders. */
   shift(gx, gy) {
-    const { x, y, z, scale } = this.head, [W, H] = this.videoSize;
+    const [W, H] = this.videoSize;
     let sx = 0, sy = 0;
     for (const { mid, move, reach, side } of this.sites) {
       const clear = side ? besideNose(this.nose, side, gx, gy) : 1;
       if (!clear) continue;
-      const a = (gx - mid[0]) / scale, b = (gy - mid[1]) / scale;
-      const k = clear * siteShare([a * x[0] + b * x[1], a * y[0] + b * y[1], a * z[0] + b * z[1]], reach);
+      const k = clear * pictureShare({ mid, reach }, gx, gy, this.head);
       sx += k * (move[0] + (gx - W / 2) * move[2]); sy += k * (move[1] + (gy - H / 2) * move[2]);
     }
     return [sx, sy];
@@ -993,12 +992,13 @@ export class LipEngine {
     const sites = this.sites = [...(chin ? chinSites(this.local, this.chin.wish) : []), ...(cheeks ? cheekSites(this.local, this.cheek.wish) : []), ...(jaw ? jawSites(this.local, this.jaw.wish) : [])];
     const nose = this.nose = noseOutline(this.marks, x, scale), edges = Array.from({ length: NOSE_ROWS }, (_, r) => [nose.edge[r], nose.edge[r + NOSE_ROWS], nose.strip[r], nose.strip[r + NOSE_ROWS]]).flat();
     for (const p of sites) {
-      const share = p.side ? on * cheekSeen(nose.seen[p.side > 0 ? 1 : 0], this.cheek.wish) : p.way ? on * jawSeen(p.way, x, y, z) : on;
+      const share = p.way ? on * jawSeen(p.way, x, y, z) : on;
       p.give = p.give.map((v) => v * share);
       p.mid = turn(p.at).map((v, q) => at[q] + v * scale);
       const g = turn(p.give).map((v) => v * scale);
       p.move = [g[0], g[1], -g[2] / far]; // what comes closer looks bigger
     }
+    const part = nose.share = cheekShares(nose, sites, this.head), parts = Array.from({ length: NOSE_ROWS }, (_, r) => [part[r], part[r + NOSE_ROWS]]).flat();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.stage.fbo);
     gl.viewport(0, 0, W, H);
     this.full(copy, this.video, [0, 0, 1, 1]);
@@ -1018,6 +1018,7 @@ export class LipEngine {
       gl.uniform3fv(u.uAcross, nose.across);
       gl.uniform3fv(u.uAlong, nose.along);
       gl.uniform4fv(u.uEdge, edges);
+      gl.uniform2fv(u.uPart, parts);
       gl.uniform1i(u.uCount, sites.length);
       gl.uniformMatrix3fv(u.uHead, false, [...x, ...y, ...z]);
       gl.uniform1f(u.uCm, scale);
@@ -1043,7 +1044,7 @@ export class LipEngine {
     gl.uniform4fv(skin.at.uRelief, reliefLight(this.relief));
     gl.uniform3fv(skin.at.uSpot, sites.flatMap((p) => p.at));
     gl.uniform3fv(skin.at.uGive, sites.flatMap((p) => p.give));
-    gl.uniform1f(skin.at.uSure, this.fade(50, 64));
+    gl.uniform2f(skin.at.uSure, this.fade(50, 64), this.fade(70, 84));
     gl.uniform1i(skin.at.uDebug, this.settings.debug);
     gl.bindVertexArray(this.skinPatch);
     const { triangles, chin: first } = this.meta.skin, from = chin || jaw ? 0 : first, to = cheeks || jaw ? triangles : first; // the chin's part comes first in the file
