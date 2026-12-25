@@ -1729,4 +1729,4 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 13 new tests, 90 in all. Shake 0.01 / 0.02 levels at the middle / end, the same in very weak light. Drawing on the laptop 7.9 to 9.0 ms, with and without. At 0 the picture is the published one, pixel for pixel (one clip, all other areas on).
 - Checked by eye: nine faces, two 3D heads turning from 24 to 53 degrees, a talking face, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - **Not good yet / not tested:** not on a phone; no real glasses and no make-up under the eye; on a head that has never faced the camera the far eye stays as it is.
-- Not published yet: waits for the owner's yes.
+- Published on Dec 25 after the owner's yes (gh-pages 2227bd3) and `main` pushed. The seven files online are the same as here, byte for byte, and the live page was opened and used at 412 x 780 and 360 x 640. Waits for the owner's test on the phone.
