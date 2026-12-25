@@ -1649,4 +1649,15 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - **Not only measured:** some light from above and in front is always taken for granted, because in flat light nothing would show. There the lens shows more shading than the room would; so does the gleam, set by eye.
 - Looked at on nine clips (light from the side, dim, raised head, beard, turned). Lips, chin and jaw give exactly the same picture as before; shake in still and dim pictures the same, in speech 0.81 instead of 0.69 grey levels at full; drawing time the same. 30 tests.
 - **Not good yet / not tested:** never on a phone; medium on natural is still a small change from the front; the shade cannot tell a dark blush or a cast shadow from the light's side.
-- **Not published:** waits for the owner's yes.
+- Found while looking at turned heads: a thin line on the wall beside the far cheek (faint in the published lens, stronger with the new shade). The light now ends sooner on a cheek turned from the camera.
+- Published together with the next step, with the owner's yes.
+
+### Dec 24: the camera moved back ("fish eye")
+- The owner asked to remove the fish-eye look of the phone, and for every new idea first the processing load. It is perspective, not the lens: their photos were taken from 25 to 28 cm (24 mm equivalent).
+- The first try (an ellipsoid with a bump for the nose) was rejected by the owner, rightly: it took away only about a fifth of the error. Exact depth up to the rim was nearer to the truth but tore ears and jaw on real photos.
+- Now: the depth of the person's own landmarks, a soft rim, and the outline of the head stays while what is in front of it draws together; before, the middle stayed and the rim was pushed over the background. Shown as from 1 m.
+- Checked with `camera_check.py` on 4 whole heads, 6 poses, 25 and 35 cm (48 pictures): error in the face 1.2 -> 0.4 mm from the front, 1.1 -> 0.4 turned by 35 to 50 degrees; nose 1.3 -> 0.5; ears 8.4 -> 5.0. If a phone's angle of view is 10 % off the guess, about 40 to 45 % of the error stays instead of 35 to 38.
+- Load on the laptop: 0.2 ms more a picture at most, less than the measurement varies (lips 4.4 -> 4.6 ms, all areas 6.2 -> 6.4). Shake at rest 0.03 grey levels, in dim light 0.2.
+- Button "از دور" beside "قبل", on from the start. Off: lips, chin and jaw pixel for pixel as before. 36 tests; photo, before/after, video and `worker=0` walked through at 412 x 780 and 360 x 600.
+- **Not good yet / not tested:** never on a phone (speed, shake with a hand-held phone); ears are only partly put right, a camera that close has not seen their hidden parts; a straight line right behind the head bends a little; the distance is a guess, and in a cut-off picture a worse one.
+- Published on Dec 24, 2026: the owner asked for it ("do it better if it can be done, then publish the complete version").

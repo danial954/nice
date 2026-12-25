@@ -292,12 +292,12 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "patch.bin"), "wb") as fh:
         skin_part = skin_patch(V, T)
-        for a in (f32, idx, F.astype(np.uint16), skin_part[0], skin_part[1], skin_part[2].astype(np.uint16)):
+        for a in (f32, idx, F.astype(np.uint16), skin_part[0], skin_part[1], skin_part[2].astype(np.uint16), T.astype(np.uint16)):
             b = a.tobytes()
             fh.write(b + b"\0" * (-len(b) % 4))
     basis = B[:, 0].astype(int).tolist()
     T_ref = [float(np.linalg.norm((V[r[0]] - V[r[3]])[:, :2], axis=1)[3:8].mean()) for r in (UPPER, LOWER)]
-    json.dump({"skin": {"vertices": len(skin_part[0]), "triangles": len(skin_part[2]), "chin": skin_part[3], "floats": skin_part[0].shape[1], "fields": "bary3 offset3 normal3 light"}, "vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
+    json.dump({"skin": {"vertices": len(skin_part[0]), "triangles": len(skin_part[2]), "chin": skin_part[3], "floats": skin_part[0].shape[1], "fields": "bary3 offset3 normal3 light"}, "face": len(T), "vertices": n, "triangles": len(F), "floats": f32.shape[1], "fields": "bary3 u up low bulge sdUp sdLow normal3 slope2",
                "upper": UPPER, "lower": LOWER, "lipThickness": T_ref, "basis": basis, "basisWeights": B[:, 1].tolist(),
                "canonical": np.round(V, 4).ravel().tolist()}, open(os.path.join(OUT, "patch.json"), "w"), separators=(",", ":"))
     print("files", os.path.getsize(os.path.join(OUT, "patch.bin")), os.path.getsize(os.path.join(OUT, "patch.json")), "lip thickness cm", np.round(T_ref, 2))

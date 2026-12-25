@@ -16,6 +16,7 @@
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
 import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
+import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, shrink } from './camera.js';
 import { MEDIUM, siteShare } from './sites.js';
 
 const SKIN = 0.62; // skin brightness the lipstick colours are chosen for
@@ -27,6 +28,7 @@ const STEPS = Array.from({ length: 29 }, (_, i) => 0.3 + i * 0.05); // from insi
 
 const NET_CM = 12 / 44; // side of a square of the net that moves the picture
 const GRID = 80;        // most squares per side
+const AWAY_S = 0.15;    // seconds in which the camera moves back (camera.js)
 
 const vec = {
   sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -80,7 +82,7 @@ uniform float uPush[${LIP}], uPushLow[${LIP}]; // forward push along the mouth, 
 uniform mat3 uHead;                    // columns: the face's x, y, z axes in frame space
 uniform float uCm;                     // frame pixels per centimetre of the face
 uniform vec2 uCentre;
-uniform float uMirror;
+uniform vec2 uFlip;
 out vec2 vUv;
 out vec2 vEdge;
 out vec3 vN0, vN1;
@@ -109,7 +111,7 @@ void main() {
   vShare = max(aField.y, aField.z);
   vN0 = uHead * aNormal;
   vN1 = uHead * normalize(aNormal + vec3(-aSlope * push, 0.0));
-  gl_Position = vec4((q.x / uSize.x * 2.0 - 1.0) * uMirror, 1.0 - q.y / uSize.y * 2.0, clamp((q.z - uCentre.x) / uCentre.y, -0.98, 0.98), 1.0);
+  gl_Position = vec4((q.xy / uSize * 2.0 - 1.0) * uFlip, clamp((q.z - uCentre.x) / uCentre.y, -0.98, 0.98), 1.0);
 }`;
 
 const LIP_FS = `#version 300 es
@@ -341,6 +343,8 @@ void main() {
   float sure = facing * uSure * vLight;
   float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * sure;
   float cheek = shade(uRelief, k) / shade(uRelief, n) - 1.0, most = cheek > 0.0 ? ${RELIEF.bright.toFixed(2)} : ${RELIEF.dark.toFixed(2)};
+  float away = ${RELIEF.turned.toFixed(2)} * max((uHead * vec3(sign(vPlace.x), 0.0, 0.0)).z, 0.0); // the cheek turned from the camera: its rim hangs over the wall behind
+  sure *= smoothstep(away, away + 0.3, -(uHead * n).z);
   cheek = 1.0 + most * tanh(cheek / most) * sure; // levels off: skin that is much fuller must not look painted
   vec3 half_ = normalize(normalize(uRelief.xyz) - vec3(0.0, 0.0, 1.0)); // between the light and the camera: there skin gleams
   float gleam = (pow(max(dot(half_, normalize(uHead * k)), 0.0), ${GLEAM.narrow.toFixed(1)}) - pow(max(dot(half_, normalize(uHead * n)), 0.0), ${GLEAM.narrow.toFixed(1)})) * ${GLEAM.share.toFixed(2)} * sure;
@@ -526,11 +530,12 @@ export class LipEngine {
     this.packed = new Float32Array(32 * 15 * 4);
     this.filter = new OneEuro(478 * 3, 1, 8, 5, 0.6);
     this.poise = { minCutoff: 1, beta: 2, speedCutoff: 3, still: 1 };
+    this.slow = { shape: new OneEuro(478 * 3, 0.3, 1, 3, 1), poise: { minCutoff: 0.25, beta: 2, speedCutoff: 3, still: 1 }, marks: new Float32Array(32 * 15 * 4), head: null }; // what the camera is moved back by: it may come late, it must not tremble
     this.grow = { up: new Float32Array(LIP * 3), low: new Float32Array(LIP * 3) };
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -543,6 +548,7 @@ export class LipEngine {
     this.skin = [0.75, 0.55, 0.47];
     this.lipColor = [0.62, 0.35, 0.33];
     this.presence = 0;
+    this.away = 0; // how far the camera has been moved back: 1 = to CAMERA.seen
     this.frame = 0;
     this.last = 0;
     this.probeNormals();
@@ -552,7 +558,8 @@ export class LipEngine {
   setup(bin) {
     const gl = this.gl, { vertices: n, triangles: t, floats: f } = this.meta;
     const pad = (x) => x + (-x & 3);
-    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, NET_FS), skin: this.program(SKIN_VS, SKIN_FS) };
+    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, NET_FS), skin: this.program(SKIN_VS, SKIN_FS),
+      depth: this.program(DEPTH_VS, DEPTH_FS), even: this.program(FULL_VS, EVEN_FS), far: this.program(farVS(GRID), COPY_FS) };
     this.empty = gl.createVertexArray();
     this.patch = gl.createVertexArray();
     gl.bindVertexArray(this.patch);
@@ -569,7 +576,7 @@ export class LipEngine {
     gl.vertexAttribIPointer(5, 3, gl.UNSIGNED_SHORT, 6, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(bin, at + pad(n * 6), t * 3), gl.STATIC_DRAW);
-    this.setupSkin(bin, at + pad(n * 6) + pad(t * 6));
+    this.setupFace(bin, this.setupSkin(bin, at + pad(n * 6) + pad(t * 6)));
 
     this.video = this.texture(gl.LINEAR);
     this.markTexture = this.texture(gl.NEAREST);
@@ -610,6 +617,20 @@ export class LipEngine {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(bin, from + n * f * 4 + pad(n * 6), t * 3), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+    return from + n * f * 4 + pad(n * 6) + pad(t * 6);
+  }
+
+  /** The whole face as triangles between landmarks, and the small pictures its depth is worked out in. */
+  setupFace(bin, from) {
+    const gl = this.gl, c = CAMERA.cells;
+    this.face = gl.createVertexArray();
+    gl.bindVertexArray(this.face);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(bin, from, this.meta.face * 3), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    const fine = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'); // without it a depth jumps in steps that move the ears by a sixth of a pixel
+    this.depth = Array.from({ length: 4 }, () => this.target(c, c, fine ? gl.RGBA16F : gl.RGB10_A2)); // as measured, sharp, wide, and one in between
+    this.middle = fine ? 0 : 0.5; // what stands for "no depth" once the map is evened out: numbers are finest around 0
   }
 
   program(vs, fs) {
@@ -641,9 +662,9 @@ export class LipEngine {
     return t;
   }
 
-  target(w, h) {
+  target(w, h, format = this.gl.RGBA8) {
     const gl = this.gl, tex = this.texture(gl.LINEAR), fbo = gl.createFramebuffer();
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -695,12 +716,92 @@ export class LipEngine {
     gl.disable(gl.DEPTH_TEST);
     this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on) > 0.004 ? this.drawSkin(width, height) : this.video; // what the lips are drawn from
     if (on) this.soften();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // Everything above and the lips are made in the picture as the camera sees it; only then the camera moves back, for "before" just the same.
+    this.away += ((this.settings.camera && seen ? 1 : 0) - this.away) * (1 - Math.exp(-dt / AWAY_S));
+    const last = this.away > 0.004 && this.slow.head ? this.finished(width, height) : null, flip = [this.settings.mirror ? -1 : 1, -1], screen = this.settings.mirror ? [1, 1, -1, -1] : [0, 1, 1, -1];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, last ? last.fbo : null);
     gl.viewport(0, 0, width, height);
-    this.full(this.programs.copy, this.scene, this.settings.mirror ? [1, 1, -1, -1] : [0, 1, 1, -1]);
-    if (on) this.lips(width, height);
+    this.full(this.programs.copy, this.scene, last ? [0, 0, 1, 1] : screen);
+    if (on) this.lips(width, height, last ? [1, 1] : flip);
+    if (last) this.fromAway(last.tex, width, height, flip, screen);
     if (this.settings.stamp && this.stamp) this.drawStamp(width, height);
     if (landmarks) this.probe(width, height);
+  }
+
+  /** The picture before the camera moves back, with a depth buffer for the lips. */
+  finished(W, H) {
+    if (this.done?.w === W && this.done.h === H) return this.done;
+    const gl = this.gl;
+    if (this.done) { gl.deleteTexture(this.done.tex); gl.deleteFramebuffer(this.done.fbo); gl.deleteRenderbuffer(this.done.near); }
+    this.done = this.target(W, H);
+    this.done.near = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, this.done.near);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, W, H);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.done.fbo);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.done.near);
+    return this.done;
+  }
+
+  /** Where the camera looks at the head (frame pixels), and how far away it is (cm). */
+  view(W, H) {
+    const { x, y, z, scale, at } = this.slow.head, e = CAMERA.eye;
+    return { mid: [0, 1].map((q) => at[q] + (e[0] * x[q] + e[1] * y[q] + e[2] * z[q]) * scale), distance: cameraDistance(W, H, scale) };
+  }
+
+  /** Draws the finished picture as it looks from further away: camera.js. */
+  fromAway(picture, W, H, flip, screen) {
+    const gl = this.gl, { x, y, z, scale, at } = this.slow.head, { depth, even, far, copy } = this.programs, { mid, distance } = this.view(W, H), head = [...x, ...y, ...z];
+    const [raw, sharp, wide, between] = this.depth, cell = 1 / CAMERA.cells, cm = CAMERA.cells / (2 * CAMERA.half);
+    gl.viewport(0, 0, CAMERA.cells, CAMERA.cells);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, raw.fbo);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(depth.p);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.markTexture);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 15, gl.RGBA, gl.FLOAT, this.slow.marks);
+    gl.uniform1i(depth.at.uLandmarks, 1);
+    gl.uniform3fv(depth.at.uAt, at);
+    gl.uniform2fv(depth.at.uMid, mid);
+    gl.uniform1f(depth.at.uCm, scale);
+    gl.uniformMatrix3fv(depth.at.uHead, false, head);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    gl.bindVertexArray(this.face);
+    gl.drawElements(gl.TRIANGLES, this.meta.face * 3, gl.UNSIGNED_SHORT, 0);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+    gl.useProgram(even.p);
+    for (const [from, to, spread, step] of [[raw, sharp, CAMERA.sharp * cm, 1], [sharp, wide, CAMERA.wide * cm, 1.5]]) { // steps between cells: read in between them
+      gl.uniform1f(even.at.uFall, spread / step);
+      for (const [a, b, way] of [[from, between, [step * cell, 0]], [between, to, [0, step * cell]]]) {
+        gl.uniform1i(even.at.uRaw, a === raw ? 1 : 0);
+        gl.uniform1f(even.at.uMiddle, this.middle);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.fbo);
+        this.full(even, a.tex, null, way);
+      }
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    this.full(copy, picture, screen);
+    gl.useProgram(far.p);
+    [picture, sharp.tex, wide.tex].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform4f(far.at.uRect, 0, 0, 1, 1);
+    gl.uniform1i(far.at.uTex, 0); gl.uniform1i(far.at.uSharp, 1); gl.uniform1i(far.at.uWide, 2);
+    gl.uniformMatrix3fv(far.at.uHead, false, head);
+    gl.uniform3fv(far.at.uAt, at);
+    gl.uniform2fv(far.at.uMid, mid);
+    gl.uniform2f(far.at.uSize, W, H);
+    gl.uniform2fv(far.at.uFlip, flip);
+    gl.uniform1f(far.at.uCm, scale);
+    gl.uniform1f(far.at.uMiddle, this.middle);
+    gl.uniform1f(far.at.uDistance, distance);
+    gl.uniform1f(far.at.uSeen, Math.max(CAMERA.seen, distance));
+    gl.uniform1f(far.at.uShare, this.away);
+    gl.bindVertexArray(this.net);
+    gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
+    gl.bindVertexArray(null);
   }
 
   full(prog, tex, rect, step) {
@@ -716,8 +817,8 @@ export class LipEngine {
   }
 
   /** The same for the head as a whole, with one measure for place, size and turn: camera noise must not shake it, a real movement must not wait. */
-  calmHead(head, dt) {
-    const ARM = 8, { x, y, z, at, scale } = head, p = this.poise; // a turn counts as the way of a point 8 cm from the axis
+  calmHead(head, dt, p = this.poise) {
+    const ARM = 8, { x, y, z, at, scale } = head; // a turn counts as the way of a point 8 cm from the axis
     if (this.filter.fresh || !p.v) { p.cm = scale; p.v = new Float32Array(13); p.x = null; }
     const now = [at[0] / p.cm, at[1] / p.cm, at[2] / p.cm, Math.log(scale) * ARM, ...x.map((v) => v * ARM), ...y.map((v) => v * ARM), ...z.map((v) => v * ARM)];
     if (!p.x) { p.x = now; return; }
@@ -732,6 +833,15 @@ export class LipEngine {
     head.z = unit(p.x.slice(10, 13));
     head.x = unit(cross(p.x.slice(7, 10), head.z));
     head.y = cross(head.z, head.x);
+  }
+
+  /** Head and face for camera.js, calmer still. */
+  calmShape(dt, fresh) {
+    const s = this.slow, m = s.marks;
+    if (!s.head || fresh) { s.shape.fresh = true; s.poise.v = null; }
+    this.calmHead(s.head = { ...this.head }, dt, s.poise);
+    const { x, y, z, scale, at } = s.head, f = s.shape.run(this.local, dt);
+    for (let i = 0; i < 478; i++) for (let c = 0; c < 3; c++) m[i * 4 + c] = at[c] + scale * (f[i * 3] * x[c] + f[i * 3 + 1] * y[c] + f[i * 3 + 2] * z[c]);
   }
 
   /** Landmarks -> head pose, filtered face shape with the true lip line, growth vectors along both lips. */
@@ -751,7 +861,10 @@ export class LipEngine {
     const f = loc, pk = this.packed;
     this.calmHead(head, dt);
     ({ x, y, z, scale, at } = head); // from here on the calm one
+    const fresh = this.filter.fresh;
     f.set(this.filter.run(loc, dt));
+    if (this.settings.camera || this.away > 0.004) this.calmShape(dt, fresh);
+    else this.slow.head = null;
     // What the picture says about the lip lines arrives a few times a second and is eased in.
     const ease = this.edge.known && this.presence > 0.05 ? 1 - Math.exp(-dt / 0.12) : 1, { upper, lower } = this.meta;
     for (const key of ['up', 'low', 'line']) for (let k = 0; k < LIP; k++) this.now[key][k] += ease * (this.edge[key][k] - this.now[key][k]);
@@ -949,8 +1062,16 @@ export class LipEngine {
 
   /** Mouth centre and width, and the heights of the cheeks and of the lower edge of the chin, in the picture as shown, pixels. */
   mouth() {
-    const m = this.marks, a = 61 * 3, b = 291 * 3, x = (m[a] + m[b]) / 2;
-    return { x: this.settings.mirror ? this.videoSize[0] - x : x, y: (m[a + 1] + m[b + 1]) / 2, cheek: (m[50 * 3 + 1] + m[280 * 3 + 1]) / 2, chin: m[152 * 3 + 1], width: Math.max(Math.hypot(m[a] - m[b], m[a + 1] - m[b + 1]), 4.4 * (this.head?.scale || 1)) };
+    const [a, b, left, right, chin] = [61, 291, 50, 280, 152].map((i) => this.shownAt(i)), x = (a[0] + b[0]) / 2;
+    return { x: this.settings.mirror ? this.videoSize[0] - x : x, y: (a[1] + b[1]) / 2, cheek: (left[1] + right[1]) / 2, chin: chin[1], width: Math.max(Math.hypot(a[0] - b[0], a[1] - b[1]), 4.4 * (this.head?.scale || 1)) };
+  }
+
+  /** Where a landmark is in the picture as drawn, with the camera moved back. */
+  shownAt(i) {
+    const p = [this.marks[i * 3], this.marks[i * 3 + 1]];
+    if (!this.slow.head || this.away < 0.004) return p;
+    const { mid, distance } = this.view(...this.videoSize), size = 1 + this.away * (shrink((this.head.at[2] - this.marks[i * 3 + 2]) / this.head.scale, distance) - 1);
+    return p.map((v, q) => mid[q] + (v - mid[q]) * size);
   }
 
   /** 1 up to a turn of the head of `from` degrees, 0 beyond `to`: landmarks are guesses near full profile. */
@@ -1001,7 +1122,7 @@ export class LipEngine {
     return [(cx - w / 2) / W, (cy - h / 2) / H, w / W, h / H];
   }
 
-  lips(W, H) {
+  lips(W, H, flip) {
     const gl = this.gl, { p, at } = this.programs.lip, { x, y, z, scale, at: o } = this.head, sh = this.shown;
     gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE1);
@@ -1042,7 +1163,7 @@ export class LipEngine {
     }
     gl.uniform1i(at.uDebug, this.settings.debug);
     gl.uniform1f(at.uClosed, this.closed);
-    gl.uniform1f(at.uMirror, this.settings.mirror ? -1 : 1);
+    gl.uniform2fv(at.uFlip, flip);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.clear(gl.DEPTH_BUFFER_BIT);

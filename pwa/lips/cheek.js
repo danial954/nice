@@ -61,8 +61,9 @@ export function cheekSites(f, { apex, bone, arch, front, under, tall }) {
 
 // ---------------------------------------------------------------- light
 
-// Light on the cheeks, reliefLight(). above, front, most: shares of the light that comes from all around; bright, dark: what one place gains or loses at most.
-export const RELIEF = { above: -0.45, front: [-0.6, -0.3], most: 0.9, bright: 0.09, dark: 0.22 };
+// Light on the cheeks, reliefLight(). above, front, most: shares of the light that comes from all around; bright, dark: what one place gains or loses at most;
+// turned: how much sooner the light ends on the cheek that is turned from the camera.
+export const RELIEF = { above: -0.45, front: [-0.6, -0.3], most: 0.9, bright: 0.09, dark: 0.22, turned: 1.0 };
 export const GLEAM = { narrow: 12, share: 0.06 }; // how small the gleam on a cheek is, and how bright against the skin
 
 /**
