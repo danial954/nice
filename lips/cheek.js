@@ -59,6 +59,22 @@ export function cheekSites(f, { apex, bone, arch, front, under, tall }) {
   });
 }
 
+// ---------------------------------------------------------------- light
+
+// Light on the cheeks, reliefLight(). above, front, most: shares of the light that comes from all around; bright, dark: what one place gains or loses at most;
+// turned: how much sooner the light ends on the cheek that is turned from the camera.
+export const RELIEF = { above: -0.45, front: [-0.6, -0.3], most: 0.9, bright: 0.09, dark: 0.22, turned: 1.0 };
+export const GLEAM = { narrow: 12, share: 0.06 }; // how small the gleam on a cheek is, and how bright against the skin
+
+/**
+ * The light the cheeks are shaded with. On nine test photos the brightness of real cheeks varies 2 to 5 times as much as `light` says, in the direction it
+ * says; `relief` comes close. In flat light nothing would show what a cheek gained, so some light from above and in front is always taken for granted.
+ */
+export function reliefLight([x, y, z]) {
+  const v = [x, Math.min(y, RELIEF.above), Math.min(RELIEF.front[1], Math.max(RELIEF.front[0], z))], cap = Math.min(1, RELIEF.most / Math.hypot(...v));
+  return [...v.map((q) => q * cap), 1];
+}
+
 // ---------------------------------------------------------------- the nose stands in front
 
 // On a head half turned the far cheek looks out from behind the nose. The nose must not move with it: between the nose's outline and the cheek's the

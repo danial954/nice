@@ -10,10 +10,10 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', compare: false, mirror: true, stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', compare: false, mirror: true, camera: true, stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
-  arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', adviceEnds = 0;
+  arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', advice = '', adviceEnds = 0;
 
 // ---------------------------------------------------------------- the lens, in a worker or on the page
 
@@ -160,7 +160,7 @@ function pause() { running = false; video.pause(); wake?.release(); wake = null;
 
 function report(s) {
   const now = performance.now(), luma = s.skin[0] * 0.299 + s.skin[1] * 0.587 + s.skin[2] * 0.114;
-  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && Math.max(settings.chin, settings.cheek, settings.jaw) < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? T.turnToSee : '';
+  const text = !s.face ? T.noFace : Math.abs(s.yaw) > 52 && Math.max(settings.chin, settings.cheek, settings.jaw) < 0.04 ? T.turned : luma < 0.17 ? T.dark : now < adviceEnds ? advice : '';
   if (text !== hintText) { hintText = text; hintSince = now; }
   if (now - hintSince > 500) { $('hint').hidden = !text; if (text) $('hint').textContent = text; }
   window.lensStats = s;
@@ -220,6 +220,7 @@ function choices(selector, chosen, state = 'aria-checked') {
 choices('[data-shape]', (b) => push({ shape: b.dataset.shape }));
 
 const ADVICE_MS = 5000;
+const advise = (text) => { advice = text; adviceEnds = performance.now() + ADVICE_MS; };
 const parts = { // the page starts with the person's own cheeks, chin and jaw; opening their controls shows what they are for
   cheek: (v) => { level($('volumeCheek'), $('levelCheek'), v); push({ cheek: v / 100 }); },
   chin: (v) => { level($('volumeChin'), $('levelChin'), v); push({ chin: v / 100 }); },
@@ -236,7 +237,7 @@ choices('[data-area]', (b) => {
   const part = parts[b.dataset.area];
   if (!part || opened.has(part)) return;
   opened.add(part);
-  adviceEnds = performance.now() + ADVICE_MS; // all of them show best from the side
+  advise(T.turnToSee); // all of them show best from the side
   part(60);
 }, 'aria-selected');
 for (const part of Object.values(parts)) part(0);
@@ -257,6 +258,13 @@ for (const b of document.querySelectorAll('[data-stick]')) {
 }
 choices('[data-stick]', (b) => { stick = STICKS[b.dataset.stick]; $('gloss').disabled = !stick; paint(); });
 $('gloss').addEventListener('click', () => { gloss = !gloss; $('gloss').setAttribute('aria-pressed', gloss); paint(); });
+
+$('away').addEventListener('click', () => {
+  const on = !settings.camera;
+  $('away').setAttribute('aria-pressed', on);
+  push({ camera: on });
+  advise(on ? T.awayOn : T.awayOff);
+});
 
 const compare = (on) => { $('compare').classList.toggle('held', on); push({ compare: on }); };
 $('compare').addEventListener('pointerdown', (e) => { e.target.setPointerCapture?.(e.pointerId); compare(true); });
