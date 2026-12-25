@@ -13,7 +13,8 @@ export const CAMERA = {
   sensor: 4 / 3,       // no camera takes squarer pictures than this: if one arrives, something has been cut off
   seen: 100,           // the distance the face is shown from
   nearest: 14,         // no face is taken to be closer than this
-  strongest: 32,       // from closer than this no more is taken away than from here: mistakes in depth would grow faster than the face improves
+  strongest: 26,       // from closer than this no more is taken away than from here: the rim of the face rests, and against it the middle would shrink
+                       // too much. In the lens's own measure (cameraDistance()); with a ruler to the cheeks it is about 22
   stop: 2,             // the ball stops at this `up`: between the cheeks and the rim of the face
   tilt: 5.5,           // degrees: the tracker sees every face lean back by this much, the chin 1 to 2 cm too far away (camera_check.py)
   level: 3,            // … around this height on the face
