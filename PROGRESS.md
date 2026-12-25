@@ -1795,5 +1795,10 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   done on the processor (mean difference 0.2 %). Runs to the end with the published lens as well as with the local one.
 - On the laptop alone: 3 / 6 / 13 / 25 ms per picture; says nothing about the phone.
 - Not measured: the phone, the lens with all areas on, iPhone.
-- Published Dec 25 (gh-pages b902d1c, https://danial954.github.io/nice/nose/), run online to the end. Waits for the table from the phone.
+- Published Dec 25 (gh-pages b902d1c, https://danial954.github.io/nice/nose/), run online to the end.
+- **Phone result (Dec 25, owner's phone, 720x1280, tracker CPU2), pictures a second / delay ms / network alone ms:** lens alone 23.2 / 102 / -;
+  S 23.1 / 130 / 12; M 14.3 / 240 / 34; L 6.2 / 601 / 121; XL 5.0 / 741 / 159. S with the tracker on the graphics chip: 9.8. S for two
+  minutes: 21.9 at the start, 21.7 at the end, so no slowing down by heat.
+- Reading: only S (24 M) runs live as net.js stands. The rate is only 2 to 4.5 thousand million multiplications a second and L to XL costs 1.3
+  times the time for 2.1 times the work, so the way of running it probably wastes much of the time. Not proven; next: compare several ways on the phone.
 - Open: what size a good nose needs is unknown until step 3.
