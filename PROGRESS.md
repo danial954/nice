@@ -1810,10 +1810,10 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
 ### Dec 25: laugh line on the phone, and step 1b of the nose lens
 - **Laugh line:** works on the owner's phone after the browser memory fix; "good and without a problem" below the end of the slider, at the end the rim of the lit
   skin shows. Now what is added beyond the middle (0.6) is softened and runs out slowly (`foldLight`), and the end is 1.4 instead of 1.55 treatments. Up to the middle
-  nothing changed. On the owner's own picture at the end: steepest rim -23 %, most light 0.33 -> 0.26. Not published yet.
+  nothing changed. On the owner's own picture at the end: steepest rim -23 %, most light 0.33 -> 0.26. Published (gh-pages ec7a5ae).
 - **Step 1b, faster ways to run the network (page `pwa/nose/` is now this comparison, about two minutes):** Arm's guide (101897, "Uniforms") advises against looking
   up uniforms by a changing number, which is what the first version did. Ways: `loop` (as before), `fixed` (known addresses), `quad` (four pixels for each
   reading of the weights), `gpu` (WebGPU, 16-bit numbers if the phone has them, 32-bit otherwise or after an error). Then live with the fastest WebGL way: S, M, L, and M and L spread over 2 or 3 pictures.
 - All ways agree with sums done on the processor (0.2 %, WebGPU 0.03 %). WebGPU was only checked on a software device with 32-bit numbers: the laptop's
   graphics chip offers none, so the 16-bit version has never run. WebGPU is timed alone, not with the lens.
-- On the laptop no new way is faster; its chip is built differently. Only the phone can tell. Not published yet.
+- On the laptop no new way is faster; its chip is built differently. Only the phone can tell. Published (gh-pages ec7a5ae); waits for the table.
