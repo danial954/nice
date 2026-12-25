@@ -5,7 +5,7 @@ Whole heads (such as those of the nose library) are painted, turned and seen fro
 the lens does; the same calculation as in camera.js then moves every visible point, and each is compared with where a camera at
 CAMERA.seen sees it. Numbers are read from camera.js, so the check follows it. Printed: the error in the face before and after, what of it
 is left, how wide the sides of the face are, from the eye to the ear, against the whole width, and how far the background beside the head is
-moved. First with the face in the middle of the picture, for each distance; then beside the middle, for both centres and both `sides`. "Shape"
+moved. First with the face in the middle of the picture, for each distance; then beside the middle. "Shape"
 does not count that the whole face leans like a flat picture, which a face beside the middle does for every camera.
 """
 import json
@@ -36,7 +36,7 @@ def constants():
     text = open(os.path.join(B.OUT, "camera.js"), encoding="utf-8").read()
     body = re.search(r"export const CAMERA = \{(.*?)\n\};", text, re.S)[1]
     body = re.sub(r"//.*", "", body).replace("4 / 3", str(4 / 3))
-    return json.loads(re.sub(r",(\s*})", r"\1", "{" + re.sub(r"(\w+):", r'"\1":', body) + "}"))
+    return json.loads("{" + re.sub(r"(\w+):", r'"\1":', body).strip().rstrip(",") + "}")
 
 
 C = constants()
@@ -130,7 +130,7 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def moved(m, points, sides="held", to_picture=False):
+def moved(m, points):
     """What camera.js does to points of the picture (pixels), the place everything shrinks towards, and how far places beside the head move (cm)."""
     R, s, at = fit(m)
     y, x = np.mgrid[0:H // CELL, 0:W // CELL]
@@ -164,10 +164,10 @@ def moved(m, points, sides="held", to_picture=False):
     distance = max(C["nearest"], focal / s + 1)
     start = max(distance, C["strongest"])
     seen, d = max(C["seen"], start), ray(p)
-    stop, rim = C["sides"][sides]["stop"], C["sides"][sides]["rim"]
+    stop = C["stop"]
 
     def seen_at(near):
-        g = d * (start - near)[..., None] + ray(middle if to_picture else eye) * (seen - start)
+        g = d * (start - near)[..., None] + ray(eye) * (seen - start)
         return g[..., :2] / g[..., 2:] * focal * (seen - stop) / (start - stop)
     to = p + seen_at(np.maximum(distance - (distance - up) / (d @ ray(eye)), stop)) - seen_at(np.full(up.shape, stop))
     # what stays where it is
@@ -178,7 +178,7 @@ def moved(m, points, sides="held", to_picture=False):
     down = smooth(*C["below"], -oval[..., 1] / out.clip(0.001)) * (1 - smooth(*C["beside"], np.abs(side)))
     neck = 1 - smooth(0, C["neck"], (out - 1) * C["oval"]["half"][1])
     yaw = abs(np.degrees(np.arcsin(R[2, 0].clip(-1, 1))))
-    share = ((1 - down) * smooth(*rim, much) + down * neck) * (1 - smooth(*C["turned"], yaw)) * smooth(0, C["edge"], np.minimum(p, [W, H] - p).min(-1) / s)
+    share = ((1 - down) * smooth(*C["rim"], much) + down * neck) * (1 - smooth(*C["turned"], yaw)) * smooth(0, C["edge"], np.minimum(p, [W, H] - p).min(-1) / s)
     way = ((to - p) * share[..., None]).astype(np.float32)
     beside = (face == 0) & (np.abs(side) > 6) & (np.abs(high) < 9) & (np.abs(side) < 14)
     u = (points / CELL - 0.5).astype(np.float32)
@@ -226,22 +226,20 @@ def check(path):
         p, own = np.concatenate([xy[some], xy[seen][near].mean(1)]), X[some]
         face = (own[:, 2] > -2.5) & (np.abs(own[:, 1]) < 9)
         nose = (np.abs(own[:, 0]) < 1.9) & (own[:, 2] > 0.8) & (own[:, 1] > -1.5) & (own[:, 1] < 4)
-        for to_picture in ((False, True) if any(place) else (False,)):
-            far = see(A + (np.array([0, 0, 1.0]) if to_picture else way) * (C["seen"] - distance))
-            true = far[some]
+        far = see(A + way * (C["seen"] - distance))
+        true = far[some]
 
-            def error(g):  # mm on the face; the size of the whole face does not count
-                g, (a, b, c, e) = g[:len(some)], g[len(some):]
-                u, v = g - g[face].mean(0), true - true[face].mean(0)
-                mm = distance / F * 10
-                size = np.sqrt((v[face] ** 2).sum() / (u[face] ** 2).sum())
-                e1 = np.hypot(*(u * (u[face] * v[face]).sum() / (u[face] ** 2).sum() - v).T) * mm / size
-                f = np.column_stack([g, np.ones(len(g))]) @ cv2.findHomography(g[face], true[face], 0)[0].T
-                e2 = np.hypot(*(f[:, :2] / f[:, 2:] - true).T) * mm / size
-                return [np.median(e1[face]), np.percentile(e1[face], 90), np.median(e1[nose]), np.percentile(e2[face], 75), 100 - 100 * np.hypot(*(b - c)) / np.hypot(*(a - e))]
-            for sides in C["sides"]:
-                q, _, beside = moved(m, p, sides, to_picture)
-                rows.append([distance, abs(yaw), any(place), to_picture, sides == "free", beside * 10, *error(p), *error(q), error(np.concatenate([true, far[seen][near].mean(1)]))[4]])
+        def error(g):  # mm on the face; the size of the whole face does not count
+            g, (a, b, c, e) = g[:len(some)], g[len(some):]
+            u, v = g - g[face].mean(0), true - true[face].mean(0)
+            mm = distance / F * 10
+            size = np.sqrt((v[face] ** 2).sum() / (u[face] ** 2).sum())
+            e1 = np.hypot(*(u * (u[face] * v[face]).sum() / (u[face] ** 2).sum() - v).T) * mm / size
+            f = np.column_stack([g, np.ones(len(g))]) @ cv2.findHomography(g[face], true[face], 0)[0].T
+            e2 = np.hypot(*(f[:, :2] / f[:, 2:] - true).T) * mm / size
+            return [np.median(e1[face]), np.percentile(e1[face], 90), np.median(e1[nose]), np.percentile(e2[face], 75), 100 - 100 * np.hypot(*(b - c)) / np.hypot(*(a - e))]
+        q, _, beside = moved(m, p)
+        rows.append([distance, abs(yaw), any(place), beside * 10, *error(p), *error(q), error(np.concatenate([true, far[seen][near].mean(1)]))[4]])
     return rows
 
 
@@ -251,16 +249,14 @@ def main():
 
     def tell(name, some):
         if len(some):
-            a, b = some[:, 6:11].mean(0), some[:, 11:16].mean(0)
+            a, b = some[:, 4:9].mean(0), some[:, 9:14].mean(0)
             print(f"{name} {len(some):2d} |", " | ".join(f"{k} {x:.1f} -> {y:.1f}" for k, x, y in zip(("face", "worst tenth", "nose", "shape"), a, b)),
-                  f"mm | sides {a[4]:.0f} -> {b[4]:.0f}, true {some[:, 16].mean():.0f} % | beside the head at most {some[:, 5].max():.1f} mm")
-    held, middle = r[:, 4] == 0, r[:, 2] == 0
+                  f"mm | sides {a[4]:.0f} -> {b[4]:.0f}, true {some[:, 14].mean():.0f} % | beside the head at most {some[:, 3].max():.1f} mm")
+    middle = r[:, 2] == 0
     for distance in DISTANCES:
         for name, turned in (("front ", r[:, 1] <= 25), ("turned", r[:, 1] > 25)):
-            tell(f"{distance} cm {name}", r[turned & held & middle & (r[:, 0] == distance)])
-    for centre in (0, 1):
-        for free in (0, 1):
-            tell(f"beside the middle, centre {('face   ', 'picture')[centre]}, sides {('held', 'free')[free]}", r[~middle & (r[:, 3] == centre) & (r[:, 4] == free)])
+            tell(f"{distance} cm {name}", r[turned & middle & (r[:, 0] == distance)])
+    tell("beside the middle", r[~middle])
 
 
 if __name__ == "__main__":
