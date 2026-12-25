@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>لنز لب، گونه، چانه و فک Nice</title>
-<meta name="description" content="لب پرتر، گونهٔ برجسته، چانهٔ خوش‌فرم و خط فک واضح را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
+<title>لنز لب، ابرو، گونه، چانه و فک Nice</title>
+<meta name="description" content="لب پرتر، ابروی بالاتر، گونهٔ برجسته، چانهٔ خوش‌فرم و خط فک واضح را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="../assets/icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -40,6 +40,7 @@
   <div class="areas" role="tablist" data-label="areas">
     <button role="tab" aria-selected="true" aria-controls="lips" data-area="lips" data-t="lips"></button>
     <button role="tab" aria-selected="false" aria-controls="stick" data-area="stick" data-t="stick"></button>
+    <button role="tab" aria-selected="false" aria-controls="brow" data-area="brow" data-t="brow"></button>
     <button role="tab" aria-selected="false" aria-controls="cheek" data-area="cheek" data-t="cheek"></button>
     <button role="tab" aria-selected="false" aria-controls="chin" data-area="chin" data-t="chin"></button>
     <button role="tab" aria-selected="false" aria-controls="jaw" data-area="jaw" data-t="jaw"></button>
@@ -67,6 +68,16 @@
         <button role="radio" aria-checked="false" data-stick="wine"><i></i><span data-t="wine"></span></button>
       </div>
       <button id="gloss" aria-pressed="false" disabled data-t="gloss"></button>
+    </div>
+  </div>
+  <div id="brow" class="area" role="tabpanel" data-label="brow" hidden>
+    <div class="shapes" role="radiogroup" data-label="browShape">
+      <button role="radio" aria-checked="true" data-brow="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-brow="long" data-t="slim"></button>
+      <button role="radio" aria-checked="false" data-brow="arched" data-t="arched"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume alone"><span data-t="lift"></span><input id="volumeBrow" type="range" min="0" max="100" value="0"><output id="levelBrow"></output></label>
     </div>
   </div>
   <div id="cheek" class="area" role="tabpanel" data-label="cheek" hidden>
