@@ -3,8 +3,10 @@
 Usage:  python -I tools/lab/lip_lens/camera_check.py <head.glb> [<head.glb> ...]
 Whole heads (such as those of the nose library) are painted, turned and seen from 20 to 45 cm. The face tracker looks at that picture as
 the lens does; the same calculation as in camera.js then moves every visible point, and each is compared with where a camera at
-CAMERA.seen sees it. Numbers are read from camera.js, so the check follows it. Printed for each distance: the error in the face before and
-after, what of it is left, and how far the background beside the head is moved. The last two are what the owner looks at first.
+CAMERA.seen sees it. Numbers are read from camera.js, so the check follows it. Printed: the error in the face before and after, what of it
+is left, how wide the sides of the face are, from the eye to the ear, against the whole width, and how far the background beside the head is
+moved. First with the face in the middle of the picture, for each distance; then beside the middle, for both centres and both `sides`. "Shape"
+does not count that the whole face leans like a flat picture, which a face beside the middle does for every camera.
 """
 import json
 import os
@@ -25,6 +27,7 @@ W, H, F = 720, 1280, 0.72 * 1280  # picture and focal length of the test camera
 CELL = 8                          # pixels per cell of the depth map
 POSES = [(0, 0), (20, 0), (0, -14), (38, 0)]
 DISTANCES = (20, 28, 45)
+PLACES = [(-80, -220), (80, 220), (-105, -40)]  # of the face against the middle of the picture, pixels, at 28 cm
 V, T, BASIS = B.load()
 T = T.astype(int)
 
@@ -33,7 +36,7 @@ def constants():
     text = open(os.path.join(B.OUT, "camera.js"), encoding="utf-8").read()
     body = re.search(r"export const CAMERA = \{(.*?)\n\};", text, re.S)[1]
     body = re.sub(r"//.*", "", body).replace("4 / 3", str(4 / 3))
-    return json.loads("{" + re.sub(r"(\w+):", r'"\1":', body).strip().rstrip(",") + "}")
+    return json.loads(re.sub(r",(\s*})", r"\1", "{" + re.sub(r"(\w+):", r'"\1":', body) + "}"))
 
 
 C = constants()
@@ -127,7 +130,7 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def moved(m, points):
+def moved(m, points, sides="held", to_picture=False):
     """What camera.js does to points of the picture (pixels), the place everything shrinks towards, and how far places beside the head move (cm)."""
     R, s, at = fit(m)
     y, x = np.mgrid[0:H // CELL, 0:W // CELL]
@@ -161,9 +164,12 @@ def moved(m, points):
     distance = max(C["nearest"], focal / s + 1)
     start = max(distance, C["strongest"])
     seen, d = max(C["seen"], start), ray(p)
-    off = start - np.maximum(distance - (distance - up) / (d @ ray(eye)), C["stop"])
-    g = d * off[..., None] + ray(eye) * (seen - start)
-    to = eye + (g[..., :2] / g[..., 2:] * focal + middle - eye) * (seen - C["stop"]) / (start - C["stop"])
+    stop, rim = C["sides"][sides]["stop"], C["sides"][sides]["rim"]
+
+    def seen_at(near):
+        g = d * (start - near)[..., None] + ray(middle if to_picture else eye) * (seen - start)
+        return g[..., :2] / g[..., 2:] * focal * (seen - stop) / (start - stop)
+    to = p + seen_at(np.maximum(distance - (distance - up) / (d @ ray(eye)), stop)) - seen_at(np.full(up.shape, stop))
     # what stays where it is
     flat = (p - at[:2]) / s
     side, high = flat @ R[:2, 0], flat @ R[:2, 1]
@@ -172,12 +178,17 @@ def moved(m, points):
     down = smooth(*C["below"], -oval[..., 1] / out.clip(0.001)) * (1 - smooth(*C["beside"], np.abs(side)))
     neck = 1 - smooth(0, C["neck"], (out - 1) * C["oval"]["half"][1])
     yaw = abs(np.degrees(np.arcsin(R[2, 0].clip(-1, 1))))
-    share = ((1 - down) * smooth(*C["rim"], much) + down * neck) * (1 - smooth(*C["turned"], yaw)) * smooth(0, C["edge"], np.minimum(p, [W, H] - p).min(-1) / s)
+    share = ((1 - down) * smooth(*rim, much) + down * neck) * (1 - smooth(*C["turned"], yaw)) * smooth(0, C["edge"], np.minimum(p, [W, H] - p).min(-1) / s)
     way = ((to - p) * share[..., None]).astype(np.float32)
     beside = (face == 0) & (np.abs(side) > 6) & (np.abs(high) < 9) & (np.abs(side) < 14)
     u = (points / CELL - 0.5).astype(np.float32)
     got = [cv2.remap(way, u[None, i:i + 30000, 0], u[None, i:i + 30000, 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[0] for i in range(0, len(u), 30000)]
     return points + np.concatenate(got), eye, np.hypot(*np.moveaxis(way, -1, 0))[beside].max() / s
+
+
+def turned_by(yaw, pitch):
+    a, b = np.radians([yaw, pitch])
+    return np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]]) @ np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
 
 
 def check(path):
@@ -190,42 +201,66 @@ def check(path):
     X = X * (F * 10 / 400) / s  # a face of average size, as the lens counts
     X = X - [0, X[np.argmax(X[:, 2]), 1], X[:, 2].max() - 4]
     keep = X[:, 1] > -10.5
-    X, N, colour, rows = X[keep], N[keep], colour[keep], []
-    for distance in DISTANCES:
-        for yaw, pitch in POSES:
-            a, b = np.radians([yaw, pitch])
-            R = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]]) @ np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
-            xy, d = look(X @ R.T, distance)
-            im, seen = picture(xy, d, (colour * light(N @ R.T)).clip(0, 255))
-            m = find(im)
-            if m is None:
-                print(os.path.basename(path), distance, yaw, pitch, "no face found")
-                continue
-            seen = seen[X[seen, 1] > -8][::5]
-            p, own, near = xy[seen], X[seen], d[seen]
-            q, eye, beside = moved(m, p)
-            true = eye + (p - eye) * (near / distance * C["seen"] / (C["seen"] - distance + near))[:, None]
-            side = (own[:, 2] <= -2.5) & (own[:, 2] > -10) & (own[:, 1] > -4)
-            face = (own[:, 2] > -2.5) & (np.abs(own[:, 1]) < 9)
-            nose = (np.abs(own[:, 0]) < 1.9) & (own[:, 2] > 0.8) & (own[:, 1] > -1.5) & (own[:, 1] < 4)
+    X, N, colour, rows, middle = X[keep], N[keep], colour[keep], [], np.array([W / 2, H / 2])
+    cases = [(D, yaw, pitch, (0, 0)) for D in DISTANCES for yaw, pitch in POSES] + [(28, 0, 0, place) for place in PLACES]
+    for distance, yaw, pitch, place in cases:
+        R = turned_by(yaw, pitch)
+        way = np.array([*np.array(place) / F, 1.0])
+        way /= np.linalg.norm(way)
+        side = np.cross([0, -1, 0], -way)
+        side /= np.linalg.norm(side)
+        A = X @ R.T @ np.stack([side, np.cross(-way, side), -way]) + way * distance  # the face looks at the lens
+
+        def see(A):
+            return middle + F * A[:, :2] / A[:, 2:]
+        xy = see(A)
+        im, seen = picture(xy, A[:, 2], (colour * light(N @ R.T)).clip(0, 255))
+        m = find(im)
+        if m is None:
+            print(os.path.basename(path), distance, yaw, pitch, place, "no face found")
+            continue
+        seen = seen[X[seen, 1] > -8]
+        marks = [127, 33, 263, 356]  # ear, eye, eye, ear
+        near = np.array([np.argsort(np.hypot(*(xy[seen] - m[i, :2]).T))[:6] for i in marks])
+        some = seen[::5]
+        p, own = np.concatenate([xy[some], xy[seen][near].mean(1)]), X[some]
+        face = (own[:, 2] > -2.5) & (np.abs(own[:, 1]) < 9)
+        nose = (np.abs(own[:, 0]) < 1.9) & (own[:, 2] > 0.8) & (own[:, 1] > -1.5) & (own[:, 1] < 4)
+        for to_picture in ((False, True) if any(place) else (False,)):
+            far = see(A + (np.array([0, 0, 1.0]) if to_picture else way) * (C["seen"] - distance))
+            true = far[some]
 
             def error(g):  # mm on the face; the size of the whole face does not count
+                g, (a, b, c, e) = g[:len(some)], g[len(some):]
                 u, v = g - g[face].mean(0), true - true[face].mean(0)
-                e = np.hypot(*(u * (u[face] * v[face]).sum() / (u[face] ** 2).sum() - v).T) * distance / F * 10
-                return [np.median(e[face]), np.percentile(e[face], 90), np.median(e[nose]), np.median(e[side])]
-            rows.append([distance, abs(yaw), beside * 10, *error(p), *error(q)])
+                mm = distance / F * 10
+                size = np.sqrt((v[face] ** 2).sum() / (u[face] ** 2).sum())
+                e1 = np.hypot(*(u * (u[face] * v[face]).sum() / (u[face] ** 2).sum() - v).T) * mm / size
+                f = np.column_stack([g, np.ones(len(g))]) @ cv2.findHomography(g[face], true[face], 0)[0].T
+                e2 = np.hypot(*(f[:, :2] / f[:, 2:] - true).T) * mm / size
+                return [np.median(e1[face]), np.percentile(e1[face], 90), np.median(e1[nose]), np.percentile(e2[face], 75), 100 - 100 * np.hypot(*(b - c)) / np.hypot(*(a - e))]
+            for sides in C["sides"]:
+                q, _, beside = moved(m, p, sides, to_picture)
+                rows.append([distance, abs(yaw), any(place), to_picture, sides == "free", beside * 10, *error(p), *error(q), error(np.concatenate([true, far[seen][near].mean(1)]))[4]])
     return rows
 
 
 def main():
     with ProcessPoolExecutor(2) as pool:
-        r = np.array([row for rows in pool.map(check, sys.argv[1:]) for row in rows])
+        r = np.array([row for rows in pool.map(check, sys.argv[1:]) for row in rows], float)
+
+    def tell(name, some):
+        if len(some):
+            a, b = some[:, 6:11].mean(0), some[:, 11:16].mean(0)
+            print(f"{name} {len(some):2d} |", " | ".join(f"{k} {x:.1f} -> {y:.1f}" for k, x, y in zip(("face", "worst tenth", "nose", "shape"), a, b)),
+                  f"mm | sides {a[4]:.0f} -> {b[4]:.0f}, true {some[:, 16].mean():.0f} % | beside the head at most {some[:, 5].max():.1f} mm")
+    held, middle = r[:, 4] == 0, r[:, 2] == 0
     for distance in DISTANCES:
         for name, turned in (("front ", r[:, 1] <= 25), ("turned", r[:, 1] > 25)):
-            some = r[turned & (r[:, 0] == distance)]
-            if len(some):
-                a, b = some[:, 3:7].mean(0), some[:, 7:].mean(0)
-                print(f"{distance} cm {name} {len(some):2d} |", " | ".join(f"{k} {x:.1f} -> {y:.1f} mm, {100 * y / x:.0f} %" for k, x, y in zip(("face", "worst tenth", "nose"), a, b)), f"| beside the head at most {some[:, 2].max():.1f} mm")
+            tell(f"{distance} cm {name}", r[turned & held & middle & (r[:, 0] == distance)])
+    for centre in (0, 1):
+        for free in (0, 1):
+            tell(f"beside the middle, centre {('face   ', 'picture')[centre]}, sides {('held', 'free')[free]}", r[~middle & (r[:, 3] == centre) & (r[:, 4] == free)])
 
 
 if __name__ == "__main__":

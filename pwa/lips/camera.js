@@ -15,7 +15,11 @@ export const CAMERA = {
   nearest: 14,         // no face is taken to be closer than this
   strongest: 26,       // from closer than this no more is taken away than from here: the rim of the face rests, and against it the middle would shrink
                        // too much. In the lens's own measure (cameraDistance()); with a ruler to the cheeks it is about 22
-  stop: 2,             // the ball stops at this `up`: between the cheeks and the rim of the face
+  sides: {             // two ways to treat the sides of the face. stop: the ball stops at this `up`. rim: how much face there must be around a place
+                       // (the measure of `known`), from where it rests to where it moves in full
+    held: { stop: 2, rim: [0.35, 0.85] },   // the ball stops between the cheeks and the rim of the face, the outline rests
+    free: { stop: -2.5, rim: [0.1, 0.5] },  // the ball swallows the face up to the ears, what is beside it gives way
+  },
   tilt: 5.5,           // degrees: the tracker sees every face lean back by this much, the chin 1 to 2 cm too far away (camera_check.py)
   level: 3,            // … around this height on the face
   eye: [0, -1, 0],     // the middle of the face, on the head
@@ -25,7 +29,6 @@ export const CAMERA = {
   sharp: 0.5,          // the depth of the face is evened out over this much …
   wide: 0.87,          // … and once more by this much, to tell how far inside the face a place is
   known: [0.02, 0.3],  // how much face there must be around a place for a depth of its own; further out the chin's counts
-  rim: [0.55, 1],      // the same measure: from the rim of the face to where it moves in full
   oval: { mid: 0.2, half: [7, 9.5] }, // the face as an oval, height of its middle and half its size
   below: [0.45, 0.85], // which way is down, sideways to straight: under the chin is neck, it may move along …
   neck: 5,             // … and comes to rest after this, …
@@ -54,16 +57,18 @@ export const turnShare = (yaw) => 1 - rise(CAMERA.turned, Math.abs(yaw));
 export const roomShare = ([x, y], w, h, scale) => rise(CAMERA.room, Math.min(x, w - x, y, h - y) / scale);
 
 /**
- * Where a place of the picture (pixels) belongs once the ball has passed it.
- * view: focal (pixels), middle (of the picture: there the lens looks), face (where the head is), centre (what everything shrinks towards), distance (cm).
+ * Where a place of the picture (pixels) belongs once the ball has passed it. What it has not reached rests: the skin of the ball itself would
+ * move in a picture taken from further away, most of all beside the middle of the picture, so that is taken off.
+ * view: focal (pixels), middle (of the picture: there the lens looks), face (where the head is), centre (what everything shrinks towards), distance (cm),
+ * stop (`up` at which the ball stops).
  */
-export function moved([px, py], up, { focal, middle, face, centre, distance }) {
+export function moved([px, py], up, { focal, middle, face, centre, distance, stop }) {
   const ray = ([x, y]) => { const v = [(x - middle[0]) / focal, (y - middle[1]) / focal, 1], l = Math.hypot(...v); return v.map((c) => c / l); };
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], from = Math.max(distance, CAMERA.strongest), seen = Math.max(CAMERA.seen, from);
-  const d = ray([px, py]), way = ray(centre), off = from - Math.max(distance - (distance - up) / dot(d, ray(face)), CAMERA.stop); // from the lens
-  const q = d.map((v, k) => v * off + way[k] * (seen - from));
-  const size = (seen - CAMERA.stop) / (from - CAMERA.stop);
-  return [0, 1].map((k) => centre[k] + (q[k] / q[2] * focal + middle[k] - centre[k]) * size);
+  const d = ray([px, py]), way = ray(centre), size = (seen - stop) / (from - stop);
+  const seenAt = (near) => { const q = d.map((v, k) => v * (from - near) + way[k] * (seen - from)); return [q[0] / q[2] * focal * size, q[1] / q[2] * focal * size]; };
+  const to = seenAt(Math.max(distance - (distance - up) / dot(d, ray(face)), stop)), skin = seenAt(stop);
+  return [px + to[0] - skin[0], py + to[1] - skin[1]];
 }
 
 // ---------------------------------------------------------------- shaders
@@ -118,16 +123,16 @@ export const farVS = (grid) => `#version 300 es
 precision highp float;
 uniform sampler2D uSharp, uWide;
 uniform vec3 uAt, uSide, uHigh; // the head: origin and two of its axes
-uniform vec2 uFace, uCentre, uSize, uFlip;
-uniform float uCm, uFocal, uDistance, uShare, uChin, uMiddle;
+uniform vec2 uFace, uCentre, uSize, uFlip, uRim;
+uniform float uCm, uFocal, uDistance, uShare, uChin, uMiddle, uStop;
 out vec2 vUv;
 vec3 ray(vec2 p) { return normalize(vec3((p - 0.5 * uSize) / uFocal, 1.0)); }
 vec2 moved(vec2 p, float up) { // moved() above
   float from = max(uDistance, ${n(CAMERA.strongest)}), seen = max(${n(CAMERA.seen)}, from);
   vec3 d = ray(p);
-  float off = from - max(uDistance - (uDistance - up) / dot(d, ray(uFace)), ${n(CAMERA.stop)});
-  vec3 q = d * off + ray(uCentre) * (seen - from);
-  return uCentre + (q.xy / q.z * uFocal + 0.5 * uSize - uCentre) * (seen - ${n(CAMERA.stop)}) / (from - ${n(CAMERA.stop)});
+  vec3 way = ray(uCentre) * (seen - from), skin = d * (from - uStop) + way;
+  vec3 to = d * (from - max(uDistance - (uDistance - up) / dot(d, ray(uFace)), uStop)) + way;
+  return p + (to.xy / to.z - skin.xy / skin.z) * uFocal * (seen - uStop) / (from - uStop);
 }
 void main() {
   vec2 c = vec2(gl_VertexID % ${grid + 1}, gl_VertexID / ${grid + 1}) / ${n(grid / 2)} - 1.0;
@@ -139,7 +144,7 @@ void main() {
   float out_ = length(oval), down = smoothstep(${step(CAMERA.below)}, -oval.y / max(out_, 0.001)) * (1.0 - smoothstep(${step(CAMERA.beside)}, abs(dot(off, uSide.xy))));
   float neck = 1.0 - smoothstep(0.0, ${n(CAMERA.neck)}, (out_ - 1.0) * ${n(CAMERA.oval.half[1])});
   vec2 rest = smoothstep(0.0, ${n(CAMERA.edge)}, min(p, uSize - p) / uCm);
-  p += (moved(p, up) - p) * mix(smoothstep(${step(CAMERA.rim)}, wide.g), neck, down) * uShare * rest;
+  p += (moved(p, up) - p) * mix(smoothstep(uRim.x, uRim.y, wide.g), neck, down) * uShare * rest;
   vUv = (uFace + q * uCm) / uSize;
   gl_Position = vec4((p / uSize * 2.0 - 1.0) * uFlip, 0.0, 1.0);
 }`;

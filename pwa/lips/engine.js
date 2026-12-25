@@ -536,7 +536,7 @@ export class LipEngine {
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, centre: 'face', stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, centre: 'face', sides: 'held', stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -551,6 +551,7 @@ export class LipEngine {
     this.presence = 0;
     this.away = 0; // how much of the nearness of the camera is taken away: 1 = all that camera.js allows
     this.toPicture = 0; // towards what everything shrinks then: 0 = the middle of the face, 1 = the middle of the picture
+    this.toFree = 0; // CAMERA.sides: 0 = held, 1 = free
     this.frame = 0;
     this.last = 0;
     this.probeNormals();
@@ -721,6 +722,7 @@ export class LipEngine {
     // Everything above and the lips are made in the picture as the camera sees it; only then the camera moves back, for "before" just the same.
     this.away += ((this.settings.camera && seen ? 1 : 0) - this.away) * (1 - Math.exp(-dt / AWAY_S));
     this.toPicture += ((this.settings.centre === 'picture' ? 1 : 0) - this.toPicture) * (1 - Math.exp(-dt / AWAY_S));
+    this.toFree += ((this.settings.sides === 'free' ? 1 : 0) - this.toFree) * (1 - Math.exp(-dt / AWAY_S));
     const last = this.away > 0.004 && this.slow.head ? this.finished(width, height) : null, flip = [this.settings.mirror ? -1 : 1, -1], screen = this.settings.mirror ? [1, 1, -1, -1] : [0, 1, 1, -1];
     gl.bindFramebuffer(gl.FRAMEBUFFER, last ? last.fbo : null);
     gl.viewport(0, 0, width, height);
@@ -747,9 +749,10 @@ export class LipEngine {
 
   /** What camera.js needs to know about a picture: lens, head, and what everything shrinks towards. */
   view(W, H) {
-    const { x, y, z, scale, at } = this.slow.head, e = CAMERA.eye;
+    const { x, y, z, scale, at } = this.slow.head, e = CAMERA.eye, { held, free } = CAMERA.sides, between = (a, b) => a + (b - a) * this.toFree;
     const face = [0, 1].map((q) => at[q] + (e[0] * x[q] + e[1] * y[q] + e[2] * z[q]) * scale), middle = [W / 2, H / 2];
-    return { focal: focalLength(W, H), middle, face, centre: face.map((v, q) => v + (middle[q] - v) * this.toPicture), distance: cameraDistance(W, H, scale), share: this.away * turnShare(this.head.yaw) * roomShare(face, W, H, scale) };
+    return { focal: focalLength(W, H), middle, face, centre: face.map((v, q) => v + (middle[q] - v) * this.toPicture), distance: cameraDistance(W, H, scale), stop: between(held.stop, free.stop), rim: held.rim.map((v, q) => between(v, free.rim[q])),
+      share: this.away * turnShare(this.head.yaw) * roomShare(face, W, H, scale) };
   }
 
   /** Draws the finished picture as it looks from further away: camera.js. */
@@ -805,6 +808,8 @@ export class LipEngine {
     gl.uniform1f(far.at.uFocal, view.focal);
     gl.uniform1f(far.at.uDistance, view.distance);
     gl.uniform1f(far.at.uShare, view.share);
+    gl.uniform1f(far.at.uStop, view.stop);
+    gl.uniform2fv(far.at.uRim, view.rim);
     gl.uniform1f(far.at.uChin, this.upAt(CHIN_TIP));
     gl.bindVertexArray(this.net);
     gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);

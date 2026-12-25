@@ -10,7 +10,7 @@ const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 for (const el of document.querySelectorAll('[data-label]')) el.setAttribute('aria-label', T[el.dataset.label]);
 
-const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', compare: false, mirror: true, camera: true, centre: 'face', stamp: false, debug: +query.get('debug') || 0 };
+const settings = { volume: 0.6, volumeLow: 0.6, shape: 'natural', chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', compare: false, mirror: true, camera: true, centre: 'face', sides: 'held', stamp: false, debug: +query.get('debug') || 0 };
 const video = $('camera'), view = $('view');
 let lens, stream, under = 0, room = 1, fresh = false, // frames being worked on, and how many may be at once
   arrivals = [],  running = false, wake = null, hintSince = 0, hintText = '', advice = '', adviceEnds = 0;
@@ -262,19 +262,21 @@ $('gloss').addEventListener('click', () => { gloss = !gloss; $('gloss').setAttri
 $('away').addEventListener('click', () => {
   const on = !settings.camera;
   $('away').setAttribute('aria-pressed', on);
-  $('centre').disabled = !on;
+  $('centre').disabled = $('sides').disabled = !on;
   push({ camera: on });
   advise(on ? T.awayOn : T.awayOff);
 });
 
-// For now only: the owner compares the two on the phone, then one stays and this button goes.
-const showCentre = () => { $('centre').lastElementChild.textContent = T.centres[settings.centre]; };
-$('centre').addEventListener('click', () => {
-  push({ centre: settings.centre === 'face' ? 'picture' : 'face' });
-  showCentre();
-  advise(T.centreIs[settings.centre]);
-});
-showCentre();
+// For now only: the owner compares these on the phone, then one of each pair stays and the buttons go.
+for (const [key, [first, second], names, hints] of [['centre', ['face', 'picture'], T.centres, T.centreIs], ['sides', ['held', 'free'], T.sides, T.sidesAre]]) {
+  const show = () => { $(key).textContent = names[settings[key]]; };
+  $(key).addEventListener('click', () => {
+    push({ [key]: settings[key] === first ? second : first });
+    show();
+    advise(hints[settings[key]]);
+  });
+  show();
+}
 
 const compare = (on) => { $('compare').classList.toggle('held', on); push({ compare: on }); };
 $('compare').addEventListener('pointerdown', (e) => { e.target.setPointerCapture?.(e.pointerId); compare(true); });
