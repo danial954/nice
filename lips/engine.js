@@ -16,7 +16,7 @@
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
 import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
-import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, shrink } from './camera.js';
+import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, focalLength, moved, roomShare, turnShare, upright } from './camera.js';
 import { MEDIUM, siteShare } from './sites.js';
 
 const SKIN = 0.62; // skin brightness the lipstick colours are chosen for
@@ -28,6 +28,7 @@ const STEPS = Array.from({ length: 29 }, (_, i) => 0.3 + i * 0.05); // from insi
 
 const NET_CM = 12 / 44; // side of a square of the net that moves the picture
 const GRID = 80;        // most squares per side
+const CHIN_TIP = 152;  // landmark
 const AWAY_S = 0.15;    // seconds in which the camera moves back (camera.js)
 
 const vec = {
@@ -535,7 +536,7 @@ export class LipEngine {
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, centre: 'face', stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -548,7 +549,8 @@ export class LipEngine {
     this.skin = [0.75, 0.55, 0.47];
     this.lipColor = [0.62, 0.35, 0.33];
     this.presence = 0;
-    this.away = 0; // how far the camera has been moved back: 1 = to CAMERA.seen
+    this.away = 0; // how much of the nearness of the camera is taken away: 1 = all that camera.js allows
+    this.toPicture = 0; // towards what everything shrinks then: 0 = the middle of the face, 1 = the middle of the picture
     this.frame = 0;
     this.last = 0;
     this.probeNormals();
@@ -718,6 +720,7 @@ export class LipEngine {
     if (on) this.soften();
     // Everything above and the lips are made in the picture as the camera sees it; only then the camera moves back, for "before" just the same.
     this.away += ((this.settings.camera && seen ? 1 : 0) - this.away) * (1 - Math.exp(-dt / AWAY_S));
+    this.toPicture += ((this.settings.centre === 'picture' ? 1 : 0) - this.toPicture) * (1 - Math.exp(-dt / AWAY_S));
     const last = this.away > 0.004 && this.slow.head ? this.finished(width, height) : null, flip = [this.settings.mirror ? -1 : 1, -1], screen = this.settings.mirror ? [1, 1, -1, -1] : [0, 1, 1, -1];
     gl.bindFramebuffer(gl.FRAMEBUFFER, last ? last.fbo : null);
     gl.viewport(0, 0, width, height);
@@ -742,15 +745,16 @@ export class LipEngine {
     return this.done;
   }
 
-  /** Where the camera looks at the head (frame pixels), and how far away it is (cm). */
+  /** What camera.js needs to know about a picture: lens, head, and what everything shrinks towards. */
   view(W, H) {
     const { x, y, z, scale, at } = this.slow.head, e = CAMERA.eye;
-    return { mid: [0, 1].map((q) => at[q] + (e[0] * x[q] + e[1] * y[q] + e[2] * z[q]) * scale), distance: cameraDistance(W, H, scale) };
+    const face = [0, 1].map((q) => at[q] + (e[0] * x[q] + e[1] * y[q] + e[2] * z[q]) * scale), middle = [W / 2, H / 2];
+    return { focal: focalLength(W, H), middle, face, centre: face.map((v, q) => v + (middle[q] - v) * this.toPicture), distance: cameraDistance(W, H, scale), share: this.away * turnShare(this.head.yaw) * roomShare(face, W, H, scale) };
   }
 
   /** Draws the finished picture as it looks from further away: camera.js. */
   fromAway(picture, W, H, flip, screen) {
-    const gl = this.gl, { x, y, z, scale, at } = this.slow.head, { depth, even, far, copy } = this.programs, { mid, distance } = this.view(W, H), head = [...x, ...y, ...z];
+    const gl = this.gl, { x, y, scale, at } = this.slow.head, { depth, even, far, copy } = this.programs, view = this.view(W, H);
     const [raw, sharp, wide, between] = this.depth, cell = 1 / CAMERA.cells, cm = CAMERA.cells / (2 * CAMERA.half);
     gl.viewport(0, 0, CAMERA.cells, CAMERA.cells);
     gl.bindFramebuffer(gl.FRAMEBUFFER, raw.fbo);
@@ -762,9 +766,9 @@ export class LipEngine {
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 32, 15, gl.RGBA, gl.FLOAT, this.slow.marks);
     gl.uniform1i(depth.at.uLandmarks, 1);
     gl.uniform3fv(depth.at.uAt, at);
-    gl.uniform2fv(depth.at.uMid, mid);
+    gl.uniform3fv(depth.at.uHigh, y);
+    gl.uniform2fv(depth.at.uFace, view.face);
     gl.uniform1f(depth.at.uCm, scale);
-    gl.uniformMatrix3fv(depth.at.uHead, false, head);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
     gl.bindVertexArray(this.face);
@@ -789,16 +793,19 @@ export class LipEngine {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform4f(far.at.uRect, 0, 0, 1, 1);
     gl.uniform1i(far.at.uTex, 0); gl.uniform1i(far.at.uSharp, 1); gl.uniform1i(far.at.uWide, 2);
-    gl.uniformMatrix3fv(far.at.uHead, false, head);
     gl.uniform3fv(far.at.uAt, at);
-    gl.uniform2fv(far.at.uMid, mid);
+    gl.uniform3fv(far.at.uSide, x);
+    gl.uniform3fv(far.at.uHigh, y);
+    gl.uniform2fv(far.at.uFace, view.face);
+    gl.uniform2fv(far.at.uCentre, view.centre);
     gl.uniform2f(far.at.uSize, W, H);
     gl.uniform2fv(far.at.uFlip, flip);
     gl.uniform1f(far.at.uCm, scale);
     gl.uniform1f(far.at.uMiddle, this.middle);
-    gl.uniform1f(far.at.uDistance, distance);
-    gl.uniform1f(far.at.uSeen, Math.max(CAMERA.seen, distance));
-    gl.uniform1f(far.at.uShare, this.away);
+    gl.uniform1f(far.at.uFocal, view.focal);
+    gl.uniform1f(far.at.uDistance, view.distance);
+    gl.uniform1f(far.at.uShare, view.share);
+    gl.uniform1f(far.at.uChin, this.upAt(CHIN_TIP));
     gl.bindVertexArray(this.net);
     gl.drawElements(gl.TRIANGLES, GRID * GRID * 6, gl.UNSIGNED_SHORT, 0);
     gl.bindVertexArray(null);
@@ -1070,8 +1077,14 @@ export class LipEngine {
   shownAt(i) {
     const p = [this.marks[i * 3], this.marks[i * 3 + 1]];
     if (!this.slow.head || this.away < 0.004) return p;
-    const { mid, distance } = this.view(...this.videoSize), size = 1 + this.away * (shrink((this.head.at[2] - this.marks[i * 3 + 2]) / this.head.scale, distance) - 1);
-    return p.map((v, q) => mid[q] + (v - mid[q]) * size);
+    const view = this.view(...this.videoSize), to = moved(p, this.upAt(i), view);
+    return p.map((v, q) => v + (to[q] - v) * view.share);
+  }
+
+  /** How much nearer to the camera than the middle of the head a landmark is, cm. */
+  upAt(i) {
+    const { y, scale, at } = this.slow.head, off = [0, 1, 2].map((c) => (this.slow.marks[i * 4 + c] - at[c]) / scale);
+    return upright(-off[2], off[0] * y[0] + off[1] * y[1] + off[2] * y[2]);
   }
 
   /** 1 up to a turn of the head of `from` degrees, 0 beyond `to`: landmarks are guesses near full profile. */

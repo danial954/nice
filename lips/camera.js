@@ -1,6 +1,10 @@
-// A phone held at 25 cm sees a face as nobody else does: what is nearer looks bigger, so the nose grows and the ears shrink.
-// This draws the finished picture as it would look from CAMERA.seen away. It is perspective, not a fault of the lens, so every place
-// moves by its own depth: the person's landmarks where the face is, a smooth skull behind them.
+// A phone held close sees a face as nobody else does: what is nearer looks bigger, the nose most of all.
+// This draws the finished picture closer to how it looks from CAMERA.seen away. It is perspective, not a fault of the lens, so every
+// place moves by its own distance. Think of a ball that grows out of the lens (the owner's idea): what it has swallowed is drawn on its
+// skin and shrinks with every step, like a picture on a balloon that loses air. Near places go through more steps. The sum of all steps is
+// simple: a place at a distance along its ray, and the lens moved back from it. That is moved().
+//
+// Held back on purpose: the ball stops before the rim of the face, and the strength has a limit. Background and outline stay where they are.
 //
 // Lengths are cm on a face of average size. `up` is how much nearer to the camera a place is than the middle of the head.
 
@@ -8,74 +12,83 @@ export const CAMERA = {
   focal: 0.75,         // focal length against the longer side of the picture: phones and laptops are between 0.69 and 0.8, no browser tells
   sensor: 4 / 3,       // no camera takes squarer pictures than this: if one arrives, something has been cut off
   seen: 100,           // the distance the face is shown from
-  nearest: 20,         // no face is taken to be closer than this
+  nearest: 14,         // no face is taken to be closer than this
+  strongest: 32,       // from closer than this no more is taken away than from here: mistakes in depth would grow faster than the face improves
+  stop: 2,             // the ball stops at this `up`: between the cheeks and the rim of the face
+  tilt: 5.5,           // degrees: the tracker sees every face lean back by this much, the chin 1 to 2 cm too far away (camera_check.py)
+  level: 3,            // … around this height on the face
+  eye: [0, -1, 0],     // the middle of the face, on the head
   half: 13,            // half a side of the depth map
   cells: 128,          // its cells per side
-  range: 16,           // depths it can hold, from -range / 2 to range / 2 off the skull
+  range: 24,           // depths it can hold, from -range / 2 to range / 2
   sharp: 0.5,          // the depth of the face is evened out over this much …
-  wide: 0.87,          // … and once more by this much for the rim, where a step would tear the ears and the jaw
-  rim: [0.6, 0.95],    // how much face there is around a place for the wide one, for the sharp one
-  carry: 1.2,          // how strongly the depth of the rim is carried on beyond it
-  net: 25.5,           // half a side of the part of the picture that may move
-  edge: 4,             // towards the edge of the picture everything comes to rest: behind it there is nothing to show
-  fade: [1.15, 2.15],  // the skull's outline is 1: from here to there the background comes to rest
-  skull: { mid: [0, 0.5, -2.5], half: [7.2, 11.5, 8.5], round: 0.3 },
-  eye: [0, -1, 0],     // the camera goes back along the line through this place of the head
+  wide: 0.87,          // … and once more by this much, to tell how far inside the face a place is
+  known: [0.02, 0.3],  // how much face there must be around a place for a depth of its own; further out the chin's counts
+  rim: [0.55, 1],      // the same measure: from the rim of the face to where it moves in full
+  oval: { mid: 0.2, half: [7, 9.5] }, // the face as an oval, height of its middle and half its size
+  below: [0.45, 0.85], // which way is down, sideways to straight: under the chin is neck, it may move along …
+  neck: 5,             // … and comes to rest after this, …
+  beside: [3, 5.5],    // … or this far to the side, where a slim neck ends and the background begins
+  turned: [30, 55],    // degrees: beyond, the nose is an outline itself and must not move
+  room: [3.5, 6],      // from the middle of the face to the edge of the picture: with less, an eye is cut in half, and nothing is there to draw it with
+  edge: 2,             // towards the edge of the picture everything comes to rest: behind it there is nothing to show
+  net: 15,             // half a side of the part of the picture that may move
 };
 
-/** How far the camera is from the middle of the head, in a picture of w x h pixels in which a cm of the face measures `scale` pixels. */
-export const cameraDistance = (w, h, scale) => Math.max(CAMERA.nearest, CAMERA.focal * Math.max(w, h, Math.min(w, h) * CAMERA.sensor) / scale + 1);
+/** Focal length in pixels, for a picture of w x h. */
+export const focalLength = (w, h) => CAMERA.focal * Math.max(w, h, Math.min(w, h) * CAMERA.sensor);
 
-/** How much smaller a place is seen from CAMERA.seen than from `distance`; the outline of the head (up = 0) keeps its size. */
-export function shrink(up, distance) {
-  const far = Math.max(CAMERA.seen, distance);
-  return (distance - up) / distance * far / (far - up);
-}
+/** How far the camera is from the middle of the head; a cm of the face measures `scale` pixels. */
+export const cameraDistance = (w, h, scale) => Math.max(CAMERA.nearest, focalLength(w, h) / scale + 1);
 
-/** Depth of the skull at a place of the picture (cm from the head's origin; x, y, z: the head's axes in the picture), and how far out that is: 1 = outline. */
-export function skullAt([px, py], x, y, z) {
-  const { mid, half, round } = CAMERA.skull, axes = [x, y, z];
-  const from = axes.map((a, q) => (px * a[0] + py * a[1] - mid[q]) / half[q]), way = axes.map((a, q) => -a[2] / half[q]);
-  const a = way.reduce((s, v) => s + v * v, 0), b = way.reduce((s, v, q) => s + v * from[q], 0), c = from.reduce((s, v) => s + v * v, 0);
-  const out = Math.sqrt(Math.max(c - b * b / a, 0)), into = 1 - out * out, soft = 0.5 * (into + Math.sqrt(into * into + round)); // no kink at the outline
-  return { up: (Math.sqrt(soft * a) - b) / a, out };
+/** `up` as it really is, from the tracker's: `y` is the height on the face. */
+export const upright = (up, y) => up + Math.tan(CAMERA.tilt * Math.PI / 180) * (CAMERA.level - y);
+
+const rise = ([from, to], v) => { const t = Math.min(1, Math.max(0, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
+
+/** How much of the correction is left on a head turned by so many degrees. */
+export const turnShare = (yaw) => 1 - rise(CAMERA.turned, Math.abs(yaw));
+
+/** … and on a face on its way out of a picture of w x h pixels. */
+export const roomShare = ([x, y], w, h, scale) => rise(CAMERA.room, Math.min(x, w - x, y, h - y) / scale);
+
+/**
+ * Where a place of the picture (pixels) belongs once the ball has passed it.
+ * view: focal (pixels), middle (of the picture: there the lens looks), face (where the head is), centre (what everything shrinks towards), distance (cm).
+ */
+export function moved([px, py], up, { focal, middle, face, centre, distance }) {
+  const ray = ([x, y]) => { const v = [(x - middle[0]) / focal, (y - middle[1]) / focal, 1], l = Math.hypot(...v); return v.map((c) => c / l); };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], from = Math.max(distance, CAMERA.strongest), seen = Math.max(CAMERA.seen, from);
+  const d = ray([px, py]), way = ray(centre), off = from - Math.max(distance - (distance - up) / dot(d, ray(face)), CAMERA.stop); // from the lens
+  const q = d.map((v, k) => v * off + way[k] * (seen - from));
+  const size = (seen - CAMERA.stop) / (from - CAMERA.stop);
+  return [0, 1].map((k) => centre[k] + (q[k] / q[2] * focal + middle[k] - centre[k]) * size);
 }
 
 // ---------------------------------------------------------------- shaders
 
-const n = (v) => v.toFixed(4), v3 = (v) => `vec3(${v.map(n).join(', ')})`;
-const SKULL_GLSL = `
-vec2 skull(vec2 p, mat3 head) { // skullAt() above
-  vec3 from = (vec3(p, 0.0) * head - ${v3(CAMERA.skull.mid)}) / ${v3(CAMERA.skull.half)}, way = (vec3(0.0, 0.0, -1.0) * head) / ${v3(CAMERA.skull.half)};
-  float a = dot(way, way), b = dot(way, from), out_ = sqrt(max(dot(from, from) - b * b / a, 0.0)), into = 1.0 - out_ * out_;
-  return vec2((sqrt(0.5 * (into + sqrt(into * into + ${n(CAMERA.skull.round)})) * a) - b) / a, out_);
-}`;
+const n = (v) => v.toFixed(4), v2 = (v) => `vec2(${v.map(n).join(', ')})`, step = (v) => v.map(n).join(', ');
 
-/** Depth of the landmarks off the skull. The nearest wins (blending MAX); g = 1 where there is face. */
+/** Depth of the landmarks. The nearest wins (blending MAX); g = 1 where there is face. */
 export const DEPTH_VS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D uLandmarks;
 uniform vec3 uAt;   // origin of the head, frame pixels
-uniform vec2 uMid;  // middle of the map, frame pixels
+uniform vec3 uHigh; // the head's axis that points up
+uniform vec2 uFace; // middle of the map, frame pixels
 uniform float uCm;
-out vec3 vPlace;    // cm from the origin; z: towards the camera
+out float vUp;
 void main() {
-  vec3 p = texelFetch(uLandmarks, ivec2(gl_VertexID & 31, gl_VertexID >> 5), 0).xyz;
-  vPlace = vec3(p.xy - uAt.xy, uAt.z - p.z) / uCm;
-  gl_Position = vec4((p.xy - uMid) / uCm / ${n(CAMERA.half)}, 0.0, 1.0);
+  vec3 p = texelFetch(uLandmarks, ivec2(gl_VertexID & 31, gl_VertexID >> 5), 0).xyz, off = (p - uAt) / uCm;
+  vUp = -off.z + ${n(Math.tan(CAMERA.tilt * Math.PI / 180))} * (${n(CAMERA.level)} - dot(off, uHigh)); // upright() above
+  gl_Position = vec4((p.xy - uFace) / uCm / ${n(CAMERA.half)}, 0.0, 1.0);
 }`;
 export const DEPTH_FS = `#version 300 es
 precision highp float;
-uniform mat3 uHead;
-in vec3 vPlace;
+in float vUp;
 out vec4 color;
-${SKULL_GLSL}
-void main() {
-  float up = (vPlace.z - skull(vPlace.xy, uHead).x) / ${n(CAMERA.range)};
-  if (up < -0.5) discard; // the far cheek of a turned head, hidden behind the skull
-  color = vec4(up + 0.5, 1.0, 0.0, 1.0);
-}`;
+void main() { color = vec4(clamp(vUp / ${n(CAMERA.range)} + 0.5, 0.0, 1.0), 1.0, 0.0, 1.0); }`;
 
 /** Evens the map out along one line. r: depth times share of face, g: share of face. */
 export const EVEN_FS = `#version 300 es
@@ -103,21 +116,29 @@ void main() {
 export const farVS = (grid) => `#version 300 es
 precision highp float;
 uniform sampler2D uSharp, uWide;
-uniform mat3 uHead;
-uniform vec3 uAt;
-uniform vec2 uMid, uSize, uFlip;
-uniform float uCm, uDistance, uSeen, uShare, uMiddle;
+uniform vec3 uAt, uSide, uHigh; // the head: origin and two of its axes
+uniform vec2 uFace, uCentre, uSize, uFlip;
+uniform float uCm, uFocal, uDistance, uShare, uChin, uMiddle;
 out vec2 vUv;
-${SKULL_GLSL}
+vec3 ray(vec2 p) { return normalize(vec3((p - 0.5 * uSize) / uFocal, 1.0)); }
+vec2 moved(vec2 p, float up) { // moved() above
+  float from = max(uDistance, ${n(CAMERA.strongest)}), seen = max(${n(CAMERA.seen)}, from);
+  vec3 d = ray(p);
+  float off = from - max(uDistance - (uDistance - up) / dot(d, ray(uFace)), ${n(CAMERA.stop)});
+  vec3 q = d * off + ray(uCentre) * (seen - from);
+  return uCentre + (q.xy / q.z * uFocal + 0.5 * uSize - uCentre) * (seen - ${n(CAMERA.stop)}) / (from - ${n(CAMERA.stop)});
+}
 void main() {
   vec2 c = vec2(gl_VertexID % ${grid + 1}, gl_VertexID / ${grid + 1}) / ${n(grid / 2)} - 1.0;
-  vec2 q = c * (0.55 + 0.45 * c * c) * ${n(CAMERA.net)}, p = uMid + q * uCm, at = q / ${n(2 * CAMERA.half)} + 0.5;
-  vec2 head = skull((p - uAt.xy) / uCm, uHead), sharp = textureLod(uSharp, at, 0.0).rg, wide = textureLod(uWide, at, 0.0).rg;
-  float face = smoothstep(${n(CAMERA.rim[0])}, ${n(CAMERA.rim[1])}, wide.g);
-  float up = head.x + ${n(CAMERA.range)} * mix((wide.r - uMiddle) * ${n(CAMERA.carry)}, (sharp.r - uMiddle) / max(sharp.g, 0.05), face);
-  float size = (uDistance - up) / uDistance * uSeen / (uSeen - up); // shrink() above
-  size = mix(1.0, size, uShare * (1.0 - smoothstep(${n(CAMERA.fade[0])}, ${n(CAMERA.fade[1])}, head.y)));
+  vec2 q = c * (0.55 + 0.45 * c * c) * ${n(CAMERA.net)}, p = uFace + q * uCm, at = q / ${n(2 * CAMERA.half)} + 0.5;
+  vec2 sharp = textureLod(uSharp, at, 0.0).rg, wide = textureLod(uWide, at, 0.0).rg;
+  float up = ${n(CAMERA.range)} * mix((wide.r - uMiddle) / max(wide.g, 0.01), (sharp.r - uMiddle) / max(sharp.g, 0.01), smoothstep(${step(CAMERA.known)}, sharp.g));
+  up = mix(uChin, up, smoothstep(${step(CAMERA.known)}, wide.g));
+  vec2 off = (p - uAt.xy) / uCm, oval = (vec2(dot(off, uSide.xy), dot(off, uHigh.xy)) - vec2(0.0, ${n(CAMERA.oval.mid)})) / ${v2(CAMERA.oval.half)};
+  float out_ = length(oval), down = smoothstep(${step(CAMERA.below)}, -oval.y / max(out_, 0.001)) * (1.0 - smoothstep(${step(CAMERA.beside)}, abs(dot(off, uSide.xy))));
+  float neck = 1.0 - smoothstep(0.0, ${n(CAMERA.neck)}, (out_ - 1.0) * ${n(CAMERA.oval.half[1])});
   vec2 rest = smoothstep(0.0, ${n(CAMERA.edge)}, min(p, uSize - p) / uCm);
-  vUv = p / uSize;
-  gl_Position = vec4(((p + (p - uMid) * (size - 1.0) * rest) / uSize * 2.0 - 1.0) * uFlip, 0.0, 1.0);
+  p += (moved(p, up) - p) * mix(smoothstep(${step(CAMERA.rim)}, wide.g), neck, down) * uShare * rest;
+  vUv = (uFace + q * uCm) / uSize;
+  gl_Position = vec4((p / uSize * 2.0 - 1.0) * uFlip, 0.0, 1.0);
 }`;
