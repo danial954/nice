@@ -1,7 +1,7 @@
 // node --test tools/lab/nose_lens/*.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OUTPUT, SIZES, cuts, network, places, square, summary, work } from '../../../pwa/nose/plan.js';
+import { OUTPUT, SIZES, best, cuts, network, places, square, summary, work } from '../../../pwa/nose/plan.js';
 
 test('the shapes of every step fit together', () => {
   for (const size of SIZES) {
@@ -43,6 +43,13 @@ test('the work is spread evenly over the pictures', () => {
     assert.equal(at.length, n + 1); assert.equal(at[0], 0); assert.equal(at[n], plan.steps.length);
     for (let i = 0; i < n; i++) assert.ok(Math.abs(work({ steps: plan.steps.slice(at[i], at[i + 1]), shapes: plan.shapes }) / all - 1 / n) < 0.08);
   }
+});
+
+test('the largest network that keeps up with the lens is taken, else the fastest', () => {
+  const r = (...l) => best(l.map((fps, i) => ({ fps, i }))).i;
+  assert.equal(r(23, 23, 21, 15, 20.8), 4);
+  assert.equal(r(23, 22, 14, 6), 1);
+  assert.equal(r(23, 12, 14, 6), 2);
 });
 
 test('the work of a tiny network, by hand', () => {

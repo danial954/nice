@@ -58,6 +58,13 @@ export function cuts(plan, n) {
   return [...at, plan.steps.length];
 }
 
+export const KEEPS = 0.9; // share of the lens' own speed that a network has to leave
+/** The best of `live` (small to large, first one without a network): the last that keeps up, or the fastest if none does. */
+export function best(live) {
+  const [bare, ...rest] = live, good = rest.filter((r) => r.fps >= bare.fps * KEEPS);
+  return good.at(-1) ?? rest.reduce((a, b) => (b.fps > a.fps ? b : a));
+}
+
 /** Which texture each tensor lives in: a texture is used again once nobody needs its tensor any more. */
 export function places({ steps, shapes }) {
   const last = shapes.map(() => 0), at = shapes.map(() => -1), slots = [], free = [];

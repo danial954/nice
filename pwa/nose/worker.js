@@ -2,11 +2,12 @@
 import { Lanes } from '../lips/lanes.js';
 import { GpuNet, openGpu } from './gpu.js';
 import { Net, random } from './net.js';
-import { SIZES, square, summary } from './plan.js';
+import { SIZES, best, square, summary } from './plan.js';
 
-const FULL = { warm: 2500, step: 9000, settle: 60000, wake: 500, alone: 900 }, QUICK = { warm: 400, step: 1200, settle: 1500, wake: 100, alone: 250 };
-const WAYS = ['loop', 'fixed', 'quad', 'gpu'], COMPARED = SIZES.slice(0, 3);
-const LIVE = [['S', 1], ['M', 1], ['M', 2], ['L', 1], ['L', 2], ['L', 3]]; // size, and over how many pictures one run is spread
+const FULL = { warm: 2500, step: 9000, long: 60000, settle: 60000, wake: 500, alone: 900 }, QUICK = { warm: 400, step: 1200, long: 2500, settle: 1500, wake: 100, alone: 250 };
+const WAYS = ['loop', 'fixed', 'quad', 'gpu'], COMPARED = SIZES;
+const FAST = ['quad']; // compared on the page; on the owner's phone it beat the others by far with M and L, ?ways compares all again
+const LIVE = [['M', 1], ['L', 2], ['L', 1], ['XL', 2], ['XL', 1]]; // size, and over how many pictures one run is spread
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const INSET = 0.34; // the small picture of the square, share of the canvas width
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -23,7 +24,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'frame') lanes.frame(data);
     else if (data.type === 'hidden') last = null;
-    else if (data.type === 'run') self.postMessage({ type: 'result', result: await run(data.quick ? QUICK : FULL) });
+    else if (data.type === 'run') self.postMessage({ type: 'result', result: await run(data.quick ? QUICK : FULL, data.ways ? WAYS : FAST) });
     else if (data.type === 'check') self.postMessage({ type: 'check', ...await check(data.size) });
   } catch (e) {
     data.frame?.close?.();
@@ -84,12 +85,12 @@ async function clock(T, once) {
 function change(size, options) { net?.close(); net = size ? new Net(lanes.engine.gl, size, options) : null; }
 
 /** Every way with every size, while camera and tracker rest. */
-async function compare(T, tell) {
+async function compare(T, names, tell) {
   const table = [], gl = lanes.engine.gl;
   lanes.paused = true;
   await wait(400);
   try {
-    const ways = WAYS.map((way) => ({ way, ms: [] }));
+    const ways = names.map((way) => ({ way, ms: [] }));
     for (const row of ways) {
       const { way } = row;
       if (!row.again) tell();
@@ -120,13 +121,13 @@ async function compare(T, tell) {
   return table;
 }
 
-async function run(T) {
+async function run(T, names) {
   let at = 0;
-  const steps = WAYS.length + LIVE.length + 1, tell = () => self.postMessage({ type: 'step', at: ++at, of: steps }), end = performance.now() + T.settle;
+  const steps = names.length + LIVE.length + 2, tell = () => self.postMessage({ type: 'step', at: ++at, of: steps }), end = performance.now() + T.settle;
   while (!seen || (!lanes.settled && performance.now() < end)) await wait(100); // the lens looks for the fastest tracker first
   lanes.settled = true; // from here on it stays with it
   while (lanes.busy) await wait(100);
-  const table = await compare(T, tell), quick = table.filter((r) => r.way !== 'gpu' && r.ms.length === COMPARED.length).sort((a, b) => a.ms[1] - b.ms[1])[0];
+  const table = await compare(T, names, tell), quick = table.filter((r) => r.way !== 'gpu' && r.ms.length === COMPARED.length).sort((a, b) => a.ms[1] - b.ms[1])[0];
   tell();
   const live = [{ name: '', spread: 0, ...await measure(T.warm, T.step) }];
   for (const [name, spread] of LIVE) {
@@ -134,8 +135,15 @@ async function run(T) {
     change(SIZES.find((s) => s.name === name), { way: quick.way, spread });
     live.push({ name, spread, ...await measure(T.warm, T.step) });
   }
+  // heat: the best one goes on for a while
+  tell();
+  const { name, spread } = best(live);
+  change(SIZES.find((s) => s.name === name), { way: quick.way, spread });
+  const start = await measure(T.warm, T.step);
+  while (seconds() < T.long) await wait(200);
+  const late = await measure(0, T.step);
   change(null);
-  return { table, way: quick.way, plan: lanes.stats().plan, live };
+  return { table, way: quick.way, plan: lanes.stats().plan, live, long: { name, spread, start, late } };
 }
 
 /** For the tests: input and answer of a small network, for every way. */

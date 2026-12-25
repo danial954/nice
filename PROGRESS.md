@@ -1817,3 +1817,8 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
 - All ways agree with sums done on the processor (0.2 %, WebGPU 0.03 %). WebGPU was only checked on a software device with 32-bit numbers: the laptop's
   graphics chip offers none, so the 16-bit version has never run. WebGPU is timed alone, not with the lens.
 - On the laptop no new way is faster; its chip is built differently. Only the phone can tell. Published (gh-pages ec7a5ae); waits for the table.
+- **Phone result of step 1b (Dec 25), network alone in ms, S / M / L:** loop 6.1 / 31.9 / 48.2; fixed 8.6 / 24.4 / 114.7; **quad 7.2 / 9.1 / 15.7**; WebGPU with
+  16-bit numbers 2.4 / 10.5 / 36.9. So `quad` runs L (332 M) about three times as fast as the first way. The live table was missing: the phone
+  had an old `index.html` from the browser's memory with the new `app.js` (rebuilt here with the same picture).
+- Step 1c: the page now measures `quad` live with M, L, XL, whole or spread over two pictures, then one minute with the best (`?ways` compares all ways
+  again). To be published under a new address (`nose3/`), so that nothing old can be in the browser's memory. Not published yet.
