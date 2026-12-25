@@ -1707,7 +1707,7 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 12 new tests, 68 in all. Shake 0.02 to 0.03 levels at the end of the slider (still clips: a visible crease, a hanging lid, very weak light). Drawing time on the laptop: no difference that stands out of the noise (6.7 to 7.8 ms with and without). With the lids at 0 the picture is the published one, pixel for pixel (one clip, all other areas on).
 - Checked by eye: nine faces with three forms, two 3D heads turning from 24 to 53 degrees, the page at 412 x 780 and 360 x 640 (seven tabs fit), photo and before/after.
 - **Not good yet / not tested:** not on a phone; no real blink (only two clips in which I drew the lid down over the eye), no glasses, no heavy eye make-up; a crease that is blurred by a weak camera counts as hanging.
-- Published on Dec 25 after the owner's yes (gh-pages e3e5a7a). The six files online are the same as here, byte for byte, and the live page was opened and used at 412 x 780. The owner then asked for the next step, without a word on the result on the phone.
+- Published on Dec 25 after the owner's yes (gh-pages e3e5a7a). The six files online are the same as here, byte for byte, and the live page was opened and used at 412 x 780. Phone test: good (owner: «هر دو خوب بود», said of the lids and the slimmer jaw together).
 
 ### Dec 25: slimmer lower face (second slider «لاغری» in the tab «فک»)
 - Next on the list given to the owner on Dec 25 (jaw slimming, then the hollow under the eye); the owner asked for the next step and for the result to be pushed. In the tab of the jaw, because an eighth tab would be too narrow on a small phone.
@@ -1717,4 +1717,16 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - By numbers: 9 new tests, 77 in all. Shake 0.02 / 0.04 levels at the middle / end, in very weak light 0.07 / 0.12. Drawing on the laptop 7.0 to 8.6 ms with it, 7.0 to 8.0 without: within the noise. At 0 the picture is the published one, pixel for pixel (one clip, all other areas on).
 - Checked by eye: six faces, two 3D heads turning from 24 to 53 degrees, a talking mouth, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
 - **Not good yet / not tested:** not on a phone; with the head raised far the corner of the jaw stays a little at the end of the slider; the neck beside the jaw moves in slightly with it.
-- Published on Dec 25 (gh-pages ab21b80) and `main` pushed, as the owner had asked. The five files online are the same as here, byte for byte, and the live page was opened and used at 412 x 780. Waits for the owner's test on the phone.
+- Published on Dec 25 (gh-pages ab21b80) and `main` pushed, as the owner had asked. The five files online are the same as here, byte for byte, and the live page was opened and used at 412 x 780. Phone test the same day: good; the owner asked for the hollow under the eye next.
+
+### Dec 25: hollow under the eye (second slider «زیر چشم» in the tab «پلک»)
+- Asked for by the owner («برو سراغ گودی زیر چشم») after the lids and the slimmer jaw were good on the phone.
+- Measured results first: 0.86 mL a side is left of the filler after three months, 1.0 mL injected (PMC8520027), 83 % of the people clearly better. How much of the shade goes is not published, so it was measured on published photographs of nine people before and one to three months after (PMC8520027, PMC10575619, PMC10045888, PMC11334209): 45 % of the shade gone in the median, from nothing to 72 %. Small pictures, not always the same light, so this is a rough number.
+- The middle of the slider takes 43 % by the same ruler (median of three faces that have a hollow: 43, 43, 37), the end about 58 %; the end cannot turn the hollow into a bag. The strength of the end is judgement.
+- Only shade goes, nothing moves, pores and lines stay. Brown colour in the skin itself (pigment) cannot be told from shade by the picture and gets lighter with it.
+- Who has no hollow sees no change, and the page says so («زیر چشم شما گودی زیادی دیده نمی‌شود»).
+- Two faults found on turning 3D heads and mended: a blue stain in grey shade (the light had one fixed colour, now it has the colour of the person's own shade), and light of the far eye on the nose and on the background.
+- By numbers: 13 new tests, 90 in all. Shake 0.01 / 0.02 levels at the middle / end, the same in very weak light. Drawing on the laptop 7.9 to 9.0 ms, with and without. At 0 the picture is the published one, pixel for pixel (one clip, all other areas on).
+- Checked by eye: nine faces, two 3D heads turning from 24 to 53 degrees, a talking face, all areas and the camera together, the page at 412 x 780 and 360 x 640, photo and before/after.
+- **Not good yet / not tested:** not on a phone; no real glasses and no make-up under the eye; on a head that has never faced the camera the far eye stays as it is.
+- Not published yet: waits for the owner's yes.
