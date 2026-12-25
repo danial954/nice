@@ -1,7 +1,7 @@
 // Run:  node --test tools/lab/lip_lens/cheek.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHEEKS, archGrowth, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline } from '../../../pwa/lips/cheek.js';
+import { CHEEKS, RELIEF, archGrowth, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from '../../../pwa/lips/cheek.js';
 import { measure } from './cheek_check.mjs';
 import { canonicalSkin, pictureArea } from './skin.mjs';
 
@@ -77,4 +77,13 @@ test('the picture around the cheeks is never folded over, seen from the front, f
       assert.ok(area > 0.1, `${f} ${deg} deg at ${a},${b}: ${area}`);
     }
   }
+});
+
+test('the light on the cheeks keeps its side, never comes from below or behind the face, and never gets too strong', () => {
+  for (const x of [-2, -0.4, 0, 0.3, 2]) for (const y of [-2, -0.5, 0, 0.8]) for (const z of [-3, -0.4, 0, 1]) {
+    const [a, b, c, all] = reliefLight([x, y, z, 1]);
+    assert.ok(Math.sign(a) === Math.sign(x) && b < 0 && c < 0 && all === 1 && Math.hypot(a, b, c) <= RELIEF.most + 1e-9, `${x} ${y} ${z}: ${a} ${b} ${c}`);
+  }
+  const [a, b] = reliefLight([0.3, -0.6, -0.4, 1]);
+  assert.ok(Math.abs(a - 0.3) < 1e-9 && Math.abs(b + 0.6) < 1e-9); // a clear light is taken as it was measured
 });

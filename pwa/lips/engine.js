@@ -14,7 +14,7 @@
 //      in a copy of the frame; the lips are then drawn from that copy with their landmarks moved along.
 
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
-import { CHEEK_SITES, NOSE_ROWS, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline } from './cheek.js';
+import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
 import { MEDIUM, siteShare } from './sites.js';
 
@@ -257,7 +257,8 @@ float under(vec2 g) {
   return 1.0 - lost * (1.0 - smoothstep(${NECK.in.toFixed(1)}, ${NECK.out.toFixed(1)}, abs(dot(g, uNeck.xy) - uNeck.z)));
 }`;
 
-const UNDER_TINT = `pow(vec3(vUnder), vec3(${TINT.map((v) => v.toFixed(2)).join(', ')}))`;
+const SHADE_TINT = `vec3(${TINT.map((v) => v.toFixed(2)).join(', ')})`;
+const UNDER_TINT = `pow(vec3(vUnder), ${SHADE_TINT})`;
 
 const NET_FS = `#version 300 es
 precision highp float;
@@ -316,6 +317,7 @@ const SKIN_FS = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
 uniform vec4 uLight;
+uniform vec4 uRelief; // the same light as strong as it shapes the cheeks, reliefLight()
 uniform vec3 uSpot[${SITES}]; // the sites in the head's frame, cm
 uniform vec3 uGive[${SITES}]; // what they add, cm
 uniform float uSure;            // less on a head turned far: the patch then hangs a centimetre over the wall behind
@@ -325,19 +327,26 @@ in vec2 vUv;
 in vec3 vPlace, vNormal;
 in float vLight, vUnder;
 out vec4 color;
-float shade(vec3 n) { return max(uLight.w + dot(uLight.xyz, normalize(uHead * n)), 0.08); }
+float shade(vec4 light, vec3 n) { return max(light.w + dot(light.xyz, normalize(uHead * n)), 0.08); }
 void main() {
-  vec3 n = normalize(vNormal), m = n;
+  vec3 n = normalize(vNormal), m = n, k = n;
   if ((uHead * n).z > 0.0) discard;                        // the far side of the head, behind what is seen
   vec2 cheeks = clear(vUv * uSize);
   for (int i = 0; i < uCount; i++) {
     vec3 d = vPlace - uSpot[i], r = reach(d, uReach[i]), q = d / r;
-    m += beside(i, cheeks) * 2.0 * q / r * exp(-dot(q, q)) * dot(uGive[i], n); // the new slope
+    vec3 slope = 2.0 * q / r * exp(-dot(q, q)) * dot(uGive[i], n); // the new slope
+    if (uSide[i] == 0.0) m += slope; else k += beside(i, cheeks) * slope;
   }
   float facing = smoothstep(0.05, 0.4, -(uHead * n).z);    // at the outline the landmarks are only guesses
-  float ratio = clamp(shade(m) / shade(n), 0.7, 1.3);
-  ratio = 1.0 + (ratio - 1.0) * facing * uSure * vLight;
-  color = vec4(uDebug == 5 ? vec3(ratio * 0.5) : texture(uTex, vUv).rgb * ratio * ${UNDER_TINT}, 1.0);
+  float sure = facing * uSure * vLight;
+  float ratio = 1.0 + (clamp(shade(uLight, m) / shade(uLight, n), 0.7, 1.3) - 1.0) * sure;
+  float cheek = shade(uRelief, k) / shade(uRelief, n) - 1.0, most = cheek > 0.0 ? ${RELIEF.bright.toFixed(2)} : ${RELIEF.dark.toFixed(2)};
+  cheek = 1.0 + most * tanh(cheek / most) * sure; // levels off: skin that is much fuller must not look painted
+  vec3 half_ = normalize(normalize(uRelief.xyz) - vec3(0.0, 0.0, 1.0)); // between the light and the camera: there skin gleams
+  float gleam = (pow(max(dot(half_, normalize(uHead * k)), 0.0), ${GLEAM.narrow.toFixed(1)}) - pow(max(dot(half_, normalize(uHead * n)), 0.0), ${GLEAM.narrow.toFixed(1)})) * ${GLEAM.share.toFixed(2)} * sure;
+  vec3 c = texture(uTex, vUv).rgb;
+  c = c * ratio * ${UNDER_TINT} * pow(vec3(cheek), ${SHADE_TINT}) + gleam * dot(c, vec3(0.299, 0.587, 0.114));
+  color = vec4(uDebug == 5 ? vec3(ratio * cheek * 0.5 + gleam * 0.5) : c, 1.0);
 }`;
 
 // ---------------------------------------------------------------- numbers
@@ -420,14 +429,14 @@ export function fitHead(canonical, basis, weights, marks) {
 }
 
 /** Least squares for brightness = w + n.xyz * (lx, ly, lz); lightly pulled towards flat light. */
-export function fitLight(normals, values, weights) {
+export function fitLight(normals, values, weights, hold = 0.03) {
   const A = Array.from({ length: 4 }, () => new Float64Array(5));
   values.forEach((v, k) => {
     const r = [normals[k][0], normals[k][1], normals[k][2], 1];
     for (let i = 0; i < 4; i++) { for (let j = 0; j < 4; j++) A[i][j] += weights[k] * r[i] * r[j]; A[i][4] += weights[k] * r[i] * v; }
   });
   const n = weights.reduce((a, b) => a + b, 0) || 1;
-  for (let i = 0; i < 3; i++) A[i][i] += 0.03 * n;
+  for (let i = 0; i < 3; i++) A[i][i] += hold * n;
   for (let i = 0; i < 4; i++) {
     let p = i;
     for (let r = i + 1; r < 4; r++) if (Math.abs(A[r][i]) > Math.abs(A[p][i])) p = r;
@@ -530,6 +539,7 @@ export class LipEngine {
     this.closed = 0;
     this.usual = { up: new Float32Array(LIP), low: new Float32Array(LIP), fresh: true }; // the person's own lip height at rest, cm
     this.light = [0, 0, 0, 0.6];
+    this.relief = [0, 0, 0, 1];
     this.skin = [0.75, 0.55, 0.47];
     this.lipColor = [0.62, 0.35, 0.33];
     this.presence = 0;
@@ -913,6 +923,7 @@ export class LipEngine {
     gl.uniform1i(skin.at.uLandmarks, 1);
     gl.uniform3fv(skin.at.uAt, at);
     gl.uniform4fv(skin.at.uLight, this.light);
+    gl.uniform4fv(skin.at.uRelief, reliefLight(this.relief));
     gl.uniform3fv(skin.at.uSpot, sites.flatMap((p) => p.at));
     gl.uniform3fv(skin.at.uGive, sites.flatMap((p) => p.give));
     gl.uniform1f(skin.at.uSure, this.fade(50, 64));
@@ -1250,16 +1261,21 @@ export class LipEngine {
     const lips = lip.map(px).filter(Boolean);
     if (lips.length > 5) this.lipColor = blend(this.lipColor, [0, 1, 2].map((c) => mid(lips.map((q) => q[c]))));
     const level = luma(tone), l = seen.map((s) => luma(s.c) / level);
-    let w = l.map((v) => (v < 0.45 || v > 1.7 ? 0 : 1)), fit = null;
-    for (let round = 0; round < 3; round++) { // beards, hair and shine drop out
-      fit = fitLight(seen.map((s) => s.n), l, w) || fit;
-      if (!fit) return;
-      w = l.map((v, i) => 1 / (1 + ((v - fit[3] - vec.dot(fit, seen[i].n)) / 0.08) ** 2));
-    }
+    const lit = (odd, hold) => {
+      let w = l.map((v) => (v < 0.45 || v > 1.7 ? 0 : 1)), fit = null;
+      for (let round = 0; round < 3; round++) { // beards, hair and shine drop out
+        fit = fitLight(seen.map((s) => s.n), l, w, hold) || fit;
+        if (!fit) return null;
+        w = l.map((v, i) => 1 / (1 + ((v - fit[3] - vec.dot(fit, seen[i].n)) / odd) ** 2));
+      }
+      return fit;
+    }, fit = lit(0.08, 0.03), relief = lit(0.2, 0.005); // the careful fit takes shade for a beard and comes out too flat for the cheeks
+    if (!fit || !relief) return;
     // a light that comes from inside the face is a bad fit, not a light
     const strength = Math.hypot(fit[0], fit[1], fit[2]), cap = Math.min(1, 0.6 / Math.max(strength, 1e-3));
     const next = [fit[0] * cap, fit[1] * cap, Math.min(fit[2] * cap, -0.05), 1];
     this.light = blend(this.light, next);
+    this.relief = blend(this.relief, relief.map((v) => v / Math.max(relief[3], 0.3)));
     this.measured = true;
   }
 }

@@ -131,7 +131,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   out.chin = { height: +e.chin.height.toFixed(2), ...wish(e.chin) };
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (e.jaw) out.jaw = wish(e.jaw);
-  if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
+  if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, light: e.light, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page
   if (dump) out.jobs = globalThis.jobs;
   out.line = [e.meta.upper, e.meta.lower].map((r) => r[0].map((i) => [+e.marks[i * 3].toFixed(1), +e.marks[i * 3 + 1].toFixed(1)])); // the outer lip lines the lens uses, picture pixels
   out.mm = { upperMiddle: mm('up', e.meta.upper, 5), upperPeak: mm('up', e.meta.upper, 4), lowerMiddle: mm('low', e.meta.lower, 5), push: +(10 * e.shown.up.push[5]).toFixed(1), calm: [e.shown.up.calm, e.shown.low.calm].map((v) => +v.toFixed(2)) };
