@@ -9,12 +9,11 @@ export const SIZES = [
   { name: 'XL', side: 256, width: 48, blocks: 2 },
 ];
 export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 colours each; output: shift x y, light, share, paint r g b, share
-export const GOOD_FPS = 24, KEEPS = 0.85; // a phone whose lens is slower than that by itself: the network may cost this share of it
 
 /**
  * Steps of the network in order. Channels are kept in groups of four ("tiles"). Every step makes tensor `out` (a number) from `a` and maybe `b`:
  *   pw   1x1, all channels to all channels; b = added at the end (the short cut of a block)
- *   dw   3x3 within each channel; stride 2 halves the side
+ *   dw   3x3 within each channel; stride 2 halves the side; beyond the rim the picture is mirrored (-1 is 1)
  *   up   twice the side, plus b
  * Tensor 0 is the input.
  */
@@ -48,6 +47,17 @@ export function work({ steps, shapes }) {
   }, 0);
 }
 
+/** Where to cut the steps so that each of `n` pictures in a row gets about the same share of the work: [0, ..., number of steps]. */
+export function cuts(plan, n) {
+  const all = work(plan), at = [0];
+  let sum = 0;
+  plan.steps.forEach((s, i) => {
+    sum += work({ steps: [s], shapes: plan.shapes });
+    if (at.length < n && sum >= all * at.length / n) at.push(i + 1);
+  });
+  return [...at, plan.steps.length];
+}
+
 /** Which texture each tensor lives in: a texture is used again once nobody needs its tensor any more. */
 export function places({ steps, shapes }) {
   const last = shapes.map(() => 0), at = shapes.map(() => -1), slots = [], free = [];
@@ -79,11 +89,4 @@ export const share = (l, q) => (l.length ? sorted(l)[Math.min(l.length - 1, Math
 export function summary(gaps, lags) {
   const total = gaps.reduce((x, y) => x + y, 0);
   return { fps: total ? 1000 * gaps.length / total : 0, gap: share(gaps, 0.9), lag: share(lags, 0.5) };
-}
-
-/** The largest network that still runs well; if none does, the smallest. results: in the order of SIZES, bare: pictures a second without any. */
-export function pick(results, bare) {
-  let best = 0;
-  results.forEach((r, i) => { if (r.fps >= Math.min(GOOD_FPS, bare * KEEPS)) best = i; });
-  return best;
 }

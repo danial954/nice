@@ -1,11 +1,13 @@
 // The speed test: the lens as it is (../lips/), with an untrained network of the right shape on top. Measures finished pictures, not sent ones.
 import { Lanes } from '../lips/lanes.js';
-import { Net } from './net.js';
-import { SIZES, network, pick, square, summary, work } from './plan.js';
+import { GpuNet, openGpu } from './gpu.js';
+import { Net, random } from './net.js';
+import { SIZES, square, summary } from './plan.js';
 
-const FULL = { warm: 3000, step: 12000, long: 120000, settle: 60000 }, QUICK = { warm: 500, step: 1500, long: 3000, settle: 1500 };
+const FULL = { warm: 2500, step: 9000, settle: 60000, wake: 500, alone: 900 }, QUICK = { warm: 400, step: 1200, settle: 1500, wake: 100, alone: 250 };
+const WAYS = ['loop', 'fixed', 'quad', 'gpu'], COMPARED = SIZES.slice(0, 3);
+const LIVE = [['S', 1], ['M', 1], ['M', 2], ['L', 1], ['L', 2], ['L', 3]]; // size, and over how many pictures one run is spread
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
-const ALONE = { least: 4, ms: 500 };
 const INSET = 0.34; // the small picture of the square, share of the canvas width
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -22,7 +24,7 @@ self.onmessage = async ({ data }) => {
     } else if (data.type === 'frame') lanes.frame(data);
     else if (data.type === 'hidden') last = null;
     else if (data.type === 'run') self.postMessage({ type: 'result', result: await run(data.quick ? QUICK : FULL) });
-    else if (data.type === 'check') self.postMessage({ type: 'check', ...check(data.size) });
+    else if (data.type === 'check') self.postMessage({ type: 'check', ...await check(data.size) });
   } catch (e) {
     data.frame?.close?.();
     self.postMessage({ type: 'error', message: String(e && e.message || e), fatal: data.type !== 'frame' });
@@ -68,63 +70,108 @@ async function measure(warm, ms) {
   return summary(gaps, lags);
 }
 
-/** ms for one run of the network with nothing else going on. */
-async function alone() {
-  lanes.paused = true;
-  await wait(400);
-  const time = (n) => { const a = performance.now(); for (let i = 0; i < n; i++) net.run(lanes.engine.video, seen.sq, seen.W, seen.H); net.read(1, 1); return (performance.now() - a) / n; };
-  try { time(1); const one = time(ALONE.least); return time(Math.max(ALONE.least, Math.min(60, Math.round(ALONE.ms / one)))); } finally { lanes.paused = false; clear(); }
+/** ms for one run with nothing else going on. once(n): n runs, back when they are finished. The warm-up also wakes the graphics chip. */
+async function clock(T, once) {
+  const start = performance.now();
+  let n = 2, one = Infinity;
+  while (performance.now() - start < T.wake || one === Infinity) { const a = performance.now(); await once(n); one = (performance.now() - a) / n; }
+  n = Math.max(3, Math.min(200, Math.round(T.alone / one)));
+  const a = performance.now();
+  await once(n);
+  return (performance.now() - a) / n;
 }
 
-function change(size) { net?.close(); net = size ? new Net(lanes.engine.gl, size) : null; }
+function change(size, options) { net?.close(); net = size ? new Net(lanes.engine.gl, size, options) : null; }
+
+/** Every way with every size, while camera and tracker rest. */
+async function compare(T, tell) {
+  const table = [], gl = lanes.engine.gl;
+  lanes.paused = true;
+  await wait(400);
+  try {
+    const ways = WAYS.map((way) => ({ way, ms: [] }));
+    for (const row of ways) {
+      const { way } = row;
+      if (!row.again) tell();
+      table.push(row);
+      try {
+        const gpu = way === 'gpu' ? await openGpu(!row.again) : null;
+        if (way === 'gpu' && !gpu) { row.missing = true; continue; }
+        if (gpu) row.numbers = gpu.F;
+        for (const size of COMPARED) {
+          if (gpu) {
+            const g = await GpuNet.create(gpu, size);
+            g.feed(new Float32Array(g.input.side ** 2 * g.input.channels).map(random(3)));
+            row.ms.push(await clock(T, (n) => { for (let i = 0; i < n; i++) g.run(); return g.done(); }));
+            g.close();
+          } else {
+            const n1 = new Net(gl, size, { way });
+            row.ms.push(await clock(T, (n) => { for (let i = 0; i < n; i++) n1.run(lanes.engine.video, seen.sq, seen.W, seen.H); n1.read(1, 1); }));
+            n1.close();
+          }
+        }
+        gpu?.device.destroy();
+      } catch (e) {
+        row.error = String(e && e.message || e).slice(0, 120);
+        if (row.numbers === 'f16') ways.push({ way, ms: [], again: true }); // once more with 32 bits
+      }
+    }
+  } finally { lanes.paused = false; clear(); }
+  return table;
+}
 
 async function run(T) {
-  const steps = SIZES.length + 3, tell = (i) => self.postMessage({ type: 'step', at: i + 1, of: steps });
-  const plan = () => { const s = lanes.stats(); return s.plan; };
-  tell(0);
-  const end = performance.now() + T.settle;
+  let at = 0;
+  const steps = WAYS.length + LIVE.length + 1, tell = () => self.postMessage({ type: 'step', at: ++at, of: steps }), end = performance.now() + T.settle;
   while (!seen || (!lanes.settled && performance.now() < end)) await wait(100); // the lens looks for the fastest tracker first
   lanes.settled = true; // from here on it stays with it
   while (lanes.busy) await wait(100);
-  const bare = { plan: plan(), ...await measure(T.warm, T.step) }, results = [];
-  for (const [i, size] of SIZES.entries()) {
-    tell(i + 1);
-    change(size);
-    const ms = await alone();
-    results.push({ name: size.name, work: work(network(size)), alone: ms, plan: plan(), ...await measure(T.warm, T.step) });
+  const table = await compare(T, tell), quick = table.filter((r) => r.way !== 'gpu' && r.ms.length === COMPARED.length).sort((a, b) => a.ms[1] - b.ms[1])[0];
+  tell();
+  const live = [{ name: '', spread: 0, ...await measure(T.warm, T.step) }];
+  for (const [name, spread] of LIVE) {
+    tell();
+    change(SIZES.find((s) => s.name === name), { way: quick.way, spread });
+    live.push({ name, spread, ...await measure(T.warm, T.step) });
   }
-  // the network and a tracker on the graphics chip get in each other's way: try the other kind of tracker as well
-  tell(SIZES.length + 1);
-  const best = pick(results, bare.fps), usual = plan(), count = lanes.room;
-  change(SIZES[best]);
-  let other = null;
-  try {
-    const [kind, n] = usual.startsWith('GPU') ? ['CPU', 2] : ['GPU', 1];
-    await lanes.use(kind, n);
-    other = { name: SIZES[best].name, plan: plan(), ...await measure(T.warm, T.step) };
-    if (other.fps <= results[best].fps) await lanes.use(usual.slice(0, 3), count);
-  } catch (e) { console.warn('other tracker', e); }
-  // heat
-  tell(SIZES.length + 2);
-  const start = await measure(T.warm, T.step), used = plan();
-  while (seconds() < T.long) await wait(200);
-  const late = await measure(0, T.step);
-  return { bare, results, other, long: { name: SIZES[best].name, plan: used, start, late } };
+  change(null);
+  return { table, way: quick.way, plan: lanes.stats().plan, live };
 }
 
-/** For the tests: the answer of a small network, its weights and its input. */
-function check(size) {
-  const { sq, W, H } = seen, gl = lanes.engine.gl, n = new Net(gl, size, 7);
-  n.run(lanes.engine.video, sq, W, H);
-  const out = n.read(), first = n.slots[n.where[0]];
-  n.into(first); // the input's texture has been used again since: make it once more
-  n.steps = [];
+/** For the tests: input and answer of a small network, for every way. */
+async function check(size) {
+  const { sq, W, H } = seen, gl = lanes.engine.gl, out = {};
+  lanes.paused = true;
+  await wait(300);
+  const read = (n) => { n.run(lanes.engine.video, sq, W, H); return n.read(); };
+  // the input itself: a network cut off after its input
+  const n = new Net(gl, size, { way: 'loop' }), first = n.slots[n.where[0]];
+  n.cuts = [0, 0];
   n.run(lanes.engine.video, sq, W, H);
   const input = new Float32Array(first.w * first.h * 4);
   gl.bindFramebuffer(gl.FRAMEBUFFER, first.fbo);
   gl.readPixels(0, 0, first.w, first.h, gl.RGBA, gl.FLOAT, input);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const error = gl.getError();
   n.close();
-  return { out: [...out], input: [...input], error };
+  for (const way of WAYS) {
+    if (way === 'gpu') continue;
+    const one = new Net(gl, size, { way, seed: 7 });
+    out[way] = [...read(one)];
+    one.close();
+    const two = new Net(gl, size, { way, seed: 7, spread: 2 });
+    read(two);
+    out[`${way} in two`] = [...read(two)];
+    two.close();
+  }
+  const error = gl.getError(), gpu = await openGpu();
+  if (gpu) {
+    const g = await GpuNet.create(gpu, size, 7), { side, channels } = g.input, tiles = channels / 4, apart = new Float32Array(input.length);
+    for (let t = 0; t < tiles; t++) for (let y = 0; y < side; y++) apart.set(input.subarray((y * tiles + t) * side * 4, (y * tiles + t + 1) * side * 4), (t * side + y) * side * 4);
+    g.feed(apart); g.run();
+    const flat = await g.read(), last = g.output, k = last.channels / 4, joined = [];
+    for (let y = 0; y < last.side; y++) for (let t = 0; t < k; t++) joined.push(...flat.slice((t * last.side + y) * last.side * 4, (t * last.side + y + 1) * last.side * 4));
+    out[`gpu ${gpu.F}`] = joined;
+  }
+  lanes.paused = false;
+  return { size, out, input: [...input], error };
 }
