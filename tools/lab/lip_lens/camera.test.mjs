@@ -19,7 +19,7 @@ function scene(face, distance, centre) {
 }
 
 test('the ball comes out where a camera further away sees the place, for either centre and a head anywhere in the picture', () => {
-  for (const face of [middle, [300, 420], [460, 700]]) for (const centre of [face, middle]) for (const distance of [32, 38, 45]) {
+  for (const face of [middle, [300, 420], [460, 700]]) for (const centre of [face, middle]) for (const distance of [26, 32, 38, 45]) {
     const s = scene(face, distance, centre);
     for (const [x, y, up] of [[0.3, 0, 7], [1.8, 1, 5], [-3, -4, 3.5], [3, 5, 4], [5, 1, 2.8], [0, 7, 3.2]]) {
       const p = s.point(x, y, up), was = s.mm(see(p), s.far(p)), now = s.mm(moved(see(p), up, s.view), s.far(p));
@@ -42,9 +42,20 @@ test('the nearer, the smaller, without a jump', () => {
 
 test('a face that comes closer than the limit is not changed any more than at the limit', () => {
   const nose = (distance) => { const s = scene(middle, distance, middle), p = see(s.point(1.5, 0, 7)); return (moved(p, 7, s.view)[0] - middle[0]) / (p[0] - middle[0]); };
-  assert.ok(nose(45) > nose(38) && nose(38) > nose(32));
-  for (const d of [16, 20, 25, 30]) near(nose(d), nose(32), 0.012);
-  assert.ok(nose(16) > 0.84);
+  const limit = CAMERA.strongest;
+  assert.ok(nose(45) > nose(38) && nose(38) > nose(32) && nose(32) > nose(limit));
+  for (const d of [16, 20, limit - 1]) near(nose(d), nose(limit), 0.015);
+  assert.ok(nose(16) > 0.8);
+});
+
+test('a step of a millimetre shrinks a small ball more than a big one: the sum of all steps is the same formula', () => {
+  for (const distance of [CAMERA.strongest, 32, 45, 60]) {
+    const back = CAMERA.seen - distance, up = 7, step = 0.1, s = scene(middle, distance, middle);
+    let size = 1;
+    for (let r = distance - up + step / 2; r < distance - CAMERA.stop; r += step) size *= 1 - step / r + step / (r + back);
+    const p = [middle[0] + 1, middle[1]]; // beside the middle, where a pixel is as good as an angle
+    near(moved(p, up, s.view)[0] - middle[0], size, 1e-3);
+  }
 });
 
 test('the middle of the shrinking stays where it is', () => {
