@@ -1763,10 +1763,23 @@ committed. Local test: copy `pwa/` to the scratchpad and serve on 127.0.0.1 via 
 - **Not good yet / not tested:** not on a phone; no really full cheeks among the test faces; from the front the middle of the slider is subtle on a narrow face (about 0.5 mm a side at the jaw).
 - Published on Dec 25 after the owner's yes (gh-pages 82f1bac) and `main` pushed. The four files online are the same as here, byte for byte. The live page was used at 412 x 780 and 360 x 640: a first try saw no face within 150 s (cause not found, probably the line), the second had it after 26 s. Waits for the owner's test on the phone.
 
+### Dec 25: the fold from nose to mouth (second slider «خط خنده» in the tab «چانه»)
+- Chosen by the owner («با خط خنده شروع کن»).
+- Measured results first: 0.9 mL a side takes about 1.0 of 5 grades off a fold of 3.6 (45 people, PMC11288387); 1.4 of 5 grades off after six months (123 people, PMC6221389). The fold gets shallower, it is not erased.
+- Published before/after photographs seen: two people only (PMC10929562, six months), small and from the side, too small to measure. The bright edge of the cheek and the dark band beside it are gentler, the fine line stays. **How much of the shade goes (55 % with one treatment) is therefore my estimate from the grades,** not a measurement as for the hollow. The end of the slider takes 85 %, overdone on purpose.
+- Nothing moves and nothing is smoothed: only broad shade that is found on the person gets lighter, with the code of the hollow under the eye. A moustache is told from shade by its colour.
+- Known answer: folds of two depths painted onto a face without one. With one treatment 51 % of the depth is left, at the end 24 %, the same for both depths. The fold was painted along the line where the lens looks, so this says nothing about folds that run elsewhere.
+- A smile: the first version left a bright stripe for up to a second when a fold let go (0.17 log at the end of the slider). Now a real change of the skin is taken over at once. With a fold that opens in 0.4 s about 5 % too bright is left for a fifth of a second at the middle, 9 % at the end.
+- By numbers: 8 new tests, 119 in all. At 0 the picture is the published one, byte for byte (ten pictures, five faces, other areas on, the hollow too). Shake at most 0.01 levels (99 % of the picture below 0.35). Drawing 5.1 to 6.0 ms without and 5.8 to 5.9 ms with it on the laptop: no difference to see.
+- Checked by eye: ten faces laid flat, six with the lens (moustache, beard, hard light, both sides), a turning 3D head, a talking face, all areas together, the page at 412 x 780 and 360 x 640, photo and before/after.
+- Also changed: the words «there is nothing to take away» (fold and hollow) now come a second after the slider is let go. After a mere tap they never came, the lens had not looked at the skin yet.
+- **Not good yet / not tested:** not on a phone; no really deep fold among the test faces (the deepest is a middling one); the smile was painted, no real one was filmed; under a thick moustache the lower part of the fold is left alone.
+- Not published yet: waits for the owner's yes.
+
 ### Where the lens stands (end of Dec 25), for the next session
-- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), except the cheek fat: published on Dec 25, not tested there yet; ask the owner first.
+- Seven tabs: lips, lipstick, brows (with the temples), lids (with the hollow under the eye), cheeks (with the cheek fat), chin, jaw (with the slimmer lower face), and the camera moved back. All good on the phone, the temples too (Dec 25), the cheek fat too. The fold from nose to mouth (with the chin) is built and not published.
 - The six procedures of the first plan after the nose are done. Left on the list given to the owner on Dec 25, the next one is the owner's choice:
-  - middling: the fold from nose to mouth; the double chin (the tracker has no points on the neck);
+  - middling: the double chin (the tracker has no points on the neck);
   - needs a decision: lines of forehead, frown and eyes after botulinum (against the rule that skin is never smoothed); whiter teeth (load not measured);
   - not for the lens: ears, hair transplant (photo and AI instead); face lift is hard and shows little on young faces.
 - Not decided: whether the lens goes into the Android app.
