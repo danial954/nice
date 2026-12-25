@@ -38,8 +38,20 @@ test('with a new light the shade that is left is never brighter than the skin ar
   for (let r = 0; r < R; r++) assert.ok(Math.log(v(0.5, r / (R - 1))) + end * map[r * C + 13] < 0.012, `${r}`);
 });
 
-test('the rim of a pair of glasses is not taken for a hollow', () => {
-  assert.ok(most(findHollow(picture((t, h) => (Math.abs(h - 0.6) < 0.05 ? 0.2 : 1)))) < 0.02);
+test('the light is in proportion to the hollow, from a faint one to a very dark one', () => {
+  for (const wide of [0.1, 0.15, 0.22]) {
+    const share = [0.1, 0.2, 0.35, 0.5, 0.7].map((deep) => most(findHollow(picture(valley(deep, 0.5, wide)))) / deep);
+    assert.ok(Math.min(...share) > 0.78 * Math.max(...share), `${wide}: ${share.map((v) => v.toFixed(2)).join(' ')}`);
+  }
+});
+
+test('the rim of a pair of glasses is not taken for a hollow: thin or thick, black or brown, level or slanting', () => {
+  const edge = (x) => 1 / (1 + Math.exp(-x / 0.014)), rim = (deep, wide, slant) => (t, h) => { const y = h - 0.6 - slant * (t - 0.5); return Math.exp(-deep * (edge(y + wide / 2) - edge(y - wide / 2))); };
+  for (const deep of [0.6, 1, 1.6]) for (const wide of [0.08, 0.15, 0.25]) for (const slant of [0, 0.25]) {
+    const { map, skin } = find(picture(rim(deep, wide, slant)));
+    assert.ok(most(map) < 0.03 && skin < 0.4, `${deep} ${wide} ${slant}: ${most(map)} ${skin}`);
+  }
+  assert.ok(find(picture(valley(0.6))).skin > 0.99);
 });
 
 test('grain of a dim camera makes no hollow', () => {

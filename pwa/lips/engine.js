@@ -532,7 +532,7 @@ export class LipEngine {
     this.cheek = { width: 0, wish: null, on: 0 };
     this.jaw = { wish: null, on: 0 };
     this.slim = { wish: null, on: 0 };
-    this.hollow = { fill: 0, on: 0, eyes: [0, 1].map(() => ({ flat: null, known: null, now: null, tint: null, show: 0 })) }; // flat: the skin below the eye, laid flat; known: the shade at the NET places as the picture says, now: as it is drawn
+    this.hollow = { fill: 0, on: 0, eyes: [0, 1].map(() => ({ flat: null, known: null, now: null, tint: null, skin: 1, show: 0 })) }; // flat: the skin below the eye, laid flat; known: the shade at the NET places as the picture says, now: as it is drawn
     this.brow = { form: null, wish: null, on: 0 };
     this.lid = { wish: null, on: 0, eyes: [0, 1].map(() => ({ known: null, now: null, show: 0, high: 0, gap: 0 })) }; // known: lashes and crease of the open lid, now: the same as drawn, eased in; high, gap: how it usually stands open
     this.sites = []; // places of injection of this frame
@@ -1084,10 +1084,10 @@ export class LipEngine {
     gl.bindVertexArray(null);
   }
 
-  /** True when the picture shows next to no hollow under either eye: then the slider has nothing to take away. */
+  /** Why the slider for the hollow has nothing to take away: 'glasses' are in the way, or there is 'noHollow' to speak of under either eye. Empty when it has. */
   get noHollow() {
     const known = this.hollow.eyes.filter((e) => e.known);
-    return known.length > 0 && known.every((e) => hollowDepth(e.known) < FAINT);
+    return !known.length || known.some((e) => hollowDepth(e.known) >= FAINT) ? '' : known.some((e) => e.skin < 0.6) ? 'glasses' : 'noHollow';
   }
 
   /** Learns the shade under each eye from its flat picture. */
@@ -1098,8 +1098,9 @@ export class LipEngine {
       for (let r = 0; r < h; r++) one.set(this.hollowBytes.subarray((r * 2 + i) * w * 4, (r * 2 + i + 1) * w * 4), r * w * 4);
       const e = this.hollow.eyes[i];
       e.flat = settle(e.flat, one);
-      const { map, tint } = findHollow(e.flat);
+      const { map, tint, skin } = findHollow(e.flat);
       e.known = map;
+      e.skin = skin;
       e.now ??= map.slice();
       e.tint = e.tint ? e.tint.map((v, k) => v + 0.25 * (tint[k] - v)) : tint;
     });

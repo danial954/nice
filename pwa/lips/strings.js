@@ -30,6 +30,7 @@ export default {
   open: 'باز',
   hollow: 'زیر چشم',
   noHollow: 'زیر چشم شما گودی زیادی دیده نمی‌شود',
+  glasses: 'برای دیدن زیر چشم، عینک را بردارید',
   lift: 'لیفت',
   cheekShape: 'مدل گونه',
   highCheek: 'برجسته',

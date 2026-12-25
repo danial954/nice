@@ -233,7 +233,7 @@ const parts = { // the page starts with the person's own brows, lids, cheeks, ch
 $('volumeBrow').addEventListener('input', (e) => parts.brow(+e.target.value));
 $('volumeLid').addEventListener('input', (e) => parts.lid(+e.target.value));
 $('volumeHollow').addEventListener('input', (e) => parts.hollow(+e.target.value));
-$('volumeHollow').addEventListener('change', (e) => { if (+e.target.value > 0 && window.lensStats?.noHollow) advise(T.noHollow); });
+$('volumeHollow').addEventListener('change', (e) => { const why = window.lensStats?.noHollow; if (+e.target.value > 0 && why) advise(T[why]); });
 $('volumeCheek').addEventListener('input', (e) => parts.cheek(+e.target.value));
 $('volumeChin').addEventListener('input', (e) => parts.chin(+e.target.value));
 $('volumeJaw').addEventListener('input', (e) => parts.jaw(+e.target.value));

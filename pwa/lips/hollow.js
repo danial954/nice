@@ -112,7 +112,23 @@ export function cover(v) {
   return out;
 }
 
-const MOST = 0.45, RIM = [0.36, 0.52]; // shade (log) one place can have, and from where on it is no shade of the skin but the rim of a pair of glasses
+const MOST = 0.9; // shade (log) one place can have
+// The rim of a pair of glasses is no shade of the skin. It is dark with sharp edges, while a hollow, however deep, gets dark gently: a round one of 5 mm to either side has
+// a slope of 1.2 times its depth per cm, a very tight one 3, an edge as the lens sees it 4 to 6. DARK: from here on (log) the edges are looked at. BLACK: no hollow is as dark.
+const DARK = [0.2, 0.32], EDGE = [3.6, 4.8], BLACK = [0.8, 1.05];
+/** How sure it is that the deepest place of a column is skin; `line`: cover() of the column. */
+function skinShade(column, line) {
+  const n = column.length, cm = (H1 - H0) / n;
+  let at = 0, from = 0, to = n - 1, slope = 0;
+  for (let r = 1; r < n; r++) if (line[r] - column[r] > line[at] - column[at]) at = r;
+  const deep = line[at] - column[at];
+  if (deep <= DARK[0]) return 1;
+  for (let r = at; r > 0; r--) if (line[r] - column[r] < 1e-6) { from = r; break; }
+  for (let r = at; r < n; r++) if (line[r] - column[r] < 1e-6) { to = r; break; }
+  for (let r = from + 1; r <= to; r++) slope = Math.max(slope, Math.abs(column[r] - column[r - 1]) / cm);
+  return (1 - step(...DARK, deep) * step(...EDGE, slope / deep)) * (1 - step(...BLACK, deep));
+}
+
 /** One more flat picture of a side into the mean of the last few. The mean is taken here and not of what is found: the grain of a dim camera looks like shade. */
 export function settle(mean, px) {
   if (!mean) return Float32Array.from(px);
@@ -125,17 +141,19 @@ export function settle(mean, px) {
 const TINT = [0.7, 1.1, 1.4], RANGE = [[0.55, 1.15], [0.9, 1.2], [0.8, 1.5]], ENOUGH = 0.15;
 const SHARE = [0.42, 0.33, 0.25]; // of each colour in the brightness of skin: the tint must change the colour of the light, not how much there is
 
-/** From the flat picture of one side (`px`: PATCH pixels, RGBA, rows down from the lid): `map`, how much darker the skin is than without the hollow (log), at the NET places, and `tint`, the share each colour has in it. */
+/** From the flat picture of one side (`px`: PATCH pixels, RGBA, rows down from the lid): `map`, how much darker the skin is than without the hollow (log), at the NET places, `tint`, the share each colour has in it, and `skin`: how much of it is skin, 0 behind glasses. */
 export function findHollow(px) {
   const [W, N] = PATCH, [C, R] = NET, v = new Float32Array(W * N), column = new Float32Array(N), own = TINT.map((k) => k * ENOUGH);
   for (let i = 0; i < W * N; i++) v[i] = Math.log((px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3 + 8);
   blur(blur(v, W, 1, 1.2), W, W, 1.2);
+  const lines = [], sure = [];
   for (let c = 0; c < W; c++) {
     for (let r = 0; r < N; r++) column[r] = v[r * W + c];
-    const line = cover(column);
-    let deep = 0;
-    for (let r = 0; r < N; r++) deep = Math.max(deep, line[r] - column[r]);
-    const trust = 1 - step(...RIM, deep);
+    sure.push(skinShade(column, lines[c] = cover(column)));
+  }
+  for (let c = 0; c < W; c++) {
+    for (let r = 0; r < N; r++) column[r] = v[r * W + c];
+    const line = lines[c], trust = Math.min(...sure.slice(Math.max(0, c - 2), c + 3)); // a rim does not end between two columns
     if (trust > 0.5) for (let k = 0; k < 3; k++) {
       const one = (r) => Math.log(px[(r * W + c) * 4 + k] + 8);
       for (let r = 1, a = 0; r < N; r++) if (line[r] - column[r] < 1e-6) { // from one place the line rests on to the next
@@ -155,7 +173,7 @@ export function findHollow(px) {
     }
   }
   const all = own.reduce((a, s, k) => a + SHARE[k] * s, 0);
-  return { map: out, tint: own.map((s, k) => clamp(s / all, ...RANGE[k])) };
+  return { map: out, tint: own.map((s, k) => clamp(s / all, ...RANGE[k])), skin: hollowDepth(sure) };
 }
 
 // ---------------------------------------------------------------- shaders
