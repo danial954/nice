@@ -140,6 +140,7 @@ export async function run({ delegate = 'CPU', from = 0, to = 40, step = 1, pictu
   out.chin = { height: +e.chin.height.toFixed(2), ...wish(e.chin) };
   if (e.cheek) out.cheek = { width: +e.cheek.width.toFixed(3), ...wish(e.cheek) };
   if (e.jaw) out.jaw = wish(e.jaw);
+  if (e.slim) out.slim = { have: +(1 / e.cheek.width).toFixed(3), ...wish(e.slim) };
   if (e.lid) out.lid = { on: +e.lid.on.toFixed(2), eyes: e.lid.eyes.map((v) => ({ show: +v.show.toFixed(2), open: +(v.open ?? 0).toFixed(2), down: +(10 * (v.down ?? 0)).toFixed(1), crease: v.known && [7, 13, 18, 23, 28].map((k) => +(10 * v.known.crease[k]).toFixed(1)), lash: v.known && [7, 18, 28].map((k) => +(10 * v.known.lash[k]).toFixed(1)), seen: v.known && [7, 18, 28].map((k) => +v.known.seen[k].toFixed(2)) })) }; // mm
   if (e.brow) out.brow = { form: e.brow.form, ...wish(e.brow) };
   if (state) { const { x, y, z, scale, at } = e.head; out.state = { x, y, z, scale, at, light: e.light, box: mouth(), local: [...e.local].map((v) => +v.toFixed(3)) }; } // to work on the forms without the page

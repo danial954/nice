@@ -111,14 +111,15 @@
       <label class="volume alone"><span data-t="volume"></span><input id="volumeChin" type="range" min="0" max="100" value="0"><output id="levelChin"></output></label>
     </div>
   </div>
-  <div id="jaw" class="area" role="tabpanel" data-label="jaw" hidden>
+  <div id="jaw" class="area apart" role="tabpanel" data-label="jaw" hidden>
     <div class="shapes" role="radiogroup" data-label="jawShape">
       <button role="radio" aria-checked="true" data-jaw="natural" data-t="natural"></button>
       <button role="radio" aria-checked="false" data-jaw="slim" data-t="fine"></button>
       <button role="radio" aria-checked="false" data-jaw="square" data-t="square"></button>
     </div>
     <div class="volumes">
-      <label class="volume alone"><span data-t="volume"></span><input id="volumeJaw" type="range" min="0" max="100" value="0"><output id="levelJaw"></output></label>
+      <label class="volume"><span data-t="jawLine"></span><input id="volumeJaw" type="range" min="0" max="100" value="0"><output id="levelJaw"></output></label>
+      <label class="volume"><span data-t="slimmer"></span><input id="volumeSlim" type="range" min="0" max="100" value="0"><output id="levelSlim"></output></label>
     </div>
   </div>
   <div class="tools">
