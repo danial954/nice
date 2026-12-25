@@ -28,6 +28,12 @@ export function siteShare([dx, dy, dz], [side, up, down, depth]) {
   return Math.exp(-((dx / side) ** 2 + (dy / high) ** 2 + (dz / depth) ** 2));
 }
 
+/** The same at a place of the picture (pixels), which is taken as a plane through the site; `mid`: the site in the picture. shift() in the shaders is the same. */
+export function pictureShare({ mid, reach }, gx, gy, { x, y, z, scale }) {
+  const a = (gx - mid[0]) / scale, b = (gy - mid[1]) / scale;
+  return siteShare([a * x[0] + b * x[1], a * y[0] + b * y[1], a * z[0] + b * z[1]], reach);
+}
+
 /** What all sites together add at a place of the face. */
 export function sitesShift(p, sites) {
   const sum = [0, 0, 0];

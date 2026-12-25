@@ -1,7 +1,8 @@
 // Run:  node --test tools/lab/lip_lens/cheek.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CHEEKS, RELIEF, archGrowth, besideNose, cheekSeen, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from '../../../pwa/lips/cheek.js';
+import { CHEEKS, NOSE_ROWS, RELIEF, archGrowth, besideNose, cheekShares, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from '../../../pwa/lips/cheek.js';
+import { pictureShare } from '../../../pwa/lips/sites.js';
 import { measure } from './cheek_check.mjs';
 import { canonicalSkin, pictureArea } from './skin.mjs';
 
@@ -61,12 +62,50 @@ test('the nose never moves with the cheek behind it; a cheek that is free gets e
   for (const { at: p, side } of cheekSites(face.marks, cheekWish('high', 1, usual))) if (Math.abs(p[0]) > 3.4) assert.equal(besideNose(nose, side, ...look(p)), 1);
 });
 
-test('a cheek that goes behind the nose gets less and less, and nothing once it is hidden', () => {
-  const wish = cheekWish('high', 1, usual), far = [0, 20, 30, 40, 50, 60, 70].map((d) => cheekSeen(seen(d).nose.seen[1], wish)), near = [0, 30, 60].map((d) => cheekSeen(seen(d).nose.seen[0], wish));
-  const other = [0, 20, 30, 40, 50, 60, 70].map((d) => cheekSeen(seen(-d).nose.seen[0], wish)), hidden = far.at(-1) < 0.05 ? far : other;
-  assert.equal(far[0], 1);
-  hidden.reduce((a, b) => { assert.ok(b <= a + 1e-9, `${hidden}`); return b; });
-  assert.ok(hidden.at(-1) < 0.05, `${far} / ${near}`);
+/** What the outline of the cheek that is turned away gains (cm) at each height, on a head turned by `deg`; below 0 the other way. */
+function outline(deg, form, volume, limited = true) {
+  const { nose, look } = seen(deg), [s, c] = [Math.sin(deg * Math.PI / 180), Math.cos(deg * Math.PI / 180)], head = { x: [c, 0, s], y: [0, -1, 0], z: [s, 0, -c], scale: 40 };
+  const sites = cheekSites(face.marks, cheekWish(form, volume, usual)).map((p) => ({ ...p, mid: look(p.at), move: [40 * (p.give[0] * c + p.give[2] * s), -40 * p.give[1]] }));
+  if (limited) nose.share = cheekShares(nose, sites, head);
+  const k = deg < 0 ? 0 : 1, part = (v) => v.slice(k * NOSE_ROWS, (k + 1) * NOSE_ROWS);
+  const gain = part(nose.rim).map((g) => sites.filter((p) => p.side === (k ? 1 : -1)).reduce((q, p) => q + besideNose(nose, p.side, ...g) * pictureShare(p, ...g, head) * (p.move[0] * nose.out[k][0] + p.move[1] * nose.out[k][1]) / 40, 0));
+  return { gain, share: part(nose.share || nose.seen.map(() => 1)), room: part(nose.seen), row: nose.row };
+}
+const away = outline(40, 'high', 1).room[4] < outline(-40, 'high', 1).room[4] ? 1 : -1; // the direction in which the right one of the two hides
+
+test('a cheek seen from the front has all of its form', () => {
+  for (const f of forms) for (const d of [0, 12]) assert.ok(Math.min(...outline(d * away, f, 0.6).share) > 0.99 && Math.min(...outline(d * away, f, 1).share) > 0.93, `${f} ${d}`);
+});
+
+test('the far cheek never comes out further than the strip that is seen can bear', () => {
+  for (const f of forms) for (const v of [0.6, 1]) for (let d = 0; d <= 70; d += 5) {
+    const { gain, room } = outline(d * away, f, v);
+    gain.forEach((g, r) => assert.ok(g <= 0.3 * Math.max(0, room[r]) + 1e-6, `${f} ${v} ${d} deg, height ${r}: ${g} of ${room[r]}`));
+  }
+});
+
+test('the far cheek goes behind the nose little by little: no jump from one degree to the next, nothing left in the end', () => {
+  for (const f of forms) for (const v of [0.6, 1]) {
+    let last = outline(20 * away, f, v).gain;
+    for (let d = 21; d <= 65; d++) {
+      const { gain } = outline(d * away, f, v);
+      gain.forEach((g, r) => assert.ok(Math.abs(g - last[r]) < 0.075, `${f} ${v} ${d} deg, height ${r}: ${last[r]} -> ${g}`));
+      last = gain;
+    }
+    assert.ok(Math.max(...last) < 0.01, `${f} ${last}`);
+  }
+});
+
+// The version of Dec 24 made a knob on the owner's phone at 38 degrees: by this measure 0.28 to 0.33 cm per cm at medium and 0.36 to 0.51 at the end of the slider.
+test('no knob above the tip of the nose: the outline of the far cheek bends gently from one height to the next', () => {
+  for (const f of forms) for (const [v, most] of [[0.6, 0.27], [1, 0.35]]) for (let d = 36; d <= 65; d++) {
+    const { gain, row } = outline(d * away, f, v), bend = Math.max(...gain.slice(1).map((g, r) => Math.abs(g - gain[r]) / row));
+    assert.ok(bend < most, `${f} ${v} ${d} deg: ${bend}`);
+  }
+});
+
+test('left and right are treated alike', () => {
+  for (const d of [30, 40, 50]) outline(d, 'high', 1).gain.forEach((g, r) => assert.ok(Math.abs(g - outline(-d, 'high', 1).gain[r]) < 0.06, `${d} ${r}`));
 });
 
 test('the picture around the cheeks is never folded over, seen from the front, from the side and in between', () => {
