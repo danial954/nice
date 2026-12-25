@@ -1,4 +1,4 @@
-// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks, a stronger chin and jawline, lifted brows.
+// Lens engine: one camera frame + its own 478 face landmarks -> the same frame with fuller lips, cheeks, a stronger chin and jawline, lifted brows and upper eyelids.
 //
 // Runs in a worker or on the page. No library: WebGL2 with GLSL ES 3.00, the dialect of OpenGL ES 3,
 // so the Android app can reuse the shaders and patch.bin as they are.
@@ -12,11 +12,13 @@
 //   4. Light: the scene light is measured on the person's own skin and applied to the change of slope.
 //   5. Chin, cheeks, jaw and brows come before the lips: a few places of injection (chin.js, cheek.js, jaw.js; brow.js, where the skin only slides) push the face and what is seen around it, smoothly,
 //      in a copy of the frame; the lips are then drawn from that copy with their landmarks moved along.
+//   6. The upper eyelids (lid.js) come before all of this, in a copy of their own: their crease is looked for in the picture and moved up.
 
 import { CHIN_SITES, chinHeight, chinSites, chinWish } from './chin.js';
 import { CHEEK_SITES, GLEAM, NOSE_ROWS, RELIEF, besideNose, cheekShares, cheekSites, cheekWidth, cheekWish, noseOutline, reliefLight } from './cheek.js';
 import { JAW_EDGES, JAW_SITES, NECK, SHADE, TINT, jawEdges, jawSeen, jawSites, jawWish } from './jaw.js';
 import { BROW_SITES, browForm, browLift, browSeen, browShares, browSites, browWish } from './brow.js';
+import { COLS, FLAT_FS, LID_FS, LID_VS, STRIP, STRIP_T, T as LID_T, atRest, findCrease, lidOpen, lidPlan, lidSeen, lidShape, lidWish } from './lid.js';
 import { CAMERA, DEPTH_FS, DEPTH_VS, EVEN_FS, cameraDistance, farVS, focalLength, moved, roomShare, turnShare, upright } from './camera.js';
 import { MEDIUM, pictureShare } from './sites.js';
 
@@ -31,6 +33,7 @@ const NET_CM = 12 / 44; // side of a square of the net that moves the picture
 const GRID = 80;        // most squares per side
 const CHIN_TIP = 152;  // landmark
 const ABOVE_LIPS = 0;  // cm, canonical face: the lip patch ends below the tip of the nose
+const LID_S = 0.35;     // seconds in which a crease found at another height is taken over
 const AWAY_S = 0.15;    // seconds in which the camera moves back (camera.js)
 
 const vec = {
@@ -527,6 +530,7 @@ export class LipEngine {
     this.cheek = { width: 0, wish: null, on: 0 };
     this.jaw = { wish: null, on: 0 };
     this.brow = { form: null, wish: null, on: 0 };
+    this.lid = { wish: null, on: 0, eyes: [0, 1].map(() => ({ known: null, now: null, show: 0, high: 0, gap: 0 })) }; // known: lashes and crease of the open lid, now: the same as drawn, eased in; high, gap: how it usually stands open
     this.sites = []; // places of injection of this frame
     this.here = 0;   // how much of them shows, 0 to 1
     this.canonical = new Float32Array(meta.canonical);
@@ -540,7 +544,7 @@ export class LipEngine {
     this.uniformsUp = new Float32Array(LIP * 3);
     this.uniformsLow = new Float32Array(LIP * 3);
     this.push = new Float32Array(LIP);
-    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', brow: 0, browShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
+    this.settings = { volume: 0.6, volumeLow: 0.6, chin: 0, chinShape: 'natural', cheek: 0, cheekShape: 'natural', jaw: 0, jawShape: 'natural', brow: 0, browShape: 'natural', lid: 0, lidShape: 'natural', stick: null, shape: 'natural', compare: false, mirror: true, camera: false, stamp: false, debug: 0 };
     this.want = new Float32Array(LIP * 3);
     this.stretch = { up: 0, low: 0 }; // growth as a share of the own height
     this.shown = { up: { push: new Float32Array(LIP), amount: 0, calm: 0 }, low: { push: new Float32Array(LIP), amount: 0, calm: 0 }, on: 0 }; // on: lens faded in, amount: how strong the look is
@@ -563,7 +567,7 @@ export class LipEngine {
   setup(bin) {
     const gl = this.gl, { vertices: n, triangles: t, floats: f } = this.meta;
     const pad = (x) => x + (-x & 3);
-    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, NET_FS), skin: this.program(SKIN_VS, SKIN_FS),
+    this.programs = { copy: this.program(FULL_VS, COPY_FS), blur: this.program(FULL_VS, BLUR_FS), lip: this.program(LIP_VS, LIP_FS), net: this.program(NET_VS, NET_FS), skin: this.program(SKIN_VS, SKIN_FS), flat: this.program(FULL_VS, FLAT_FS), lid: this.program(LID_VS, LID_FS),
       depth: this.program(DEPTH_VS, DEPTH_FS), even: this.program(FULL_VS, EVEN_FS), far: this.program(farVS(GRID), COPY_FS) };
     this.empty = gl.createVertexArray();
     this.patch = gl.createVertexArray();
@@ -586,13 +590,14 @@ export class LipEngine {
     this.video = this.texture(gl.LINEAR);
     this.markTexture = this.texture(gl.NEAREST);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 32, 15);
-    this.soft = [this.target(160, 112), this.target(160, 112), this.target(PROBE, PROBE), this.target(...EDGE)];
+    this.soft = [this.target(160, 112), this.target(160, 112), this.target(PROBE, PROBE), this.target(...EDGE), this.target(2 * STRIP[0], STRIP[1])];
     this.readback = gl.createBuffer();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, (PROBE * PROBE + EDGE[0] * EDGE[1]) * 4, gl.STREAM_READ);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, (PROBE * PROBE + EDGE[0] * EDGE[1] + 2 * STRIP[0] * STRIP[1]) * 4, gl.STREAM_READ);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     this.probeBytes = new Uint8Array(PROBE * PROBE * 4);
     this.edgeBytes = new Uint8Array(EDGE[0] * EDGE[1] * 4);
+    this.lidBytes = new Uint8Array(2 * STRIP[0] * STRIP[1] * 4);
     this.fence = null;
     this.videoSize = [0, 0];
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -688,7 +693,7 @@ export class LipEngine {
     });
   }
 
-  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek, jaw, brow: 0...1 as well. */
+  /** volume: upper lip, volumeLow: lower lip (the same when left out), chin, cheek, jaw, brow, lid: 0...1 as well. */
   set(settings) { Object.assign(this.settings, 'volume' in settings ? { volumeLow: settings.volume } : null, settings); }
 
   /**
@@ -712,6 +717,7 @@ export class LipEngine {
     // The tracker drops single pictures of a head turned far: the last landmarks bridge them, then the look fades. Not from the front: there the
     // face has really gone, and lipstick would be left on the wall for a moment.
     if (landmarks) this.held = { landmarks, now };
+    else if (this.held && now - this.held.now > 600) for (const e of this.lid.eyes) e.known = e.now = null; // the next face may be another one
     const since = landmarks ? 0 : this.held && Math.abs(this.head.yaw) > BRIDGE_YAW ? now - this.held.now : Infinity, seen = since < BRIDGE_MS + FADE_MS ? this.held.landmarks : null;
     if (seen) this.follow(seen, width, height, dt);
     if (landmarks || since > BRIDGE_MS) this.presence += ((landmarks ? 1 : 0) - this.presence) * Math.min(1, dt * (landmarks ? 9 : 14));
@@ -719,7 +725,8 @@ export class LipEngine {
 
     const on = seen && !this.settings.compare && Math.max(this.shown.up.amount, this.shown.low.amount, this.settings.stick ? 1 : 0) > 0.004;
     gl.disable(gl.DEPTH_TEST);
-    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on, this.brow.on) > 0.004 ? this.drawSkin(width, height) : this.video; // what the lips are drawn from
+    const own = seen && !this.settings.compare && this.lid.on > 0.004 ? this.drawLids(width, height) : this.video;
+    this.scene = seen && !this.settings.compare && Math.max(this.chin.on, this.cheek.on, this.jaw.on, this.brow.on) > 0.004 ? this.drawSkin(width, height, own) : own; // what the lips are drawn from
     if (on) this.soften();
     // Everything above and the lips are made in the picture as the camera sees it; only then the camera moves back, for "before" just the same.
     this.away += ((this.settings.camera && seen ? 1 : 0) - this.away) * (1 - Math.exp(-dt / AWAY_S));
@@ -930,6 +937,7 @@ export class LipEngine {
     this.shapeChin(slow, quick);
     this.shapeCheek(slow, quick);
     this.shapeBrow(slow, quick);
+    this.shapeLid(dt, quick);
     this.usual.fresh = false;
   }
 
@@ -962,6 +970,65 @@ export class LipEngine {
     const wish = browWish(this.settings.browShape, this.settings.brow, c.form);
     c.wish ||= { ...wish, at0: 0, at1: 0, at2: 0, at3: 0, at4: 0 };
     for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
+  }
+
+  /** The same for the upper lids. How far they usually stand open is learnt from the open eye: quickly upwards, slowly down, so a blink hardly counts. */
+  shapeLid(dt, quick) {
+    const c = this.lid, wish = lidWish(this.settings.lidShape, this.settings.lid);
+    c.wish ||= { ...wish, gain: 0 };
+    for (const k of Object.keys(wish)) c.wish[k] += quick * (wish[k] - c.wish[k]);
+    lidOpen(this.local).forEach((now, i) => {
+      const e = c.eyes[i];
+      for (const k of ['high', 'gap']) e[k] = this.usual.fresh ? now[k] : e[k] + (1 - Math.exp(-dt / (now[k] > e[k] ? 0.4 : 4))) * (now[k] - e[k]);
+      e.open = now.gap / Math.max(e.gap, 0.2);
+      e.down = Math.max(-0.2, e.high - now.high);
+      e.show += quick * ((e.known ? 1 : 0) - e.show);
+      if (e.known && e.now) for (const [k, v] of Object.entries(e.now)) for (let q = 0; q < COLS; q++) v[q] += (1 - Math.exp(-dt / LID_S)) * (e.known[k][q] - v[q]);
+    });
+  }
+
+  /** The upper lids at places `ts` as the shaders take them: the edge and 1 cm up from it, texture space. */
+  lidColumns(ts, W, H) {
+    const { x, y, z, scale, at } = this.head, to = (v, q) => scale * (v[0] * x[q] + v[1] * y[q] + v[2] * z[q]);
+    return lidShape(this.local, ts).map(({ base, up, room }) => ({ room, cols: base.flatMap((p, i) => [(at[0] + to(p, 0)) / W, (at[1] + to(p, 1)) / H, to(up[i], 0) / W, to(up[i], 1) / H]) }));
+  }
+
+  /** The frame with the creases of the upper lids moved up, in a picture of its own. */
+  drawLids(W, H) {
+    const gl = this.gl, { copy, lid } = this.programs, { x, y, z } = this.head, seen = lidSeen(x, y, z);
+    if (this.lids?.w !== W || this.lids.h !== H) {
+      if (this.lids) { gl.deleteTexture(this.lids.tex); gl.deleteFramebuffer(this.lids.fbo); }
+      this.lids = this.target(W, H);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.lids.fbo);
+    gl.viewport(0, 0, W, H);
+    this.full(copy, this.video, [0, 0, 1, 1]);
+    gl.useProgram(lid.p);
+    gl.uniform1i(lid.at.uTex, 0);
+    this.lidColumns(LID_T, W, H).forEach(({ cols, room }, i) => {
+      const e = this.lid.eyes[i], open = Math.min(1, Math.max(0, (e.open - 0.3) / 0.45)), on = this.here * e.show * seen[i] * open * open * (3 - 2 * open); // a closed lid has no fold
+      if (!e.now || on < 0.004) return;
+      const plan = lidPlan(e.now, this.lid.wish, room, e.down, on);
+      gl.uniform4fv(lid.at.uCol, cols);
+      gl.uniform4fv(lid.at.uFit, plan.flatMap((p) => [p.low, p.crease, p.up, p.seen]));
+      gl.uniform1fv(lid.at.uRest, plan.map((p) => p.rest));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * COLS);
+    });
+    return this.lids.tex;
+  }
+
+  /** Learns the crease of each open lid that faces the camera from its flat picture. */
+  findLids(rooms) {
+    const [w, h] = STRIP, one = new Uint8Array(w * h * 4);
+    rooms.forEach((job, i) => {
+      if (!job) return;
+      for (let r = 0; r < h; r++) one.set(this.lidBytes.subarray((r * 2 + i) * w * 4, (r * 2 + i + 1) * w * 4), r * w * 4);
+      const e = this.lid.eyes[i], now = findCrease(one, job.room);
+      now.crease = atRest(now.crease, job.down);
+      if (!e.known) { e.known = now; e.now = { lash: now.lash.slice(), crease: now.crease.slice(), seen: now.seen.slice() }; return; }
+      const far = now.crease.reduce((q, v, k) => q + Math.abs(v - e.known.crease[k]), 0) / COLS, k = 0.12 + 0.4 * Math.min(1, Math.max(0, far - 0.05) / 0.1);
+      for (const key of ['lash', 'crease', 'seen']) now[key].forEach((v, q) => { e.known[key][q] += k * (v - e.known[key][q]); });
+    });
   }
 
   /** Where a place of the picture goes (pixels); the same as shift() in the shaders. */
@@ -997,7 +1064,7 @@ export class LipEngine {
   }
 
   /** The frame with the stronger chin and cheeks, in a picture of its own; moves the landmarks for the lips along. */
-  drawSkin(W, H) {
+  drawSkin(W, H, from) {
     const gl = this.gl, { x, y, z, scale, at } = this.head, { net, skin, copy } = this.programs;
     if (this.stage?.w !== W || this.stage.h !== H) {
       if (this.stage) { gl.deleteTexture(this.stage.tex); gl.deleteFramebuffer(this.stage.fbo); }
@@ -1019,7 +1086,7 @@ export class LipEngine {
     const part = nose.share = cheekShares(nose, sites, this.head), parts = Array.from({ length: NOSE_ROWS }, (_, r) => [part[r], part[r + NOSE_ROWS]]).flat();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.stage.fbo);
     gl.viewport(0, 0, W, H);
-    this.full(copy, this.video, [0, 0, 1, 1]);
+    this.full(copy, from, [0, 0, 1, 1]);
     const rims = jaw ? this.jawShade(on, turn) : [];
     const send = (u) => {
       gl.uniform1i(u.uEdges, rims.length);
@@ -1068,8 +1135,8 @@ export class LipEngine {
     gl.uniform2f(skin.at.uSure, this.fade(50, 64), this.fade(70, 84));
     gl.uniform1i(skin.at.uDebug, this.settings.debug);
     gl.bindVertexArray(this.skinPatch);
-    const { triangles, chin: first } = this.meta.skin, from = chin || jaw ? 0 : first, to = cheeks || jaw ? triangles : first; // the chin's part comes first in the file; the brows alone need none of it
-    gl.drawElements(gl.TRIANGLES, (to - from) * 3, gl.UNSIGNED_SHORT, from * 6);
+    const { triangles, chin: first } = this.meta.skin, start = chin || jaw ? 0 : first, to = cheeks || jaw ? triangles : first; // the chin's part comes first in the file; the brows alone need none of it
+    gl.drawElements(gl.TRIANGLES, (to - start) * 3, gl.UNSIGNED_SHORT, start * 6);
     gl.bindVertexArray(null);
     const pk = this.packed;
     for (let i = 0; i < 478; i++) {
@@ -1119,6 +1186,7 @@ export class LipEngine {
     this.chin.on = this.chin.wish ? this.here * (this.chin.wish.push + this.chin.wish.long + this.chin.wish.side) : 0;
     this.cheek.on = this.cheek.wish ? this.here * (this.cheek.wish.bone + this.cheek.wish.arch) : 0;
     this.brow.on = this.brow.wish ? this.here * browLift(this.brow.wish) : 0;
+    this.lid.on = this.lid.wish ? this.here * this.lid.wish.gain * Math.max(...this.lid.eyes.map((e) => e.show)) : 0;
     this.jaw.on = this.jaw.wish ? this.here * (this.jaw.wish.angle + this.jaw.wish.body + this.jaw.wish.front) : 0;
     for (const [key, volume] of [['up', this.settings.volume], ['low', this.settings.volumeLow]]) {
       const v = volume < MEDIUM ? volume / MEDIUM : 1 + (BOLD.push - 1) * (volume - MEDIUM) / (1 - MEDIUM), lip = sh[key];
@@ -1236,11 +1304,13 @@ export class LipEngine {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.probeBytes);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, PROBE * PROBE * 4, this.edgeBytes);
+      if (this.fence.lids) gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, (PROBE * PROBE + EDGE[0] * EDGE[1]) * 4, this.lidBytes);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       const job = this.fence;
       this.fence = null;
       this.measure(job);
       this.findEdge(job);
+      if (job.lids) this.findLids(job.lids);
       return;
     }
     if (this.frame % STILL_LIGHT && this.measured) return;
@@ -1259,17 +1329,43 @@ export class LipEngine {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
     gl.readPixels(0, 0, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, PROBE * PROBE * 4);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const lids = this.settings.lid > 0 ? this.flatLids(W, H) : null;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     const uv = (i) => [(m[i * 3] / W - rect[0]) / rect[2], (m[i * 3 + 1] / H - rect[1]) / rect[3]];
     const { x, y, z, scale, at, yaw } = this.head;
     const spot = (a, b, c) => [0, 1].map((q) => ((at[q] + scale * (a * x[q] + b * y[q] + c * z[q])) / (q ? H : W) - near[q]) / near[q + 2] * EDGE[q]);
     this.fence = {
       lines: Math.abs(yaw) < 35 ? this.toEdge.map((p) => [spot(p[0], p[1], p[2]), spot(p[3], p[4], p[5])]) : null, closed: this.closed, near, down: [0, 1].map((q) => spot(0, 0, 0)[q] - spot(0, 1, 0)[q]), // one centimetre down the face, in picture pixels
-      sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
+      sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), lids,
       skin: this.skinMarks.map(({ i, n }) => ({ uv: uv(i), n: [0, 1, 2].map((c) => n[0] * x[c] + n[1] * y[c] + n[2] * z[c]) })),
       lip: [...this.meta.upper[1].slice(3, 8), ...this.meta.lower[1].slice(3, 8)].map(uv),
     };
     gl.flush();
+  }
+
+  /** Sends the flat pictures of the lids that are open and face the camera on their way back; what findLids() needs to know about them, or null. */
+  flatLids(W, H) {
+    const gl = this.gl, { flat } = this.programs, t = this.soft[4], { x, y, z } = this.head, seen = lidSeen(x, y, z);
+    const jobs = this.lid.eyes.map((e, i) => (seen[i] > 0.6 && e.open > 0.85 && this.presence > 0.3 ? { down: e.down } : null));
+    if (!jobs[0] && !jobs[1]) return null;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+    gl.useProgram(flat.p);
+    gl.bindTexture(gl.TEXTURE_2D, this.video);
+    gl.uniform1i(flat.at.uTex, 0);
+    gl.bindVertexArray(this.empty);
+    this.lidColumns(STRIP_T, W, H).forEach(({ cols, room }, i) => {
+      if (!jobs[i]) return;
+      jobs[i].room = room;
+      gl.viewport(i * STRIP[0], 0, STRIP[0], STRIP[1]);
+      gl.uniform4fv(flat.at.uCol, cols);
+      gl.uniform1f(flat.at.uFrom, i * STRIP[0]);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readback);
+    gl.readPixels(0, 0, t.w, t.h, gl.RGBA, gl.UNSIGNED_BYTE, (PROBE * PROBE + EDGE[0] * EDGE[1]) * 4);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return jobs;
   }
 
   /**
