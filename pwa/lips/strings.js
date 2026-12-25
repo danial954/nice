@@ -23,7 +23,7 @@ export default {
   cheek: 'گونه',
   chin: 'چانه',
   jaw: 'فک',
-  fold: 'پنهان یا پیدا کردن دکمه‌ها',
+  foldAway: 'پنهان یا پیدا کردن دکمه‌ها',
   browShape: 'مدل ابرو',
   arched: 'کمانی',
   temple: 'شقیقه',
