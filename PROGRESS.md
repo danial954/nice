@@ -1822,3 +1822,8 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   had an old `index.html` from the browser's memory with the new `app.js` (rebuilt here with the same picture).
 - Step 1c: the page now measures `quad` live with M, L, XL, whole or spread over two pictures, then one minute with the best (`?ways` compares all ways
   again). To be published under a new address (`nose3/`), so that nothing old can be in the browser's memory. Published (gh-pages 80e3ead); waits for the table.
+- **Phone result of step 1c (Dec 25), live with tracker CPU2, pictures a second / delay ms:** lens alone 24.8 / 81; M whole 21.4 / 111; **L over two pictures 24.6 / 112**;
+  L whole 21.0 / 163; XL over two pictures 23.0 / 140; XL whole 16.1 / 228. One minute of XL over two: 21.1 at the start, 23.3 at the end, no loss by heat.
+- **Speed is settled:** plan for L (332 M) spread over two pictures; XL is the reserve. Still open: with spreading the answer is one or two pictures old. The place
+  follows the tracker, but light and form of the nose lag a little; whether that shows can only be seen with a trained network. Not measured: all areas of the lens on, other phones.
+- Next: step 2, the owner approves the "operated" form on made-up faces (costs money, needs a yes).
