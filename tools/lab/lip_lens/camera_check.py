@@ -1,9 +1,10 @@
 """How much of the distortion of a phone held close does pwa/lips/camera.js take away? Checked where the answer is known.
 
 Usage:  python -I tools/lab/lip_lens/camera_check.py <head.glb> [<head.glb> ...]
-Whole heads (such as those of the nose library) are painted, turned and seen from 25 and 35 cm. The face tracker looks at that picture as
+Whole heads (such as those of the nose library) are painted, turned and seen from 20 to 45 cm. The face tracker looks at that picture as
 the lens does; the same calculation as in camera.js then moves every visible point, and each is compared with where a camera at
-CAMERA.seen sees it. Numbers are read from camera.js, so the check follows it. Printed: share of the error that is left, percent.
+CAMERA.seen sees it. Numbers are read from camera.js, so the check follows it. Printed for each distance: the error in the face before and
+after, what of it is left, and how far the background beside the head is moved. The last two are what the owner looks at first.
 """
 import json
 import os
@@ -22,7 +23,8 @@ import build_patch as B  # noqa: E402
 
 W, H, F = 720, 1280, 0.72 * 1280  # picture and focal length of the test camera
 CELL = 8                          # pixels per cell of the depth map
-POSES = [(0, 0), (20, 0), (35, 0), (50, 0), (0, -14), (-25, 12)]
+POSES = [(0, 0), (20, 0), (0, -14), (38, 0)]
+DISTANCES = (20, 28, 45)
 V, T, BASIS = B.load()
 T = T.astype(int)
 
@@ -126,44 +128,56 @@ def smooth(a, b, x):
 
 
 def moved(m, points):
-    """What camera.js does to points of the picture (pixels), and the place it looks at."""
+    """What camera.js does to points of the picture (pixels), the place everything shrinks towards, and how far places beside the head move (cm)."""
     R, s, at = fit(m)
     y, x = np.mgrid[0:H // CELL, 0:W // CELL]
-    px, py = (x + 0.5) * CELL, (y + 0.5) * CELL
-    half, mid = np.array(C["skull"]["half"]), np.array(C["skull"]["mid"])
-    start, way = (np.stack([(px - at[0]) / s, (py - at[1]) / s, 0 * px], -1) @ R - mid) / half, (np.array([0, 0, -1.0]) @ R) / half
-    a, b = way @ way, start @ way
-    out = np.sqrt(((start ** 2).sum(-1) - b * b / a).clip(0))
-    into = 1 - out ** 2
-    skull = (np.sqrt(0.5 * (into + np.sqrt(into ** 2 + C["skull"]["round"])) * a) - b) / a
-    z, val, q = np.full(px.shape, -1e9), -(m[:, 2] - at[2]) / s, m[:, :2] / CELL
+    p = np.stack([(x + 0.5) * CELL, (y + 0.5) * CELL], -1)
+    loc = (m[:468] - at) @ R / s
+    val = -(m[:468, 2] - at[2]) / s + np.tan(np.radians(C["tilt"])) * (C["level"] - loc[:, 1])
+    z, q = np.full(x.shape, -1e9), m[:, :2] / CELL
     for t in T:
-        p = q[t]
-        x0, y0 = np.floor(p.min(0) - 0.5).astype(int).clip(0)
-        x1, y1 = np.minimum(np.ceil(p.max(0) + 0.5).astype(int), [W // CELL - 1, H // CELL - 1])
-        det = (p[1, 1] - p[2, 1]) * (p[0, 0] - p[2, 0]) + (p[2, 0] - p[1, 0]) * (p[0, 1] - p[2, 1])
+        k = q[t]
+        x0, y0 = np.floor(k.min(0) - 0.5).astype(int).clip(0)
+        x1, y1 = np.minimum(np.ceil(k.max(0) + 0.5).astype(int), [W // CELL - 1, H // CELL - 1])
+        det = (k[1, 1] - k[2, 1]) * (k[0, 0] - k[2, 0]) + (k[2, 0] - k[1, 0]) * (k[0, 1] - k[2, 1])
         if x1 < x0 or y1 < y0 or abs(det) < 1e-9:
             continue
-        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5 - p[2, 0], np.arange(y0, y1 + 1) + 0.5 - p[2, 1])
-        k0, k1 = ((p[1, 1] - p[2, 1]) * X + (p[2, 0] - p[1, 0]) * Y) / det, ((p[2, 1] - p[0, 1]) * X + (p[0, 0] - p[2, 0]) * Y) / det
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + 0.5 - k[2, 0], np.arange(y0, y1 + 1) + 0.5 - k[2, 1])
+        k0, k1 = ((k[1, 1] - k[2, 1]) * X + (k[2, 0] - k[1, 0]) * Y) / det, ((k[2, 1] - k[0, 1]) * X + (k[0, 0] - k[2, 0]) * Y) / det
         ok, part = (k0 >= 0) & (k1 >= 0) & (k0 + k1 <= 1), z[y0:y1 + 1, x0:x1 + 1]
         part[ok] = np.maximum(part[ok], (k0 * val[t[0]] + k1 * val[t[1]] + (1 - k0 - k1) * val[t[2]])[ok])
     face = (z > -1e8).astype(np.float32)
-    off = np.where(face > 0, z - skull, 0).astype(np.float32)
-    even = lambda f, cm: cv2.GaussianBlur(f, (0, 0), cm * s / CELL, borderType=cv2.BORDER_REPLICATE)
-    sharp, know = even(off, C["sharp"]), even(face, C["sharp"])
+    even = lambda f, cm: cv2.GaussianBlur(f.astype(np.float32), (0, 0), cm * s / CELL, borderType=cv2.BORDER_REPLICATE)
+    sharp, know = even(np.where(face > 0, z, 0), C["sharp"]), even(face, C["sharp"])
     wide, much = even(sharp, C["wide"]), even(know, C["wide"])
-    t = smooth(*C["rim"], much)
-    up = skull + (1 - t) * wide * C["carry"] + t * sharp / know.clip(0.05)
-    distance = max(C["nearest"], C["focal"] * H / s + 1)
-    seen = max(C["seen"], distance)
-    size = 1 + ((distance - up) / distance * seen / (seen - up) - 1) * (1 - smooth(*C["fade"], out))
+    t = smooth(*C["known"], know)
+    up = (1 - t) * wide / much.clip(0.01) + t * sharp / know.clip(0.01)
+    t = smooth(*C["known"], much)
+    up = (1 - t) * val[152] + t * up
+    # the ball: distance from the lens, lens moved back
+    focal, middle = C["focal"] * H, np.array([W / 2, H / 2])
     eye = at[:2] + (R @ np.array(C["eye"], float))[:2] * s
-    got = []
-    for i in range(0, len(points), 30000):
-        u = (points[i:i + 30000] / CELL - 0.5).astype(np.float32)
-        got.append(cv2.remap(size.astype(np.float32), u[None, :, 0], u[None, :, 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[0])
-    return eye + (points - eye) * np.concatenate(got)[:, None], eye
+    ray = lambda v: (lambda d: d / np.linalg.norm(d, axis=-1, keepdims=True))(np.concatenate([(v - middle) / focal, np.ones(v.shape[:-1] + (1,))], -1))
+    distance = max(C["nearest"], focal / s + 1)
+    start = max(distance, C["strongest"])
+    seen, d = max(C["seen"], start), ray(p)
+    off = start - np.maximum(distance - (distance - up) / (d @ ray(eye)), C["stop"])
+    g = d * off[..., None] + ray(eye) * (seen - start)
+    to = eye + (g[..., :2] / g[..., 2:] * focal + middle - eye) * (seen - C["stop"]) / (start - C["stop"])
+    # what stays where it is
+    flat = (p - at[:2]) / s
+    side, high = flat @ R[:2, 0], flat @ R[:2, 1]
+    oval = np.stack([side, high - C["oval"]["mid"]], -1) / C["oval"]["half"]
+    out = np.hypot(*np.moveaxis(oval, -1, 0))
+    down = smooth(*C["below"], -oval[..., 1] / out.clip(0.001)) * (1 - smooth(*C["beside"], np.abs(side)))
+    neck = 1 - smooth(0, C["neck"], (out - 1) * C["oval"]["half"][1])
+    yaw = abs(np.degrees(np.arcsin(R[2, 0].clip(-1, 1))))
+    share = ((1 - down) * smooth(*C["rim"], much) + down * neck) * (1 - smooth(*C["turned"], yaw)) * smooth(0, C["edge"], np.minimum(p, [W, H] - p).min(-1) / s)
+    way = ((to - p) * share[..., None]).astype(np.float32)
+    beside = (face == 0) & (np.abs(side) > 6) & (np.abs(high) < 9) & (np.abs(side) < 14)
+    u = (points / CELL - 0.5).astype(np.float32)
+    got = [cv2.remap(way, u[None, i:i + 30000, 0], u[None, i:i + 30000, 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)[0] for i in range(0, len(u), 30000)]
+    return points + np.concatenate(got), eye, np.hypot(*np.moveaxis(way, -1, 0))[beside].max() / s
 
 
 def check(path):
@@ -177,7 +191,7 @@ def check(path):
     X = X - [0, X[np.argmax(X[:, 2]), 1], X[:, 2].max() - 4]
     keep = X[:, 1] > -10.5
     X, N, colour, rows = X[keep], N[keep], colour[keep], []
-    for distance in (25, 35):
+    for distance in DISTANCES:
         for yaw, pitch in POSES:
             a, b = np.radians([yaw, pitch])
             R = np.array([[1, 0, 0], [0, np.cos(b), -np.sin(b)], [0, np.sin(b), np.cos(b)]]) @ np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
@@ -189,7 +203,7 @@ def check(path):
                 continue
             seen = seen[X[seen, 1] > -8][::5]
             p, own, near = xy[seen], X[seen], d[seen]
-            q, eye = moved(m, p)
+            q, eye, beside = moved(m, p)
             true = eye + (p - eye) * (near / distance * C["seen"] / (C["seen"] - distance + near))[:, None]
             side = (own[:, 2] <= -2.5) & (own[:, 2] > -10) & (own[:, 1] > -4)
             face = (own[:, 2] > -2.5) & (np.abs(own[:, 1]) < 9)
@@ -199,16 +213,19 @@ def check(path):
                 u, v = g - g[face].mean(0), true - true[face].mean(0)
                 e = np.hypot(*(u * (u[face] * v[face]).sum() / (u[face] ** 2).sum() - v).T) * distance / F * 10
                 return [np.median(e[face]), np.percentile(e[face], 90), np.median(e[nose]), np.median(e[side])]
-            rows.append([abs(yaw), *error(p), *error(q)])
+            rows.append([distance, abs(yaw), beside * 10, *error(p), *error(q)])
     return rows
 
 
 def main():
     with ProcessPoolExecutor(2) as pool:
         r = np.array([row for rows in pool.map(check, sys.argv[1:]) for row in rows])
-    for name, some in (("front, up to 25 degrees", r[r[:, 0] <= 25]), ("turned 35 to 50 degrees", r[r[:, 0] >= 35])):
-        a, b = some[:, 1:5].mean(0), some[:, 5:].mean(0)
-        print(name, len(some), "pictures |", " | ".join(f"{k} {x:.1f} -> {y:.1f} mm, {100 * y / x:.0f} % left" for k, x, y in zip(("face", "worst tenth", "nose", "ears"), a, b)))
+    for distance in DISTANCES:
+        for name, turned in (("front ", r[:, 1] <= 25), ("turned", r[:, 1] > 25)):
+            some = r[turned & (r[:, 0] == distance)]
+            if len(some):
+                a, b = some[:, 3:7].mean(0), some[:, 7:].mean(0)
+                print(f"{distance} cm {name} {len(some):2d} |", " | ".join(f"{k} {x:.1f} -> {y:.1f} mm, {100 * y / x:.0f} %" for k, x, y in zip(("face", "worst tenth", "nose"), a, b)), f"| beside the head at most {some[:, 2].max():.1f} mm")
 
 
 if __name__ == "__main__":
