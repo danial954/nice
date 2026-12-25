@@ -1,2 +1,2 @@
-{ "name":"لنز لب، گونه، چانه و فک Nice", "short_name": "لنز لب", "start_url": "./", "scope": "./", "display": "standalone", "lang": "fa", "dir": "rtl",
+{ "name":"لنز لب، ابرو، گونه، چانه و فک Nice", "short_name": "لنز لب", "start_url": "./", "scope": "./", "display": "standalone", "lang": "fa", "dir": "rtl",
   "background_color": "#0e0f12", "theme_color": "#0e0f12", "icons": [ { "src": "../assets/icon.png", "sizes": "512x512", "type": "image/png" } ] }
