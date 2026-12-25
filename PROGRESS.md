@@ -1826,4 +1826,11 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   L whole 21.0 / 163; XL over two pictures 23.0 / 140; XL whole 16.1 / 228. One minute of XL over two: 21.1 at the start, 23.3 at the end, no loss by heat.
 - **Speed is settled:** plan for L (332 M) spread over two pictures; XL is the reserve. Still open: with spreading the answer is one or two pictures old. The place
   follows the tracker, but light and form of the nose lag a little; whether that shows can only be seen with a trained network. Not measured: all areas of the lens on, other phones.
-- Next: step 2, the owner approves the "operated" form on made-up faces (costs money, needs a yes).
+- Step 2 (Dec 25): the owner preferred Blender (free) to paid pictures, asked for all kinds of noses, and gave leave to go on alone without buying anything.
+  - 240 of 385 Meshy credits went into 12 more heads (`gen_faces.py`) before the owner's word came to use Meshy only if really needed; no more since. Its "big" and
+    "crooked" noses came out as cartoons and are not used: the forms made in `forms.py` look more natural.
+  - What makes a nose look operated, measured: approved library noses are 1.3 cm wide at the tip and one width along the bridge (0.9 cm), ordinary ones 1.9 to 2.0 and
+    getting wider downwards. `operate()` brings any face there. Waits for the owner's judgement.
+  - Output of the network is enough: first pair rebuilt from the exact shift, light and a little paint: error on the nose 8.2 before, 1.5 after (of 255), nostrils included.
+  - PyTorch and the page's sums agree (3e-7). L has 322 thousand weights, about 1.3 MB.
+  - Open: heads are bald and clean-shaven with computer skin; whether a network trained on them works on camera pictures is the main risk of step 3. No training has been done.
