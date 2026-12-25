@@ -35,6 +35,8 @@ export default {
   slim: 'کشیده',
   square: 'زاویه‌دار',
   jawShape: 'مدل خط فک',
+  jawLine: 'خط فک',
+  slimmer: 'لاغری',
   fine: 'ظریف',
   turnToSee: 'سرتان را کمی به چپ و راست بچرخانید',
   natural: 'طبیعی',
