@@ -1821,4 +1821,4 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   16-bit numbers 2.4 / 10.5 / 36.9. So `quad` runs L (332 M) about three times as fast as the first way. The live table was missing: the phone
   had an old `index.html` from the browser's memory with the new `app.js` (rebuilt here with the same picture).
 - Step 1c: the page now measures `quad` live with M, L, XL, whole or spread over two pictures, then one minute with the best (`?ways` compares all ways
-  again). To be published under a new address (`nose3/`), so that nothing old can be in the browser's memory. Not published yet.
+  again). To be published under a new address (`nose3/`), so that nothing old can be in the browser's memory. Published (gh-pages 80e3ead); waits for the table.
