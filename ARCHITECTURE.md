@@ -478,6 +478,7 @@ A page of its own that answers one question: how large a network can a phone run
   one; `operate()` brings any nose to the measures of `STYLES` (man/woman, natural/fancy), which start from the library noses the owner approved, set apart so that the two styles differ clearly. Tests: `forms_test.py`.
 - `looks.py`: skin of a made-up face: tone, redness, freckles, moles, brows, lips, stubble, moustache, beard. Tests: `looks_test.py`.
 - `pair.py` (runs inside Blender): one seed = one pair with the same camera, light and skin, and the exact place of every piece of skin in the "before" picture.
+- `make_pairs.py`: runs several Blenders at low priority for thousands of pairs, goes on after an interruption, ends when a file `STOP` is in the out dir.
 - `answer.py`: the 8 values the network has to give for a pair, and what the lens would draw from them: the best any training can reach. Tests: `answer_test.py`.
 - `model.py`: the network of `plan.js` in PyTorch, with `export()` in the order the shaders read; `Net` in `pwa/nose/net.js` takes such a list as `weights`.
   `parity.py` + `parity.mjs` check that both give the same answer (`sums.mjs` is the slow reference).

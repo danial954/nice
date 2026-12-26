@@ -1,8 +1,8 @@
 """Blender: training pairs for the nose lens, with the exact answer.
 
-blender -b --factory-startup -P pair.py -- <heads dir> <out dir> <first seed> <count> [samples] [threads]
+blender -b --factory-startup -P pair.py -- <heads dir> <out dir> <first seed> <count> [samples] [threads] [style]
 
-One seed = one pair: a head, a random "before" nose (forms.mixed), the operated nose of the same face (forms.operate),
+Without a style, each pair draws one of the two. One seed = one pair: a head, a random "before" nose (forms.mixed), the operated nose of the same face (forms.operate),
 and one camera, light and skin for both. Written per pair: <seed>_before.png, <seed>_after.png (the square around the
 nose, SIDE pixels) and <seed>.npz with, for every second pixel of the after picture, where that piece of skin is in the
 before picture (`at`, pixels), and whether it can be seen there (`seen`).
@@ -126,6 +126,7 @@ def cut(z):
 def main():
     heads, out, first, count, *more = sys.argv[sys.argv.index("--") + 1:]
     samples, threads = (int(v) for v in (more + ["32", "0"][len(more):])[:2])
+    styles = more[2:3] or ["natural", "fancy"]
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     files = sorted(pathlib.Path(heads).glob("*.npz"))
@@ -148,8 +149,8 @@ def main():
             z = np.load(file)
             P, F, lab = cut(z)
             who = "woman" if json.loads(str(z["who"])) == "woman" else "man"
-            after, base, have = {k: forms.operate(P, who, k)[0] for k in ("natural", "fancy")}, forms.ground(P), file
-        style = str(rng.choice(["natural", "fancy"]))
+            after, base, have = {k: forms.operate(P, who, k)[0] for k in styles}, forms.ground(P), file
+        style = str(rng.choice(styles))
         amounts = forms.mixed(rng)
         shapes = {"before": forms.change(P, base, **amounts), "after": after[style]}
         far = rng.uniform(28, 60)
@@ -209,8 +210,11 @@ def main():
                 long = float(np.linalg.norm(way))
                 first_hit = trees["before"].ray_cast(origin, Vector(way / long))
                 seen[j, i] = first_hit[3] is None or first_hit[3] > long - 0.08
-        np.savez_compressed(out / f"{seed}.npz", at=at, seen=seen, info=json.dumps(dict(
+        part = out / f"{seed}.part"  # renamed when complete: a pair with an .npz is a finished pair
+        with open(part, "wb") as f:
+            np.savez_compressed(f, at=at, seen=seen, info=json.dumps(dict(
             head=file.stem, who=who, style=style, beard=grown, amounts={k: round(float(v), 3) for k, v in amounts.items()}, yaw=float(yaw), pitch=float(pitch), far=float(far))))
+        part.replace(out / f"{seed}.npz")
         print("pair", seed, file.stem, style, round(time.time() - t0, 1), flush=True)
 
 

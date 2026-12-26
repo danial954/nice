@@ -1839,3 +1839,11 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   - Output of the network is enough: 32 pairs on 15 heads, rebuilt from the exact shift, light and a little paint: error on the nose 2.7 to 14.5 before, 1.1 to 2.7 after (of 255).
   - PyTorch and the page's sums agree (3e-7). L has 322 thousand weights, about 1.3 MB.
   - Open: heads are bald, without glasses, with simple eyes and computer skin; whether a network trained on them works on camera pictures is the main risk of step 3. No training has been done.
+
+### Dec 25 (evening): step 3 of the nose lens, pilot
+- The owner approved the operated forms (natural and fancy). The pilot uses fancy only: the bigger change shows sooner whether the way works.
+- Running on the laptop: 3000 fancy pairs (`make_pairs.py`, two Blenders, about 30 s a pair, about 25 hours), into `Nice-samples/nose_lens_pairs/fancy` (not in git).
+- Then a rented server: proposed limit 2 M Toman (RTX 4090 92,850 T/h on Dec 25, 3090 72,850; stock unknown, only seen in the owner's panel). 10-20 hours for 2-3 runs is an estimate.
+- Stop rule: after the first run (at most about 850 k Toman) look at unseen made-up faces and real test clips, the clips on the laptop only. Not good on real pictures: stop and tell the owner.
+- Preparing a pair takes 0.155 s on the laptop's processor: store the prepared answers before renting, so that the graphics card does not wait.
+- Server cost so far: 0 Toman.
