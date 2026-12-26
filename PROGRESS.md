@@ -1836,6 +1836,6 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
     `x_flat` misses by up to 0.6 cm and was taken out of the training heads (`heads_cm/not_used/`); broad noses still come in as "before" forms on the other heads.
   - Tried and dropped: filling the groove between tip and wings afterwards (`soften`): hardly any change of form, new lines beside the wings.
   - `looks.py`: varied skin, freckles, moles, brows, lips, stubble, moustache and beard.
-  - Output of the network is enough: 16 pairs, one per head, rebuilt from the exact shift, light and a little paint: error on the nose 3.2 to 15.0 before, 0.9 to 2.4 after (of 255).
+  - Output of the network is enough: 32 pairs on 15 heads, rebuilt from the exact shift, light and a little paint: error on the nose 2.7 to 14.5 before, 1.1 to 2.7 after (of 255).
   - PyTorch and the page's sums agree (3e-7). L has 322 thousand weights, about 1.3 MB.
   - Open: heads are bald, without glasses, with simple eyes and computer skin; whether a network trained on them works on camera pictures is the main risk of step 3. No training has been done.
