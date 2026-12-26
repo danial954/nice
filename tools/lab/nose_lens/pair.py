@@ -20,11 +20,11 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import forms  # noqa: E402
+import looks  # noqa: E402
 
 SIDE = 256
 SPAN = 12.6  # cm the square shows, as in square() of pwa/nose/plan.js (0.7 of forehead to chin)
 AT = np.array([0.0, 1.2, 2.6])  # middle of the square on the head
-SKINS = np.array([[.80, .56, .44], [.70, .45, .33], [.62, .37, .27], [.50, .29, .19], [.36, .20, .13], [.22, .12, .08]])
 
 
 def scene(samples, threads):
@@ -59,17 +59,29 @@ def material():
     mix = t.nodes.new("ShaderNodeHueSaturation")
     span = t.nodes.new("ShaderNodeMapRange")
     span.inputs["From Min"].default_value, span.inputs["From Max"].default_value = 0.3, 0.7
-    span.inputs["To Min"].default_value, span.inputs["To Max"].default_value = 0.86, 1.12
+    span.inputs["To Min"].default_value, span.inputs["To Max"].default_value = 0.91, 1.08
+    # hair of brows and beard: fine dark spots on the skin, closer together where the share (alpha of "c") is high
+    fine, ragged, cover = t.nodes.new("ShaderNodeTexNoise"), t.nodes.new("ShaderNodeMapRange"), t.nodes.new("ShaderNodeMath")
+    fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 260, 2
+    ragged.inputs["From Min"].default_value, ragged.inputs["From Max"].default_value = 0.35, 0.65
+    ragged.inputs["To Min"].default_value, ragged.inputs["To Max"].default_value = 0.55, 1.15
+    cover.operation, cover.use_clamp = "MULTIPLY", True
+    hair = t.nodes.new("ShaderNodeMix")
+    hair.data_type = "RGBA"
+    share, under, over = hair.inputs[0], *(i for i in hair.inputs if i.type == "RGBA")
+    mixed = next(o for o in hair.outputs if o.type == "RGBA")
     bump = t.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.25, 0.012
     for a, b_ in ((place.outputs[0], spots.inputs[0]), (place.outputs[0], pores.inputs[0]), (spots.outputs[0], span.inputs["Value"]),
-                  (span.outputs[0], mix.inputs["Value"]), (colour.outputs[0], mix.inputs["Color"]), (mix.outputs[0], b.inputs["Base Color"]),
+                  (span.outputs[0], mix.inputs["Value"]), (colour.outputs[0], mix.inputs["Color"]), (mix.outputs[0], under), (mixed, b.inputs["Base Color"]),
+                  (place.outputs[0], fine.inputs[0]), (fine.outputs[0], ragged.inputs["Value"]), (ragged.outputs[0], cover.inputs[0]),
+                  (colour.outputs["Alpha"], cover.inputs[1]), (cover.outputs[0], share),
                   (pores.outputs[0], bump.inputs["Height"]), (bump.outputs[0], b.inputs["Normal"])):
         t.links.new(a, b_)
     b.inputs["Subsurface Weight"].default_value = 0.2
     b.inputs["Subsurface Radius"].default_value = (1, .35, .2)
     b.inputs["Subsurface Scale"].default_value = 0.2
-    return m, b
+    return m, b, over
 
 
 def to_scene(P):
@@ -77,7 +89,7 @@ def to_scene(P):
     return np.column_stack([P[:, 0], -P[:, 2], P[:, 1]])
 
 
-def mesh(P, F, colours, places, m):
+def mesh(P, F, colours, share, places, m):
     me = bpy.data.meshes.new("h")
     me.vertices.add(len(P))
     me.vertices.foreach_set("co", P.astype(np.float32).ravel())
@@ -87,8 +99,7 @@ def mesh(P, F, colours, places, m):
     me.polygons.foreach_set("loop_start", np.arange(0, F.size, 3, dtype=np.int32))
     me.update(calc_edges=True)
     me.polygons.foreach_set("use_smooth", np.ones(len(F), bool))
-    one = np.ones((len(P), 1), np.float32)
-    for name, v in (("c", colours), ("p", places / 20 + 0.5)):
+    for name, v, one in (("c", colours, share[:, None]), ("p", places / 20 + 0.5, np.ones((len(P), 1)))):
         me.color_attributes.new(name, "FLOAT_COLOR", "POINT").data.foreach_set("color", np.hstack([v, one]).astype(np.float32).ravel())
     me.materials.append(m)
     o = bpy.data.objects.new("h", me)
@@ -119,7 +130,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     files = sorted(pathlib.Path(heads).glob("*.npz"))
     s, sky = scene(samples, threads)
-    m, bsdf = material()
+    m, bsdf, hair = material()
     cam = bpy.data.cameras.new("c")
     eye = bpy.data.objects.new("c", cam)
     s.collection.objects.link(eye)
@@ -148,8 +159,8 @@ def main():
         # camera on the axis -y of Blender, looking at the middle of the square
         eye.location = (middle[0], -middle[2] - far, middle[1])
         cam.angle = 2 * math.atan(SPAN / 2 / far)
-        skin = SKINS[rng.integers(len(SKINS))] * rng.uniform(0.9, 1.1, 3)
-        colours = np.vstack([skin, [.75, .73, .7], [.035, .02, .012], skin * 0.12, skin * [0.8, 0.42, 0.45]])[lab]
+        colours, share, tone, grown = looks.paint(shapes["after"], F, lab, who, rng)
+        hair.default_value = (*tone, 1)
         bsdf.inputs["Roughness"].default_value = rng.uniform(0.32, 0.6)
         sky.inputs[0].default_value = (*rng.uniform(0.75, 1, 3), 1)
         sky.inputs[1].default_value = rng.uniform(0.25, 0.9)
@@ -166,7 +177,7 @@ def main():
         world, trees = {}, {}
         for k, Q in shapes.items():
             world[k] = to_scene(Q @ R.T)
-            o = mesh(world[k], F, colours, shapes["after"], m)
+            o = mesh(world[k], F, colours, share, shapes["after"], m)
             s.render.filepath = str(out / f"{seed}_{k}.png")
             bpy.ops.render.render(write_still=True)
             trees[k] = BVHTree.FromPolygons(world[k].tolist(), F.tolist()) if k == "before" else BVHTree.FromObject(o, bpy.context.evaluated_depsgraph_get())
@@ -199,7 +210,7 @@ def main():
                 first_hit = trees["before"].ray_cast(origin, Vector(way / long))
                 seen[j, i] = first_hit[3] is None or first_hit[3] > long - 0.08
         np.savez_compressed(out / f"{seed}.npz", at=at, seen=seen, info=json.dumps(dict(
-            head=file.stem, who=who, style=style, amounts={k: round(float(v), 3) for k, v in amounts.items()}, yaw=float(yaw), pitch=float(pitch), far=float(far))))
+            head=file.stem, who=who, style=style, beard=grown, amounts={k: round(float(v), 3) for k, v in amounts.items()}, yaw=float(yaw), pitch=float(pitch), far=float(far))))
         print("pair", seed, file.stem, style, round(time.time() - t0, 1), flush=True)
 
 

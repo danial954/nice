@@ -1830,7 +1830,12 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
   - 240 of 385 Meshy credits went into 12 more heads (`gen_faces.py`) before the owner's word came to use Meshy only if really needed; no more since. Its "big" and
     "crooked" noses came out as cartoons and are not used: the forms made in `forms.py` look more natural.
   - What makes a nose look operated, measured: approved library noses are 1.3 cm wide at the tip and one width along the bridge (0.9 cm), ordinary ones 1.9 to 2.0 and
-    getting wider downwards. `operate()` brings any face there. Waits for the owner's judgement.
-  - Output of the network is enough: first pair rebuilt from the exact shift, light and a little paint: error on the nose 8.2 before, 1.5 after (of 255), nostrils included.
+    getting wider downwards. `operate()` brings any face with an ordinary nose there. Waits for the owner's judgement.
+  - 168 pictures of ten faces (18 forms, three views): with the library measures alone natural and fancy looked the same on all ten. Now natural is fuller and
+    straighter, fancy narrower with the tip 2 mm (men) or 2.5 mm (women) further out and a deeper curve; reached within 0.06 cm on 15 of 16 heads. The broad head
+    `x_flat` misses by up to 0.6 cm and was taken out of the training heads (`heads_cm/not_used/`); broad noses still come in as "before" forms on the other heads.
+  - Tried and dropped: filling the groove between tip and wings afterwards (`soften`): hardly any change of form, new lines beside the wings.
+  - `looks.py`: varied skin, freckles, moles, brows, lips, stubble, moustache and beard.
+  - Output of the network is enough: 16 pairs, one per head, rebuilt from the exact shift, light and a little paint: error on the nose 3.2 to 15.0 before, 0.9 to 2.4 after (of 255).
   - PyTorch and the page's sums agree (3e-7). L has 322 thousand weights, about 1.3 MB.
-  - Open: heads are bald and clean-shaven with computer skin; whether a network trained on them works on camera pictures is the main risk of step 3. No training has been done.
+  - Open: heads are bald, without glasses, with simple eyes and computer skin; whether a network trained on them works on camera pictures is the main risk of step 3. No training has been done.

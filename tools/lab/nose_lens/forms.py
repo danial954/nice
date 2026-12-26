@@ -152,15 +152,17 @@ def mixed(rng):
 # What makes a nose look operated, measured on the library noses the owner approved (widths in cm; `line`: the bridge
 # against the straight line from root to tip, at a quarter, half and three quarters of the way down from the root).
 # Ordinary noses measure 1.9 at the tip and get wider from bridge to tip; the approved ones have one narrow width.
+# Both styles start from these; natural is then a little fuller and straighter and fancy narrower, with the tip further out
+# (`forward`, cm) and a deeper curve, because on ten faces the library values alone gave two noses that looked the same.
 STYLES = {
-    ("man", "natural"): dict(alae=3.15, tip=1.4, above=0.95, bridge=0.96, line=(-0.03, -0.06, 0.02)),
-    ("man", "fancy"): dict(alae=2.9, tip=1.27, above=0.9, bridge=0.92, line=(-0.13, -0.2, -0.12)),
-    ("woman", "natural"): dict(alae=2.95, tip=1.36, above=0.95, bridge=0.96, line=(-0.1, -0.14, -0.08)),
-    ("woman", "fancy"): dict(alae=2.68, tip=1.25, above=0.9, bridge=0.92, line=(-0.2, -0.26, -0.17)),
+    ("man", "natural"): dict(alae=3.2, tip=1.47, above=1.02, bridge=1.03, forward=0.0, line=(-0.02, -0.04, 0.0)),
+    ("man", "fancy"): dict(alae=2.82, tip=1.18, above=0.86, bridge=0.87, forward=0.18, line=(-0.17, -0.28, -0.19)),
+    ("woman", "natural"): dict(alae=3.0, tip=1.42, above=1.0, bridge=1.02, forward=0.0, line=(-0.07, -0.1, -0.05)),
+    ("woman", "fancy"): dict(alae=2.6, tip=1.14, above=0.83, bridge=0.85, forward=0.25, line=(-0.25, -0.4, -0.28)),
 }
 
 
-LEAST = dict(alae=-0.4, tip=-0.45, above=-0.4, bridge=-0.4)  # the most a part is narrowed
+LEAST = dict(alae=-0.45, tip=-0.55, above=-0.5, bridge=-0.5)  # the most a part is narrowed
 
 
 def width(P, y, below):
@@ -180,25 +182,29 @@ def measure(P):
 
 
 def operate(P, who, style, rounds=7):
-    """Gives a face the operated nose of STYLES. Returns the points and the measures reached."""
+    """Gives a face the operated nose of STYLES. Returns the points and the measures reached.
+
+    For heads with an ordinary or refined nose (15 of the 16 heads come within 0.06 cm). A very broad, low nose is not
+    brought all the way, and its measures disturb each other: training pairs start from the head, not from a changed nose."""
     want = STYLES[who, style]
     P = np.asarray(P, float)
     part = (np.abs(P[:, 0]) < 4.8) & (np.abs(P[:, 1] - 2) < 5) & (P[:, 2] > -3)
     start = P[part]
     base, amounts = ground(start), dict.fromkeys(("alae", "tip", "above", "bridge"), 0.0)
+    ahead = want["forward"]  # cm the tip stands further out
     for i in range(rounds):
-        got = measure(change(start, base, **amounts))
+        got = measure(change(start, base, forward=ahead, **amounts))
         if i == rounds // 2 and got["alae"] > 1.03 * want["alae"]:
             # very broad wings cannot come in all the way: then the tip stays in proportion to them
             want = {**want, "tip": want["tip"] * (got["alae"] / want["alae"]) ** 1.2}
         for k in amounts:
             amounts[k] = float(np.clip(amounts[k] + 0.9 * (want[k] / got[k] - 1), LEAST[k], 0.3))
-    Q = change(start, base, **amounts)
+    Q = change(start, base, forward=ahead, **amounts)
     # the line of the bridge, exact at every height; the tip itself keeps its place
     ridge = ground(Q)[1]
     high = (STEPS > 3.2) & (STEPS < 5)
     root = STEPS[high][np.argmin(ridge[high])]
-    top, tip = np.interp(root, STEPS, ridge), P[np.argmin((P[:, 0]) ** 2 + (P[:, 1]) ** 2 + (P[:, 2] - 4) ** 2), 2]
+    top, tip = np.interp(root, STEPS, ridge), P[np.argmin((P[:, 0]) ** 2 + (P[:, 1]) ** 2 + (P[:, 2] - 4) ** 2), 2] + ahead
     down = np.array([0, 0.25, 0.5, 0.75, 0.93]) * root
     line = np.interp(STEPS, down[0] + np.sort(root - down), (tip + (top - tip) * np.sort(1 - down / root)))
     off = np.interp(1 - STEPS / root, [0, 0.25, 0.5, 0.75, 0.9], [0, *want["line"], 0])

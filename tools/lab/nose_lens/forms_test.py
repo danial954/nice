@@ -66,6 +66,17 @@ class Forms(unittest.TestCase):
             far = np.abs(self.P[:, 0]) > 4.5
             self.assertLess(np.abs(Q - self.P)[far].max(), 0.01)
 
+    def test_the_two_styles_are_clearly_different(self):
+        x, y, _ = self.P.T
+        for who in ("man", "woman"):
+            (a, plain), (b, fancy) = (F.operate(self.P, who, s) for s in ("natural", "fancy"))
+            self.assertGreater(plain["tip"] - fancy["tip"], 0.2, who)
+            # the test face starts narrower than a man's natural nose, and wings are widened only so far
+            self.assertGreater(plain["alae"] - fancy["alae"], 0.3 if who == "woman" else 0.1, who)
+            tip = np.hypot(x, y) < 0.3
+            self.assertGreater((b - a)[tip, 2].mean(), 0.1, who)  # fancy: the tip further out, the bridge further in
+            self.assertLess(np.interp(2, F.STEPS, F.ground(b)[1]) - np.interp(2, F.STEPS, F.ground(a)[1]), 0, who)
+
     def test_operating_a_bent_nose_comes_back_near_the_same_nose(self):
         # the form after the operation is the aim: it depends little on how the nose was before
         a = F.operate(self.P, "man", "fancy")[1]
