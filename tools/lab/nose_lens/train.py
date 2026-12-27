@@ -1,11 +1,12 @@
-"""Trains the nose network on pairs of pair.py. Meant for a rented graphics card, never for the laptop.
+"""Trains the nose network on pairs packed by pack.py. Meant for a rented graphics card, never for the laptop.
 
-python train.py <pairs dir> <out dir> [--size L] [--steps 60000] [--batch 32]
-python train.py <pairs dir> <out dir> --try       a few steps on the processor, to see that everything fits together
+python train.py <packed dir> <out dir> [--size L] [--steps 60000] [--batch 32] [--hours 8]
+python train.py <packed dir> <out dir> --try       a few steps on the processor, to see that everything fits together
 
-The loss compares the picture the lens would draw with the true "after" picture, and early on also the shift and light
-with the exact ones, because a shift is hard to find from pictures alone. One pair in twenty is kept back for judging, by
-head: a face used for judging is never used for training."""
+All pairs lie in the memory of the graphics card (about 2 GB for 3000), so nothing waits for the processor. Run it again
+with the same out dir to go on after an interruption. The loss compares the picture the lens would draw with the true
+"after" picture, and early on also the shift and light with the exact ones, because a shift is hard to find from pictures
+alone. Two heads are kept back for judging: a face used for judging is never used for training."""
 import argparse
 import json
 import pathlib
@@ -15,56 +16,54 @@ import cv2
 import numpy as np
 import torch
 from torch.nn import functional as F
-from torch.utils.data import DataLoader, Dataset
 
-import answer as A
 from model import SIZES, NoseNet, export, show
 
 JUDGES = ("m_slim", "w_long")  # heads kept back
 
 
-class Pairs(Dataset):
-    def __init__(self, folder, side, judge):
-        self.side, self.judge, self.files = side, judge, []
-        for f in sorted(pathlib.Path(folder).glob("*.npz")):
-            head = json.loads(str(np.load(f)["info"]))["head"]
-            if (head in JUDGES) == judge:
-                self.files.append(f)
+class Pairs:
+    def __init__(self, folder, side, judge, where, most=None):
+        folder = pathlib.Path(folder)
+        at = [i for i, h in enumerate(json.loads((folder / "heads.json").read_text())) if (h in JUDGES) == judge][:most]
+        self.side = side
+        self.before, self.after, self.want = (torch.from_numpy(np.load(folder / f"{k}.npy", mmap_mode="r")[at]).to(where) for k in ("before", "after", "want"))
 
     def __len__(self):
-        return len(self.files)
+        return len(self.want)
 
-    def __getitem__(self, i):
-        f = self.files[i]
-        z = np.load(f)
-        read = lambda k: cv2.imread(str(f.with_name(f"{f.stem}_{k}.png")))[:, :, ::-1].astype(np.float32) / 255
-        a, b = read("before"), read("after")
-        n = a.shape[0]
-        t = A.targets(a, b, z["at"].astype(np.float32), z["seen"])
-        want = np.dstack([t["shift"] / (n / 2), t["light"] / np.log(2), t["share"] * 0, t["paint"], t["share"]]).astype(np.float32)
-        if not self.judge:
-            a, b, want = vary(a, b, want, np.random.default_rng())
-        size = lambda v, s: v if v.shape[0] == s else cv2.resize(v, (s, s), interpolation=cv2.INTER_AREA)
-        chw = lambda v: torch.from_numpy(np.ascontiguousarray(v.transpose(2, 0, 1)))
-        return chw(size(a, self.side)), chw(size(b, self.side)), chw(size(want, self.side // 2))
+    def take(self, at, change=False):
+        a, b, want = self.before[at].float() / 255, self.after[at].float() / 255, self.want[at].float()
+        if change:
+            a, b, want = vary(a, b, want)
+        size = lambda v, s: v if v.shape[-1] == s else F.interpolate(v, size=(s, s), mode="area")
+        return size(a, self.side), size(b, self.side), size(want, self.side // 2)
 
 
-def vary(a, b, want, rng):
-    """The same change to both pictures: mirrored, other colours and brightness; noise and blur of a camera. The mirrored
-    answer moves the other way."""
-    if rng.random() < 0.5:
-        a, b, want = a[:, ::-1], b[:, ::-1], want[:, ::-1].copy()
-        want[..., 0] *= -1
-    gain, power = rng.uniform(0.8, 1.2, 3) * rng.uniform(0.75, 1.2), rng.uniform(0.8, 1.25)
-    tone = lambda v: np.clip(np.power(np.clip(v, 0, 1), power) * gain, 0, 1).astype(np.float32)
-    a, b, want = tone(a), tone(b), want.copy()
-    want[..., 2] *= power
-    want[..., 4:7] = tone(want[..., 4:7])
-    if rng.random() < 0.5:
-        s = rng.uniform(0.3, 1.1)
-        a, b = cv2.GaussianBlur(a, (0, 0), s), cv2.GaussianBlur(b, (0, 0), s)
-    a = np.clip(a + rng.normal(0, rng.uniform(0, 0.02), a.shape), 0, 1).astype(np.float32)
-    return a, b, want
+def vary(a, b, want):
+    """The same change to both pictures of a pair, another one for every pair: mirrored, other colours and brightness; noise
+    and blur of a camera (the noise only on the picture the network sees). The mirrored answer moves the other way."""
+    n = len(a)
+    draw = lambda lo, hi, c=1: torch.rand(n, c, 1, 1, device=a.device) * (hi - lo) + lo
+    flip = draw(0, 1) < 0.5
+    turn = lambda v: torch.where(flip, v.flip(-1), v)
+    a, b, want = turn(a), turn(b), turn(want)
+    gain, power = draw(0.8, 1.2, 3) * draw(0.75, 1.2), draw(0.8, 1.25)
+    tone = lambda v: (v.clamp(1e-6, 1) ** power * gain).clamp(0, 1)
+    side = torch.where(flip, -1.0, 1.0)
+    want = torch.cat([want[:, :1] * side, want[:, 1:2], want[:, 2:3] * power, want[:, 3:4], tone(want[:, 4:7]), want[:, 7:]], 1)
+    s = torch.where(draw(0, 1) < 0.5, draw(0.3, 1.1), torch.full_like(gain[:, :1], 0.05))
+    a, b = blur(tone(a), s), blur(tone(b), s)
+    return (a + torch.randn_like(a) * draw(0, 0.02)).clamp(0, 1), b, want
+
+
+def blur(v, s, reach=3):
+    """Gauss blur with a width (pixels) of its own for every picture."""
+    n, c, h, w = v.shape
+    k = torch.exp(-torch.arange(-reach, reach + 1, device=v.device).float() ** 2 / (2 * s.view(n, 1) ** 2))
+    k = (k / k.sum(1, keepdim=True)).repeat_interleave(c, 0)
+    v = F.pad(v, (reach,) * 4, mode="replicate").reshape(1, n * c, h + 2 * reach, w + 2 * reach)
+    return F.conv2d(F.conv2d(v, k[:, None, None], groups=n * c), k[:, None, :, None], groups=n * c).view(n, c, h, w)
 
 
 def loss(before, after, want, got, exact):
@@ -81,17 +80,25 @@ def loss(before, after, want, got, exact):
 
 
 @torch.no_grad()
-def judge(net, loader, where):
+def judge(net, held, batch):
     """Mean error on the nose, out of 255: of the untouched picture, of the network."""
     net.eval()
-    left, done, n = 0.0, 0.0, 0
-    for a, b, want in loader:
-        a, b, want = a.to(where), b.to(where), want.to(where)
+    left, done = 0.0, 0.0
+    for at in torch.arange(len(held), device=held.want.device).split(batch):
+        a, b, want = held.take(at)
         on = F.interpolate((want[:, :2].norm(dim=1, keepdim=True) > 0.004).float(), size=a.shape[2:])
         err = lambda v: float((((v - b).abs().mean(1, keepdim=True) * on).sum((1, 2, 3)) / on.sum((1, 2, 3)).clamp(min=1)).sum()) * 255
-        left, done, n = left + err(a), done + err(show(a, net(a)).clamp(0, 1)), n + len(a)
+        left, done = left + err(a), done + err(show(a, net(a)).clamp(0, 1))
     net.train()
-    return left / max(n, 1), done / max(n, 1)
+    return left / len(held), done / len(held)
+
+
+@torch.no_grad()
+def sheet(net, held, path, count=12):
+    """Kept-back faces: before, what the lens would show, the true operated nose."""
+    a, b, _ = held.take(torch.linspace(0, len(held) - 1, min(count, len(held)), device=held.want.device).long())
+    v = torch.cat([a, show(a, net(a)).clamp(0, 1), b], 2).permute(0, 2, 3, 1).cpu().numpy()
+    cv2.imwrite(str(path), (np.hstack(list(v))[:, :, ::-1] * 255).astype(np.uint8))
 
 
 def main():
@@ -101,54 +108,68 @@ def main():
     p.add_argument("--size", default="L", choices=SIZES)
     p.add_argument("--steps", type=int, default=60000)
     p.add_argument("--batch", type=int, default=32)
-    p.add_argument("--workers", type=int, default=12)
+    p.add_argument("--hours", type=float, default=8, help="stops by itself after this time: the server costs money by the hour")
     p.add_argument("--try", dest="small", action="store_true")
     o = p.parse_args()
     if o.small:
-        o.steps, o.batch, o.workers, where = 3, 2, 0, "cpu"
+        o.steps, o.batch, where = 3, 2, "cpu"
     elif torch.cuda.is_available():
         where = "cuda"
+        torch.backends.cudnn.benchmark = True
     else:
         raise SystemExit("no graphics card: train on the server, or use --try")
     out = pathlib.Path(o.out)
     out.mkdir(parents=True, exist_ok=True)
     net = NoseNet(o.size).to(where)
-    train, held = Pairs(o.pairs, net.side, False), Pairs(o.pairs, net.side, True)
+    few = 4 if o.small else None
+    train, held = Pairs(o.pairs, net.side, False, where, few), Pairs(o.pairs, net.side, True, where, few)
     print(len(train), "pairs,", len(held), "kept back,", sum(q.numel() for q in net.parameters()), "weights", flush=True)
-    load = DataLoader(train, o.batch, shuffle=True, num_workers=o.workers, drop_last=len(train) >= o.batch, persistent_workers=o.workers > 0)
-    test = DataLoader(held, o.batch, num_workers=o.workers)
     best = torch.optim.AdamW(net.parameters(), 2e-3, weight_decay=1e-4)
     rate = torch.optim.lr_scheduler.OneCycleLR(best, 2e-3, total_steps=max(o.steps, 4), pct_start=0.1)
-    kept = {k: v.detach().clone() for k, v in net.state_dict().items()}  # slow average: steadier than the last step
-    step, start, least = 0, time.time(), 1e9
+    slow = NoseNet(o.size).to(where)  # slow average of the weights: steadier than the last step
+    slow.load_state_dict(net.state_dict())
+    step, least, start, save = 0, 1e9, time.time(), out / "last.pt"
+    if save.exists():
+        z = torch.load(save, map_location=where)
+        if z["steps"] != o.steps or z["size"] != o.size:
+            raise SystemExit("the out dir holds another run: same --size and --steps, or a new dir")
+        for m, k in ((net, "net"), (slow, "slow"), (best, "best"), (rate, "rate")):
+            m.load_state_dict(z[k])
+        step, least = z["step"], z["least"]
+        print("goes on from step", step, flush=True)
+    first = step
     while step < o.steps:
-        for a, b, want in load:
-            a, b, want = a.to(where), b.to(where), want.to(where)
-            with torch.autocast(where, torch.bfloat16, enabled=where == "cuda"):
-                got = net(a)
-            value, picture = loss(a, b, want, got.float(), max(0.1, 1 - 2 * step / o.steps))
-            best.zero_grad(set_to_none=True)
-            value.backward()
-            torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-            best.step()
-            rate.step()
-            keep = min(0.999, (step + 1) / (step + 10))
-            for k, v in net.state_dict().items():
-                kept[k].lerp_(v, 1 - keep)
-            step += 1
-            if step % 200 == 0 or o.small:
-                print(f"{step} loss {value.item():.4f} picture {picture.item():.4f} {time.time() - start:.0f} s", flush=True)
-            if (step % 2000 == 0 or step >= o.steps) and len(held):
-                slow = NoseNet(o.size).to(where)
-                slow.load_state_dict(kept)
-                left, done = judge(slow, test, where)
-                print(f"{step} kept-back faces: error {left:.2f} untouched, {done:.2f} network", flush=True)
-                if done < least:
-                    least = done
-                    torch.save(kept, out / "best.pt")
-                    export(slow).tofile(out / "best.bin")
-            if step >= o.steps:
-                break
+        at = torch.randint(len(train), (o.batch,), device=where)
+        a, b, want = train.take(at, True)
+        with torch.autocast(where, torch.bfloat16, enabled=where == "cuda"):
+            got = net(a)
+        value, picture = loss(a, b, want, got.float(), max(0.1, 1 - 2 * step / o.steps))
+        best.zero_grad(set_to_none=True)
+        value.backward()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        best.step()
+        rate.step()
+        keep = min(0.999, (step + 1) / (step + 10))
+        with torch.no_grad():
+            torch._foreach_lerp_(list(slow.parameters()), list(net.parameters()), 1 - keep)
+        step += 1
+        hours = (time.time() - start) / 3600
+        if step % 200 == 0 or o.small:
+            print(f"{step} loss {value.item():.4f} picture {picture.item():.4f}, {hours * 60:.1f} min, whole run {hours / (step - first) * (o.steps - first):.2f} h", flush=True)
+        end = step >= o.steps or hours > o.hours
+        if step % 2000 == 0 or end:
+            left, done = judge(slow, held, o.batch)
+            print(f"{step} kept-back faces: error {left:.2f} untouched, {done:.2f} network", flush=True)
+            sheet(slow, held, out / "held.png")
+            if done < least:
+                least = done
+                torch.save(slow.state_dict(), out / "best.pt")
+                export(slow).tofile(out / "best.bin")
+            part = save.with_suffix(".part")
+            torch.save(dict(net=net.state_dict(), slow=slow.state_dict(), best=best.state_dict(), rate=rate.state_dict(), step=step, steps=o.steps, size=o.size, least=least), part)
+            part.replace(save)
+        if end:
+            break
 
 
 if __name__ == "__main__":

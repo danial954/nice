@@ -482,4 +482,5 @@ A page of its own that answers one question: how large a network can a phone run
 - `answer.py`: the 8 values the network has to give for a pair, and what the lens would draw from them: the best any training can reach. Tests: `answer_test.py`.
 - `model.py`: the network of `plan.js` in PyTorch, with `export()` in the order the shaders read; `Net` in `pwa/nose/net.js` takes such a list as `weights`.
   `parity.py` + `parity.mjs` check that both give the same answer (`sums.mjs` is the slow reference).
-- `train.py`: training, only on a rented graphics card (`--try` = three steps on the processor). Two heads are kept back for judging.
+- `pack.py`: works out the exact answer of every pair once and packs all pairs in a few files (30 s on 16 cores, minutes on the laptop).
+- `train.py`: training on the packed pairs, only on a rented graphics card (`--try` = three steps on the processor). All pairs lie on the card, changes (mirror, colour, blur, noise) are made there; `--hours` stops it by itself; run again to go on after an interruption. Two heads are kept back for judging; `held.png` shows them.

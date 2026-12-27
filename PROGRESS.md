@@ -1847,3 +1847,9 @@ form on made-up faces, (3) pilot with 2-3 thousand pairs, (4) full training. Eac
 - Stop rule: after the first run (at most about 850 k Toman) look at unseen made-up faces and real test clips, the clips on the laptop only. Not good on real pictures: stop and tell the owner.
 - Preparing a pair takes 0.155 s on the laptop's processor: store the prepared answers before renting, so that the graphics card does not wait.
 - Server cost so far: 0 Toman.
+
+### Dec 26: the pairs are ready, training prepared
+- 3000 fancy pairs done in 22 hours, none missing or broken, 200 for each of 15 heads, 769 MB. Looked at 7 of every head (105): no broken picture.
+- `pack.py` and a new `train.py`: the processor's work is done once before training. Tested on the laptop in three steps without a graphics card; speed on the card and whether the network learns are not measured.
+- First on the server: a few minutes on a handful of pairs, to see that the error falls, before the long run.
+- Next: the owner's yes for the server (limit 2 M Toman) and a card in stock. Server cost so far: 0 Toman.
