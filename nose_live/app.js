@@ -1,0 +1,110 @@
+// Page of the nose lens: camera and controls. The work happens in worker.js.
+import { FIRST, WEIGHTS } from './look.js';
+import T from './strings.js';
+
+const $ = (id) => document.getElementById(id), query = new URLSearchParams(location.search), lips = new URL('../lips/', import.meta.url).href;
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
+document.title = T.title;
+const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const video = $('camera');
+let worker, under = 0, room = 1, fresh = false, running = false, told = 0, missing = 0;
+
+/** The lens has usually stored these files already. */
+async function file(path) {
+  const url = new URL(path, lips).href, r = await caches.match(url).catch(() => null) || await fetch(url);
+  if (!r.ok) throw new Error(`${path} ${r.status}`);
+  return r.blob();
+}
+
+let direct = 'VideoFrame' in window; // see grab() in ../lips/app.js
+async function grab() {
+  if (direct) {
+    const f = new VideoFrame(video, { timestamp: Math.round(performance.now() * 1000) });
+    if (f.displayWidth === video.videoWidth && f.displayHeight === video.videoHeight && !f.rotation && !f.flip) return f;
+    f.close();
+    direct = false;
+  }
+  return createImageBitmap(video);
+}
+async function work() {
+  if (!video.videoWidth) return;
+  under++; fresh = false;
+  try {
+    const frame = await grab();
+    worker.postMessage({ type: 'frame', frame, width: video.videoWidth, height: video.videoHeight, now: performance.now(), camera: 30 }, [frame]);
+  } catch { under = Math.max(0, under - 1); }
+}
+function loop() {
+  if (!running) return;
+  video.requestVideoFrameCallback(loop);
+  fresh = true;
+  if (under < room) work();
+}
+
+function fail(text) { running = false; $('live').hidden = true; $('hint').hidden = true; $('intro').hidden = false; $('problem').textContent = text; $('problem').hidden = false; }
+
+const strength = $('strength');
+const showValue = () => { $('value').textContent = T.percent(fa(strength.value)); strength.setAttribute('aria-valuetext', $('value').textContent); };
+strength.addEventListener('input', () => { showValue(); worker?.postMessage({ type: 'set', strength: strength.value / 100 }); });
+showValue();
+const compare = (on) => worker?.postMessage({ type: 'set', compare: on });
+$('before').addEventListener('pointerdown', (e) => { $('before').setPointerCapture(e.pointerId); compare(true); });
+for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('before').addEventListener(end, () => compare(false));
+$('before').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true); });
+$('before').addEventListener('keyup', () => compare(false));
+$('before').addEventListener('contextmenu', (e) => e.preventDefault());
+for (const size of Object.keys(WEIGHTS)) {
+  const b = document.createElement('button');
+  b.textContent = T.nets[size]; b.dataset.size = size;
+  b.addEventListener('click', () => { for (const x of $('nets').children) x.disabled = true; worker.postMessage({ type: 'size', size }); });
+  $('nets').append(b);
+}
+const pressed = (size) => { for (const b of $('nets').children) { b.disabled = false; b.setAttribute('aria-pressed', b.dataset.size === size); } };
+
+function done(data) {
+  room = data.room; under = Math.max(0, under - 1);
+  if (fresh && running && under < room) work();
+  window.lensStats = data;
+  missing = data.face ? 0 : missing + 1;
+  $('hint').hidden = missing < 10;
+  if (performance.now() - told > 700) { told = performance.now(); $('stats').textContent = T.stats(fa(Math.round(data.fps)), fa(Math.round(data.lag))); }
+}
+
+$('start').addEventListener('click', async () => {
+  const b = $('start'), view = $('view');
+  b.disabled = true; b.textContent = T.loading; $('problem').hidden = true;
+  try {
+    if (!('transferControlToOffscreen' in view) || !('requestVideoFrameCallback' in video) || !new OffscreenCanvas(1, 1).getContext('webgl2')) { fail(T.unable); return; }
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } });
+    await video.play();
+    navigator.wakeLock?.request('screen').catch(() => {});
+    const [wasm, model] = await Promise.all([file('vendor/vision_wasm_module_internal.wasm'), file('../assets/face_landmarker.task')]);
+    let plan;
+    try { plan = query.get('plan') || localStorage.getItem('nice-lips-plan-1') || undefined; } catch { /* private mode */ }
+    worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
+    const off = view.transferControlToOffscreen(), size = query.get('size') in WEIGHTS ? query.get('size') : FIRST;
+    await new Promise((ok, bad) => {
+      worker.onerror = (e) => bad(new Error(e.message || 'worker'));
+      worker.onmessage = ({ data }) => (data.type === 'ready' ? ok() : data.type === 'error' && bad(new Error(data.message)));
+      worker.postMessage({ type: 'init', canvas: off, base: lips, parts: { wasm: new Blob([wasm], { type: 'application/wasm' }), model, plan }, size, origin: performance.timeOrigin }, [off]);
+    });
+    pressed(size);
+    worker.onerror = (e) => fail(`${T.failed} ${e.message}`);
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'done') done(data);
+      if (data.type === 'size') pressed(data.size);
+      if (data.type === 'error') { console.error(data.message); under = 0; if (data.fatal) fail(`${T.failed} ${data.message}`); }
+    };
+    $('hint').textContent = T.noFace;
+    $('intro').hidden = true; $('live').hidden = false;
+    running = true;
+    loop();
+  } catch (e) {
+    console.error(e);
+    fail(e?.name === 'NotAllowedError' ? T.camera : `${T.failed} ${e?.message || e}`);
+    b.textContent = T.start;
+    if (!worker) b.disabled = false;
+  }
+});
+document.addEventListener('visibilitychange', () => { worker?.postMessage({ type: 'hidden' }); });
+window.lensSet = (s) => worker.postMessage({ type: 'set', ...s }); // for tools/lab/lip_lens/run_page.mjs

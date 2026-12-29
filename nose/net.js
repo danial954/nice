@@ -98,20 +98,32 @@ void main() {
   vec2 p = vec2(HERE);
   ${quad ? FOUR.map((k) => `o${k} = colour(p * 2. + vec2(${k & 1}, ${k >> 1}), float(2 * uSide));`).join('\n  ') : 'o = colour(p, float(uSide));'}
 }`;
-// what a trained network would do with its answer: move the pixels, change the light, paint a little
+// The shift is used on a coarse grid, as in training (calm() of tools/lab/nose_lens/model.py): a jagged one tore the nostrils.
+const CALM = 4;
+const CALM_FS = `${head(false)}void main() {
+  ivec2 p = HERE * ${CALM};
+  highp vec4 s = vec4(0);
+  for (int y = 0; y < ${CALM}; y++) for (int x = 0; x < ${CALM}; x++) s += texelFetch(uA, p + ivec2(x, y), 0);
+  o = s / ${CALM * CALM}.;
+}`;
+// What the network does with the picture (show() of model.py): skin moved, then a colour difference added. Its rim runs out, so that the square never shows.
 const SHOW_VS = `#version 300 es
-uniform vec4 uRect; out vec2 vAt;
-void main() { vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1); vAt = c; gl_Position = vec4(mix(uRect.xy, uRect.zw, c), 0., 1.); }`;
+uniform vec4 uRect, uAt; uniform vec2 uRight, uSize; uniform int uInset; uniform float uMirror; out vec2 vAt;
+void main() {
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), d = c * 2. - 1., p = (uAt.xy + (uRight * d.x + vec2(-uRight.y, uRight.x) * d.y) * uAt.z) / uSize;
+  vAt = c;
+  gl_Position = vec4(uInset == 1 ? mix(uRect.xy, uRect.zw, c) : vec2((p.x * 2. - 1.) * uMirror, 1. - p.y * 2.), 0., 1.);
+}`;
 const SHOW_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength;
-vec4 net(float tile) { return texture(uNet, vec2((clamp(vAt.x * uSide, .5, uSide - .5) + tile * uSide) / (2. * uSide), vAt.y)); }
+uniform sampler2D uA, uNet, uCalm; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength;
 void main() {
-  vec4 a = net(0.) * uStrength, b = net(1.) * uStrength;
-  vec2 c = (vAt * 2. - 1. + a.xy) * uAt.z;
-  vec3 s = texture(uA, (uAt.xy + uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) / uSize).rgb;
-  o = vec4(mix(s * exp2(a.z), b.rgb, clamp(b.a, 0., 1.)), 1.);
+  vec2 e = min(vAt, 1. - vAt);
+  float k = uStrength * smoothstep(0., .06, min(e.x, e.y));
+  vec2 c = vAt * 2. - 1. + texture(uCalm, vAt).xy * k;
+  vec3 more = texture(uNet, vec2((clamp(vAt.x * uSide, .5, uSide - .5) + uSide) / (2. * uSide), vAt.y)).rgb;
+  o = vec4(clamp(texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb + more * k, 0., 1.), 1.);
 }`;
 
 const programs = new WeakMap(); // per context: networks of different sizes share them
@@ -130,7 +142,7 @@ function program(gl, vs, fs) {
   for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const { name } = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, name); if (l) at[name] = l; }
   if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, block, 0);
   gl.useProgram(p);
-  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
+  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
   const made = { p, at };
   mine.set(fs, made);
   return made;
@@ -146,12 +158,22 @@ export function stepWeights(step, shapes, next) {
   const inputs = shapes[step.a].channels, per = step.op === 'pw' ? inputs + 1 : 10, scale = step.op === 'pw' ? 2 / Math.sqrt(inputs) : 0.6;
   return { per, values: new Float32Array(shapes[step.out].channels / 4 * per * 4).map(() => next() * scale) };
 }
+/** Trained weights (one list, written by export() of tools/lab/nose_lens/model.py), step after step in the same order. */
+export function trainedWeights(all) {
+  let at = 0;
+  return (step, shapes) => {
+    const per = step.op === 'pw' ? shapes[step.a].channels + 1 : 10, from = at;
+    at += shapes[step.out].channels * per;
+    if (at > all.length) throw new Error('weights of another size');
+    return { per, values: all.subarray(from, at) };
+  };
+}
 
 export class Net {
-  /** spread: over how many pictures one run is spread. */
-  constructor(gl, size, { way = 'quad', spread = 1, seed = 1 } = {}) {
+  /** spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
+  constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null } = {}) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('half float');
-    const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
+    const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), take = weights ? trainedWeights(weights) : (s, shapes) => stepWeights(s, shapes, next), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
     Object.assign(this, { gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
     this.slots = slots.map(({ side, channels }) => (quad ? this.target(side * channels / 8, side / 2, 4) : this.target(side * channels / 4, side)));
     const chunks = [];
@@ -159,7 +181,7 @@ export class Net {
     this.steps = plan.steps.map((s) => {
       const from = plan.shapes[s.a], to = plan.shapes[s.out], tiles = to.channels / 4, step = { ...s, side: quad ? to.side / 2 : to.side, tiles, draws: [] };
       if (s.op === 'up') { step.program = program(gl, VS, quad ? UP_QUAD_FS : UP_FS); step.draws.push({ first: 0, count: tiles }); return step; }
-      const { per, values } = stepWeights(s, plan.shapes, next), group = way === 'loop' ? Math.min(tiles, Math.floor(WINDOW / per)) : 1;
+      const { per, values } = take(s, plan.shapes), group = way === 'loop' ? Math.min(tiles, Math.floor(WINDOW / per)) : 1;
       step.program = program(gl, VS, s.op === 'pw' ? pwFS(way, from.channels / 4, group, s.b !== null, s.last) : quad ? dwQuadFS(s.stride) : dwFS(way, group));
       step.bytes = group * per * VEC4;
       for (let first = 0; first < tiles; first += group) {
@@ -181,6 +203,8 @@ export class Net {
     const last = plan.shapes.at(-1);
     this.answer = this.target(last.side * last.channels / 4, last.side); // a run that is under way never shows
     this.join = quad ? program(gl, VS, JOIN_FS) : null;
+    this.calm = program(gl, VS, CALM_FS);
+    this.shift = this.target(last.side / CALM, last.side / CALM);
   }
 
   target(w, h, layers = 1) {
@@ -255,6 +279,9 @@ export class Net {
     this.rest();
   }
 
+  /** Begins a run again; until it is finished there is no answer. */
+  restart() { this.part = 0; this.ready = false; }
+
   finish() {
     const gl = this.gl, last = this.slots[this.where[this.plan.shapes.length - 1]];
     if (this.quad) {
@@ -268,20 +295,29 @@ export class Net {
       gl.blitFramebuffer(0, 0, last.w, last.h, 0, 0, last.w, last.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    this.into(this.shift);
+    this.tiles(this.calm, this.shift.w, 1);
+    this.bind(0, this.answer.tex[0]);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+    this.ready = true;
   }
 
-  /** Draws the square with the network's answer applied into `rect` (clip space) of the canvas. strength 0: the picture as it is, for the same work. */
-  draw(picture, sq, W, H, canvas, rect, strength = 0) {
+  /** Draws the square with the network's answer applied where it belongs, or into `rect` (clip space). strength 0: the picture as it is, for the same work. */
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0 } = {}) {
     const gl = this.gl, { p, at } = this.show;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.bindVertexArray(this.vao);
     gl.useProgram(p);
     this.bind(0, picture);
-    this.bind(1, this.answer.tex[0]);
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    [this.shift, this.answer].forEach((t, i) => {
+      this.bind(2 - i, t.tex[0]);
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    });
     this.place(at, sq, W, H);
-    gl.uniform4fv(at.uRect, rect);
+    gl.uniform1i(at.uInset, rect ? 1 : 0);
+    gl.uniform1f(at.uMirror, mirror ? -1 : 1);
+    if (rect) gl.uniform4fv(at.uRect, rect);
     gl.uniform1f(at.uSide, this.size.side / 2);
     gl.uniform1f(at.uStrength, strength);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -307,7 +343,7 @@ export class Net {
 
   close() {
     const gl = this.gl;
-    for (const s of [...this.slots, this.answer]) { s.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(s.fbo); }
+    for (const s of [...this.slots, this.answer, this.shift]) { s.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(s.fbo); }
     gl.deleteBuffer(this.weights);
     gl.deleteVertexArray(this.vao);
   }

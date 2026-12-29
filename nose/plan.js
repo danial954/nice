@@ -8,7 +8,7 @@ export const SIZES = [
   { name: 'L', side: 256, width: 32, blocks: 2 },
   { name: 'XL', side: 256, width: 48, blocks: 2 },
 ];
-export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 colours each; output: shift x y, light, share, paint r g b, share
+export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 colours each; output: shift x y, two unused, colour difference r g b, unused
 
 /**
  * Steps of the network in order. Channels are kept in groups of four ("tiles"). Every step makes tensor `out` (a number) from `a` and maybe `b`:
@@ -56,6 +56,13 @@ export function cuts(plan, n) {
     if (at.length < n && sum >= all * at.length / n) at.push(i + 1);
   });
   return [...at, plan.steps.length];
+}
+
+export const KEEPS = 0.9; // share of the lens' own speed that a network has to leave
+/** The best of `live` (small to large, first one without a network): the last that keeps up, or the fastest if none does. */
+export function best(live) {
+  const [bare, ...rest] = live, good = rest.filter((r) => r.fps >= bare.fps * KEEPS);
+  return good.at(-1) ?? rest.reduce((a, b) => (b.fps > a.fps ? b : a));
 }
 
 /** Which texture each tensor lives in: a texture is used again once nobody needs its tensor any more. */
