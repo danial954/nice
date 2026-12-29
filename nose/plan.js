@@ -90,6 +90,24 @@ export function square(marks, W, H) {
   return { middle: [(r[0] + n[0]) / 2, (r[1] + n[1]) / 2], half: high * SHARE / 2, right: [down[1] / high, -down[0] / high] };
 }
 
+/** On a still head the answers are averaged over time, or camera noise makes the nose quiver; a head that moves must not wait. share: how much a new answer counts. */
+export const STILL = { share: 0.18, from: 0.006, to: 0.04 };
+/** How much a new answer counts, by how far the square moved since the last run (shares of its half side). */
+export function trust(before, now, { share: least, from, to } = STILL) {
+  if (!before) return 1;
+  const far = Math.hypot(now.middle[0] - before.middle[0], now.middle[1] - before.middle[1]) / now.half + Math.abs(now.half / before.half - 1) + Math.hypot(now.right[0] - before.right[0], now.right[1] - before.right[1]);
+  return least + (1 - least) * Math.min(1, Math.max(0, (far - from) / (to - from)));
+}
+
+export const REST = { share: 0.12, from: 0.008, to: 0.022 };
+/** The square of the picture before drawn towards the new one: in weak light the tracker wanders by a pixel or so on a head that is still. */
+export function rest(before, now) {
+  const k = trust(before, now, REST), mix = (a, b) => a + (b - a) * k;
+  if (k === 1) return now;
+  const right = [mix(before.right[0], now.right[0]), mix(before.right[1], now.right[1])], n = Math.hypot(...right);
+  return { middle: [mix(before.middle[0], now.middle[0]), mix(before.middle[1], now.middle[1])], half: mix(before.half, now.half), right: right.map((v) => v / n) };
+}
+
 const sorted = (l) => l.slice().sort((x, y) => x - y);
 export const share = (l, q) => (l.length ? sorted(l)[Math.min(l.length - 1, Math.floor(l.length * q))] : 0);
 /** gaps, lags: ms between finished pictures, and from the camera to the finished picture. */

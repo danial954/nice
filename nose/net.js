@@ -4,7 +4,7 @@
 //   fixed  one draw per tile, every weight at an address known beforehand. Arm's guide for Mali chips (101897, "Uniforms") asks for this.
 //   quad   like fixed, and every pixel shader works out 2 x 2 pixels at once, so that weights are read once for four. The tensor is then
 //          four textures: pixels with even/odd x and even/odd y.
-import { cuts, network, places } from './plan.js';
+import { cuts, network, places, trust } from './plan.js';
 
 const VEC4 = 16, WINDOW = 1024; // 16 KB of weights at a time is what every WebGL2 device allows
 const FOUR = [0, 1, 2, 3], IO = 'xyzw';
@@ -170,11 +170,11 @@ export function trainedWeights(all) {
 }
 
 export class Net {
-  /** spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
-  constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null } = {}) {
+  /** steady: answers are averaged over time on a still head (trust() of plan.js). spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
+  constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null, steady = false } = {}) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('half float');
     const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), take = weights ? trainedWeights(weights) : (s, shapes) => stepWeights(s, shapes, next), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
-    Object.assign(this, { gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
+    Object.assign(this, { steady: steady && quad, begun: null, share: 1, gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
     this.slots = slots.map(({ side, channels }) => (quad ? this.target(side * channels / 8, side / 2, 4) : this.target(side * channels / 4, side)));
     const chunks = [];
     let floats = 0;
@@ -255,6 +255,8 @@ export class Net {
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
     if (this.part === 0) {
+      this.share = this.steady && this.ready ? trust(this.begun, sq) : 1;
+      this.begun = sq;
       this.into(this.slots[this.where[0]]);
       this.tiles(this.input, this.size.side / (this.quad ? 4 : 2), 3);
       this.bind(0, picture);
@@ -285,10 +287,17 @@ export class Net {
   finish() {
     const gl = this.gl, last = this.slots[this.where[this.plan.shapes.length - 1]];
     if (this.quad) {
-      this.into(this.answer);
+      if (this.share < 1) { // over the last answer, which has to stay
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.answer.fbo);
+        gl.viewport(0, 0, this.answer.w, this.answer.h);
+        gl.enable(gl.BLEND);
+        gl.blendColor(0, 0, 0, this.share);
+        gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+      } else this.into(this.answer);
       this.tiles(this.join, this.size.side / 2, 2);
       last.tex.forEach((t, k) => this.bind(k, t));
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
+      gl.disable(gl.BLEND);
     } else {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, last.fbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.answer.fbo);

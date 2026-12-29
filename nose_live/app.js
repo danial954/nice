@@ -53,7 +53,7 @@ for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('befor
 $('before').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true); });
 $('before').addEventListener('keyup', () => compare(false));
 $('before').addEventListener('contextmenu', (e) => e.preventDefault());
-for (const size of Object.keys(WEIGHTS)) {
+if (Object.keys(WEIGHTS).length > 1) for (const size of Object.keys(WEIGHTS)) {
   const b = document.createElement('button');
   b.textContent = T.nets[size]; b.dataset.size = size;
   b.addEventListener('click', () => { for (const x of $('nets').children) x.disabled = true; worker.postMessage({ type: 'size', size }); });
