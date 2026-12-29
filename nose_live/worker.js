@@ -1,13 +1,13 @@
 // The nose lens: the camera picture as it is, the tracker of ../lips/, and the trained network of ../nose/net.js on the square around the nose.
 import { Lanes } from '../lips/lanes.js';
 import { Net } from '../nose/net.js';
-import { SIZES, rest, square, summary } from '../nose/plan.js';
-import { SPREAD, WEIGHTS, share } from './look.js';
+import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
+import { SPREAD, WEIGHTS, eased } from './look.js';
 
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const KEEP = 60; // pictures the shown speed is taken from
 
-let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, strength = 1, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
+let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, shown = null, strength = 1, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
@@ -48,13 +48,6 @@ async function use(size) {
   gaps = []; lags = []; last = null;
 }
 
-/** The landmarks as the lens draws with them, without the tremble of the tracker (shares of the picture again); the raw ones made the nose shake (owner, Dec 29). */
-export function calm({ marks: m }, raw, W, H) {
-  const out = new Float32Array(raw.length);
-  for (let i = 0; i < raw.length; i += 3) { out[i] = m[i] / W; out[i + 1] = m[i + 1] / H; }
-  return out;
-}
-
 /** After every picture the network runs on that same picture; its answer is drawn as soon as there is one. */
 function wrap(engine) {
   const draw = engine.draw.bind(engine), gl = engine.gl;
@@ -63,10 +56,13 @@ function wrap(engine) {
     if (owed.length >= WAITING) return;
     draw(frame, W, H, marks, now);
     if (marks && net) {
-      const sq = at = rest(at, square(calm(engine, marks, W, H), W, H)), k = compare ? 0 : strength * share(engine.head?.yaw ?? 0);
-      net.run(engine.video, sq, W, H);
-      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k });
-    } else { at = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+      const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
+      shown = eased(shown, engine.head.yaw);
+      const k = compare ? 0 : strength * shown;
+      seen = places;
+      net.run(engine.video, sq, W, H, lies);
+      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies });
+    } else { at = seen = shown = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }

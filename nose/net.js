@@ -4,7 +4,7 @@
 //   fixed  one draw per tile, every weight at an address known beforehand. Arm's guide for Mali chips (101897, "Uniforms") asks for this.
 //   quad   like fixed, and every pixel shader works out 2 x 2 pixels at once, so that weights are read once for four. The tensor is then
 //          four textures: pixels with even/odd x and even/odd y.
-import { cuts, network, places, trust } from './plan.js';
+import { SAME, carry, cuts, network, news, places, trust } from './plan.js';
 
 const VEC4 = 16, WINDOW = 1024; // 16 KB of weights at a time is what every WebGL2 device allows
 const FOUR = [0, 1, 2, 3], IO = 'xyzw';
@@ -106,6 +106,15 @@ const CALM_FS = `${head(false)}void main() {
   for (int y = 0; y < ${CALM}; y++) for (int x = 0; x < ${CALM}; x++) s += texelFetch(uA, p + ivec2(x, y), 0);
   o = s / ${CALM * CALM}.;
 }`;
+// The new answer over the last one, which is first carried to where the head is now; its two tiles must not run into each other.
+const OVER_FS = `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3, uB0; uniform vec3 uMapX, uMapY; uniform float uShare;')}${PICK}
+void main() {
+  ivec2 p = HERE, q = p >> 1;
+  float side = float(uSide);
+  vec3 c = vec3((vec2(p) + .5) / side * 2. - 1., 1.);
+  vec2 was = clamp((vec2(dot(uMapX, c), dot(uMapY, c)) + 1.) / 2. * side, .5, side - .5);
+  o = mix(texture(uB0, vec2((was.x + float(vTile) * side) / (2. * side), was.y / side)), pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
+}`;
 // What the network does with the picture (show() of model.py): skin moved, then a colour difference added. Its rim runs out, so that the square never shows.
 const SHOW_VS = `#version 300 es
 uniform vec4 uRect, uAt; uniform vec2 uRight, uSize; uniform int uInset; uniform float uMirror; out vec2 vAt;
@@ -117,12 +126,14 @@ void main() {
 const SHOW_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet, uCalm; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength;
+uniform sampler2D uA, uNet, uCalm; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform vec3 uMapX, uMapY; uniform float uSide, uStrength;
 void main() {
   vec2 e = min(vAt, 1. - vAt);
   float k = uStrength * smoothstep(0., .06, min(e.x, e.y));
-  vec2 c = vAt * 2. - 1. + texture(uCalm, vAt).xy * k;
-  vec3 more = texture(uNet, vec2((clamp(vAt.x * uSide, .5, uSide - .5) + uSide) / (2. * uSide), vAt.y)).rgb;
+  vec3 here = vec3(vAt * 2. - 1., 1.);
+  vec2 then = (vec2(dot(uMapX, here), dot(uMapY, here)) + 1.) / 2.; // the same place of the face in the picture the answer is about
+  vec2 c = here.xy + texture(uCalm, then).xy * k;
+  vec3 more = texture(uNet, vec2((clamp(then.x * uSide, .5, uSide - .5) + uSide) / (2. * uSide), then.y)).rgb;
   o = vec4(clamp(texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb + more * k, 0., 1.), 1.);
 }`;
 
@@ -170,11 +181,11 @@ export function trainedWeights(all) {
 }
 
 export class Net {
-  /** steady: answers are averaged over time on a still head (trust() of plan.js). spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
+  /** steady: answers are averaged over time, on a still head (trust() of plan.js) or, where run() is told the pose, on every head (carry(), news()). spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
   constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null, steady = false } = {}) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('half float');
     const quad = way === 'quad', plan = network(size), { at, slots } = places(plan), next = random(seed), take = weights ? trainedWeights(weights) : (s, shapes) => stepWeights(s, shapes, next), align = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
-    Object.assign(this, { steady: steady && quad, begun: null, share: 1, gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
+    Object.assign(this, { steady: steady && quad, begun: null, pose: null, about: null, map: SAME, share: 1, gl, size, quad, plan, where: at, cuts: cuts(plan, spread), part: 0, vao: gl.createVertexArray() });
     this.slots = slots.map(({ side, channels }) => (quad ? this.target(side * channels / 8, side / 2, 4) : this.target(side * channels / 4, side)));
     const chunks = [];
     let floats = 0;
@@ -203,6 +214,7 @@ export class Net {
     const last = plan.shapes.at(-1);
     this.answer = this.target(last.side * last.channels / 4, last.side); // a run that is under way never shows
     this.join = quad ? program(gl, VS, JOIN_FS) : null;
+    if (this.steady) { this.over = program(gl, VS, OVER_FS); this.spare = this.target(this.answer.w, this.answer.h); }
     this.calm = program(gl, VS, CALM_FS);
     this.shift = this.target(last.side / CALM, last.side / CALM);
   }
@@ -232,6 +244,9 @@ export class Net {
     gl.viewport(0, 0, t.w, t.h);
   }
 
+  /** The texture bound last is read between its pixels. */
+  smooth() { const gl = this.gl; for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); }
+
   bind(unit, tex) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
 
   place(at, sq, W, H) {
@@ -249,14 +264,15 @@ export class Net {
     gl.uniform1i(at.uFirst, 0);
   }
 
-  /** The next share of a run. picture: texture of the camera frame, sq: see square() in plan.js. */
-  run(picture, sq, W, H) {
+  /** The next share of a run. picture: texture of the camera frame, sq: see square() in plan.js, pose: see pose() there, of the same picture. */
+  run(picture, sq, W, H, pose = null) {
     const gl = this.gl, off = this.quad ? 4 : 1;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
     if (this.part === 0) {
-      this.share = this.steady && this.ready ? trust(this.begun, sq) : 1;
+      this.share = !this.steady || !this.ready ? 1 : pose ? news(pose, this.about) : trust(this.begun, sq);
       this.begun = sq;
+      this.pose = pose;
       this.into(this.slots[this.where[0]]);
       this.tiles(this.input, this.size.side / (this.quad ? 4 : 2), 3);
       this.bind(0, picture);
@@ -287,14 +303,22 @@ export class Net {
   finish() {
     const gl = this.gl, last = this.slots[this.where[this.plan.shapes.length - 1]];
     if (this.quad) {
-      if (this.share < 1) { // over the last answer, which has to stay
+      if (this.share < 1 && this.pose) {
+        const { at } = this.over, map = carry(this.pose, this.about);
+        this.into(this.spare);
+        this.tiles(this.over, this.size.side / 2, 2);
+        this.bind(4, this.answer.tex[0]);
+        this.smooth();
+        gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3)); gl.uniform1f(at.uShare, this.share);
+        [this.answer, this.spare] = [this.spare, this.answer];
+      } else if (this.share < 1) { // over the last answer, which has to stay
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.answer.fbo);
         gl.viewport(0, 0, this.answer.w, this.answer.h);
         gl.enable(gl.BLEND);
         gl.blendColor(0, 0, 0, this.share);
         gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
       } else this.into(this.answer);
-      this.tiles(this.join, this.size.side / 2, 2);
+      if (!this.pose || this.share >= 1) this.tiles(this.join, this.size.side / 2, 2);
       last.tex.forEach((t, k) => this.bind(k, t));
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
       gl.disable(gl.BLEND);
@@ -304,6 +328,7 @@ export class Net {
       gl.blitFramebuffer(0, 0, last.w, last.h, 0, 0, last.w, last.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    this.about = this.pose;
     this.into(this.shift);
     this.tiles(this.calm, this.shift.w, 1);
     this.bind(0, this.answer.tex[0]);
@@ -311,8 +336,8 @@ export class Net {
     this.ready = true;
   }
 
-  /** Draws the square with the network's answer applied where it belongs, or into `rect` (clip space). strength 0: the picture as it is, for the same work. */
-  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0 } = {}) {
+  /** Draws the square with the network's answer applied where it belongs, or into `rect` (clip space). strength 0: the picture as it is, for the same work. pose: of this picture; the answer may be about an earlier one. */
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null } = {}) {
     const gl = this.gl, { p, at } = this.show;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -321,8 +346,10 @@ export class Net {
     this.bind(0, picture);
     [this.shift, this.answer].forEach((t, i) => {
       this.bind(2 - i, t.tex[0]);
-      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+      this.smooth();
     });
+    const map = carry(pose, this.about);
+    gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3));
     this.place(at, sq, W, H);
     gl.uniform1i(at.uInset, rect ? 1 : 0);
     gl.uniform1f(at.uMirror, mirror ? -1 : 1);
@@ -352,7 +379,7 @@ export class Net {
 
   close() {
     const gl = this.gl;
-    for (const s of [...this.slots, this.answer, this.shift]) { s.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(s.fbo); }
+    for (const s of [...this.slots, this.answer, this.shift, ...(this.spare ? [this.spare] : [])]) { s.tex.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(s.fbo); }
     gl.deleteBuffer(this.weights);
     gl.deleteVertexArray(this.vao);
   }

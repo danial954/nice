@@ -101,11 +101,66 @@ export function trust(before, now, { share: least, from, to } = STILL) {
 
 export const REST = { share: 0.12, from: 0.008, to: 0.022 };
 /** The square of the picture before drawn towards the new one: in weak light the tracker wanders by a pixel or so on a head that is still. */
-export function rest(before, now) {
-  const k = trust(before, now, REST), mix = (a, b) => a + (b - a) * k;
+export function rest(before, now, how = REST) {
+  const k = trust(before, now, how), mix = (a, b) => a + (b - a) * k;
   if (k === 1) return now;
   const right = [mix(before.right[0], now.right[0]), mix(before.right[1], now.right[1])], n = Math.hypot(...right);
   return { middle: [mix(before.middle[0], now.middle[0]), mix(before.middle[1], now.middle[1])], half: mix(before.half, now.half), right: right.map((v) => v / n) };
+}
+
+const AROUND = [168, 6, 197, 195, 5, 4, 1, 2, 98, 327, 129, 358, 122, 351, 196, 419, 50, 280, 205, 425, 8, 9, 107, 336, 133, 362, 33, 263, 130, 359, 117, 346, 118, 347, 101, 330, 36, 266, 203, 423, 206, 426, 165, 391, 92, 322, 186, 410, 0, 37,
+  267, 193, 417, 245, 465, 188, 412, 174, 399, 217, 437, 126, 355, 142, 371, 209, 429, 49, 279, 48, 278, 115, 344, 220, 440, 45, 275, 51, 281, 3, 248];
+const PLACES = [...AROUND, ...Array.from({ length: 468 }, (_, i) => i).filter((i) => !AROUND.includes(i)).filter((_, k) => k % 3 === 0)]; // some of the whole face too: on a turned head they are the better ones
+/**
+ * Where the face is in the picture: many places on and around the nose, in pixels. From the landmarks as the tracker gives them: those the lens has calmed
+ * come late, so on a phone in the hand the nose slid about 2 pixels over the face (1.9 against 0.4 with these).
+ */
+export const spots = (marks, W, H) => PLACES.map((i) => [marks[i * 3] * W, marks[i * 3 + 1] * H]);
+
+/** The square of the picture before, moved with the face, and slowly drawn to where the landmarks want it: four of them alone make it tremble. */
+export const DRIFT = { share: 0.1, from: 0.03, to: 0.15 };
+export function follow(before, measured, now, then) {
+  if (!before) return measured;
+  const [a, b, x, c, , y] = alike(then, now), [mx, my] = before.middle, [rx, ry] = before.right, size = Math.hypot(a, c) || 1;
+  const moved = { middle: [a * mx + b * my + x, c * mx + a * my + y], half: before.half * size, right: [(a * rx + b * ry) / size, (c * rx + a * ry) / size] };
+  return rest(moved, measured, DRIFT);
+}
+/** Best turn, size and shift from places `from` to places `to`, as a map like carry(). */
+export function alike(from, to) {
+  const n = from.length, mean = (l, c) => l.reduce((s, p) => s + p[c], 0) / n, [ax, ay, bx, by] = [mean(from, 0), mean(from, 1), mean(to, 0), mean(to, 1)];
+  let d = 0, c = 0, s = 0;
+  from.forEach(([px, py], i) => { const x = px - ax, y = py - ay, u = to[i][0] - bx, v = to[i][1] - by; d += x * x + y * y; c += x * u + y * v; s += x * v - y * u; });
+  c /= d || 1; s /= d || 1;
+  return [c, -s, bx - c * ax + s * ay, s, c, by - s * ax - c * ay];
+}
+
+/** How the head lies in the square: those places as shares of its half side, like the answers of the network, and where the face looks. */
+export function pose(spots, { middle, half, right }, looks = [0, 0, 1]) {
+  const at = spots.map(([px, py]) => { const x = px - middle[0], y = py - middle[1]; return [(x * right[0] + y * right[1]) / half, (y * right[0] - x * right[1]) / half]; });
+  return { at, looks: [...looks] };
+}
+export const SAME = [1, 0, 0, 0, 1, 0];
+/** Best affine map from the places of pose `now` to those of pose `then`: x' = m0 x + m1 y + m2, y' = m3 x + m4 y + m5. An answer about an earlier picture is laid on the nose with it. */
+export function carry(now, then) {
+  if (!now || !then) return SAME;
+  const n = now.at.length, mean = (l, c) => l.reduce((s, p) => s + p[c], 0) / n, [ax, ay, bx, by] = [mean(now.at, 0), mean(now.at, 1), mean(then.at, 0), mean(then.at, 1)];
+  let xx = 0, xy = 0, yy = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+  now.at.forEach(([px, py], i) => {
+    const x = px - ax, y = py - ay, u = then.at[i][0] - bx, v = then.at[i][1] - by;
+    xx += x * x; xy += x * y; yy += y * y; ux += u * x; uy += u * y; vx += v * x; vy += v * y;
+  });
+  const d = xx * yy - xy * xy;
+  if (d < 1e-6) return SAME;
+  const row = (p, q) => [(p * yy - q * xy) / d, (q * xx - p * xy) / d], [a, b] = row(ux, uy), [c, e] = row(vx, vy);
+  return [a, b, bx - a * ax - b * ay, c, e, by - c * ax - e * ay];
+}
+
+/** How much a new answer counts when the last one is carried along with the head: only a turning head shows the network something new. from, to: degrees since the last run. */
+export const TURN = { share: 0.2, most: 1, from: 0.3, to: 2 };
+export function news(now, then, { share: least, most, from, to } = TURN) {
+  if (!now || !then) return 1;
+  const dot = now.looks.reduce((s, v, i) => s + v * then.looks[i], 0), turned = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+  return least + (most - least) * Math.min(1, Math.max(0, (turned - from) / (to - from)));
 }
 
 const sorted = (l) => l.slice().sort((x, y) => x - y);

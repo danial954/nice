@@ -8,3 +8,6 @@ export const SPREAD = 2; // over how many pictures one run of the network is spr
 const FULL = 45, NONE = 58; // degrees aside; the network has learned heads up to about 50
 /** How much of the nose is shown at this turn of the head: runs out before the profile, which it has never seen. */
 export const share = (yaw) => Math.min(1, Math.max(0, (NONE - Math.abs(yaw)) / (NONE - FULL)));
+const EASE = 0.2;
+/** The same, eased from picture to picture: the measured turn wanders by a degree, and the nose would flicker. */
+export const eased = (before, yaw) => (before === null ? share(yaw) : before + (share(yaw) - before) * EASE);
