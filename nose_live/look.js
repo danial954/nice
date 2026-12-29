@@ -1,7 +1,7 @@
 // Numbers of the nose lens page.
 
-/** Trained weights, written by export() of tools/lab/nose_lens/model.py: natural men's nose, Dec 29, second training. A new training gets a new name, so that no phone keeps the old one. */
-export const WEIGHTS = { XL: 'man_natural_xl2.bin' };
+/** Trained weights, written by export() of tools/lab/nose_lens/model.py: natural men's nose, Dec 29, fourth round (with the cover for the far cheek). A new training gets a new name, so that no phone keeps the old one. */
+export const WEIGHTS = { XL: 'man_natural_xl4.bin' };
 export const FIRST = 'XL';
 export const SPREAD = 2; // over how many pictures one run of the network is spread: measured on the owner's phone, XL gives 23 a second this way
 

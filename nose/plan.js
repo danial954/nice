@@ -8,7 +8,7 @@ export const SIZES = [
   { name: 'L', side: 256, width: 32, blocks: 2 },
   { name: 'XL', side: 256, width: 48, blocks: 2 },
 ];
-export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 colours each; output: shift x y, two unused, colour difference r g b, unused
+export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 colours each; output: shift x y, two unused, colour difference r g b, cover
 
 /**
  * Steps of the network in order. Channels are kept in groups of four ("tiles"). Every step makes tensor `out` (a number) from `a` and maybe `b`:
@@ -83,11 +83,14 @@ export function places({ steps, shapes }) {
 }
 
 const TOP = 10, CHIN = 152, ROOT = 168, BASE = 2, SHARE = 0.7;
-/** The square around the nose in pixels of the picture: middle, half side, and the direction of its right edge. marks: x, y, z as shares. */
+/**
+ * The square around the nose in pixels of the picture: middle, half side, and the direction of its right edge. marks: x, y, z as shares (z of the width).
+ * Its size comes from forehead to chin in space: in the picture that way shrinks to half when the head looks up by 55 degrees, and the nose filled the square.
+ */
 export function square(marks, W, H) {
-  const p = (i) => [marks[i * 3] * W, marks[i * 3 + 1] * H], [a, b, r, n] = [TOP, CHIN, ROOT, BASE].map(p);
-  const down = [b[0] - a[0], b[1] - a[1]], high = Math.hypot(...down) || 1;
-  return { middle: [(r[0] + n[0]) / 2, (r[1] + n[1]) / 2], half: high * SHARE / 2, right: [down[1] / high, -down[0] / high] };
+  const p = (i) => [marks[i * 3] * W, marks[i * 3 + 1] * H, marks[i * 3 + 2] * W], [a, b, r, n] = [TOP, CHIN, ROOT, BASE].map(p);
+  const down = [b[0] - a[0], b[1] - a[1]], high = Math.hypot(...down) || 1, long = Math.hypot(high, b[2] - a[2]);
+  return { middle: [(r[0] + n[0]) / 2, (r[1] + n[1]) / 2], half: long * SHARE / 2, right: [down[1] / high, -down[0] / high] };
 }
 
 /** On a still head the answers are averaged over time, or camera noise makes the nose quiver; a head that moves must not wait. share: how much a new answer counts. */

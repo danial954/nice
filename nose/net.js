@@ -115,7 +115,7 @@ void main() {
   vec2 was = clamp((vec2(dot(uMapX, c), dot(uMapY, c)) + 1.) / 2. * side, .5, side - .5);
   o = mix(texture(uB0, vec2((was.x + float(vTile) * side) / (2. * side), was.y / side)), pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
 }`;
-// What the network does with the picture (show() of model.py): skin moved, then a colour difference added. Its rim runs out, so that the square never shows.
+// What the network does with the picture (show() of model.py): skin moved, then a colour difference added; where the last value covers the skin, its own colour instead. Its rim runs out, so that the square never shows.
 const SHOW_VS = `#version 300 es
 uniform vec4 uRect, uAt; uniform vec2 uRight, uSize; uniform int uInset; uniform float uMirror; out vec2 vAt;
 void main() {
@@ -133,8 +133,8 @@ void main() {
   vec3 here = vec3(vAt * 2. - 1., 1.);
   vec2 then = (vec2(dot(uMapX, here), dot(uMapY, here)) + 1.) / 2.; // the same place of the face in the picture the answer is about
   vec2 c = here.xy + texture(uCalm, then).xy * k;
-  vec3 more = texture(uNet, vec2((clamp(then.x * uSide, .5, uSide - .5) + uSide) / (2. * uSide), then.y)).rgb;
-  o = vec4(clamp(texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb + more * k, 0., 1.), 1.);
+  vec4 more = texture(uNet, vec2((clamp(then.x * uSide, .5, uSide - .5) + uSide) / (2. * uSide), then.y));
+  o = vec4(clamp(texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb * (1. - clamp(more.a, 0., 1.) * k) + more.rgb * k, 0., 1.), 1.);
 }`;
 
 const programs = new WeakMap(); // per context: networks of different sizes share them
