@@ -1,13 +1,15 @@
 // The nose lens: the camera picture as it is, the tracker of ../lips/, and the trained network of ../nose/net.js on the square around the nose.
 import { Lanes } from '../lips/lanes.js';
+import { DrawnNet, readMesh } from '../nose/drawn.js';
 import { Net } from '../nose/net.js';
+import { measured, points, steady } from '../nose/placing.js';
 import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
-import { SPREAD, WEIGHTS, eased } from './look.js';
+import { FACE, MESH, SPREAD, WEIGHTS, eased } from './look.js';
 
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const KEEP = 60; // pictures the shown speed is taken from
 
-let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, shown = null, strength = 1, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
+let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, strength = 1, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
@@ -29,17 +31,20 @@ self.onmessage = async ({ data }) => {
 };
 
 const loaded = new Map();
+async function file(name) {
+  const r = await fetch(new URL(name, import.meta.url));
+  if (!r.ok) throw new Error(`${name} ${r.status}`);
+  return r;
+}
 /** Changes to a trained network; the running one goes on until the new one is ready. */
 async function use(size) {
   const turn = ++wanted;
-  if (!loaded.has(size)) {
-    const r = await fetch(new URL(WEIGHTS[size], import.meta.url));
-    if (!r.ok) throw new Error(`${WEIGHTS[size]} ${r.status}`);
-    loaded.set(size, new Float32Array(await r.arrayBuffer()));
-  }
+  if (!loaded.has(size)) loaded.set(size, new Float32Array(await (await file(WEIGHTS[size])).arrayBuffer()));
+  if (MESH[size] && !mesh) [mesh, mean] = await Promise.all([file(MESH[size]).then((r) => r.arrayBuffer()).then(readMesh), file(FACE).then((r) => r.json())]);
   if (turn !== wanted) return; // another one was asked for meanwhile
-  const next = new Net(lanes.engine.gl, SIZES.find((s) => s.name === size), { spread: SPREAD, steady: true, weights: loaded.get(size) });
+  const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(size) }, next = MESH[size] ? new DrawnNet(gl, XL, mesh, how) : new Net(gl, XL, how);
   // one run on nothing: the phone gets its programs ready now, not at the first picture of the face
+  if (next.place3d) next.place3d({ turn: [1, 0, 0, 0], ends: [[0, -0.5], [0, 0.5]] }, { middle: [0, 0], half: 1, right: [1, 0] });
   for (let i = 0; i < SPREAD; i++) next.run(lanes.engine.video, { middle: [0, 0], half: 1, right: [1, 0] }, 1, 1);
   next.read(1, 1);
   next.restart();
@@ -59,10 +64,11 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : strength * shown;
+      if (net.place3d) { solid = steady(solid, measured(points(marks, W, H), mean), places, seen, sq.half); net.place3d(solid, sq); } else solid = null;
       seen = places;
       net.run(engine.video, sq, W, H, lies);
       if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies });
-    } else { at = seen = shown = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+    } else { at = seen = shown = solid = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }

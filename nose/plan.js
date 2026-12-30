@@ -17,8 +17,8 @@ export const LEVELS = 4, INPUT = 12, OUTPUT = 8; // input: 2 x 2 pixels of 3 col
  *   up   twice the side, plus b
  * Tensor 0 is the input.
  */
-export function network({ side, width, blocks }) {
-  const steps = [], shapes = [{ side: side / 2, channels: INPUT }];
+export function network({ side, width, blocks, input = INPUT, output = OUTPUT }) {
+  const steps = [], shapes = [{ side: side / 2, channels: input }];
   const add = (step, s, channels) => { shapes.push({ side: s, channels }); steps.push({ ...step, out: shapes.length - 1 }); return shapes.length - 1; };
   const pw = (a, channels, b = null, last = false) => add({ op: 'pw', a, b, last }, shapes[a].side, channels);
   const dw = (a, stride = 1) => add({ op: 'dw', a, b: null, stride }, shapes[a].side / stride, shapes[a].channels);
@@ -35,7 +35,7 @@ export function network({ side, width, blocks }) {
     t = add({ op: 'up', a: t, b: skips[l] }, shapes[t].side * 2, width << l);
     for (let i = 0; i < blocks; i++) t = block(t);
   }
-  pw(t, OUTPUT, null, true);
+  pw(t, output, null, true);
   return { steps, shapes };
 }
 

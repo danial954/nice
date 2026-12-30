@@ -8,7 +8,7 @@ import { SAME, carry, cuts, network, news, places, trust } from './plan.js';
 
 const VEC4 = 16, WINDOW = 1024; // 16 KB of weights at a time is what every WebGL2 device allows
 const FOUR = [0, 1, 2, 3], IO = 'xyzw';
-const VS = `#version 300 es
+export const VS = `#version 300 es
 uniform int uFirst, uTiles;
 flat out int vHere, vTile;
 void main() {
@@ -16,7 +16,7 @@ void main() {
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   gl_Position = vec4((float(vTile) + c.x) / float(uTiles) * 2. - 1., c.y * 2. - 1., 0., 1.);
 }`;
-const head = (quad) => `#version 300 es
+export const head = (quad) => `#version 300 es
 precision highp float; precision highp int; precision mediump sampler2D;
 flat in int vHere, vTile;
 ${quad ? FOUR.map((k) => `layout(location = ${k}) out mediump vec4 o${k};\nuniform sampler2D uA${k}, uB${k};`).join('\n') : 'out mediump vec4 o;\nuniform sampler2D uA, uB;'}
@@ -84,11 +84,18 @@ void main() {
 /** From four textures back to one, for the drawing. */
 const JOIN_FS = `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3;')}${PICK}
 void main() { ivec2 p = HERE, q = p >> 1; o = pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)); }`;
+// The maps of the 3D nose (drawn.js) behind the three colours: normal to the right and down, opening, share. The normals run from -1 to 1, 0 where there is no nose.
+export const seen = `vec4 seen(vec4 m) { vec2 n = m.xy * 2. - 1.; return vec4(m.a <= 0. ? vec2(0) : n * step(.006, abs(n)), m.zw); }\n`;
+const MAPS_IN = `if (vTile > 2) {
+    for (int i = 0; i < 4; i++) r[i] = seen(texture(uMaps, (p * 2. + vec2(i & 1, i >> 1) + .5) / (2. * side)))[vTile - 3];
+    return r * 2. - 1.;
+  }
+  `;
 // the square of the picture; each tile holds one colour of the 2 x 2 pixels
-const inFS = (quad) => `${head(quad).replace(/uniform sampler2D[^;]+;/g, '')}uniform sampler2D uA; uniform vec4 uAt; uniform vec2 uRight, uSize;
-mediump vec4 colour(vec2 p, float side) {
+const inFS = (quad, maps) => `${head(quad).replace(/uniform sampler2D[^;]+;/g, '')}uniform sampler2D uA${maps ? ', uMaps' : ''}; uniform vec4 uAt; uniform vec2 uRight, uSize;
+${maps ? seen : ''}mediump vec4 colour(vec2 p, float side) {
   mediump vec4 r;
-  for (int i = 0; i < 4; i++) {
+  ${maps ? MAPS_IN : ''}for (int i = 0; i < 4; i++) {
     vec2 c = ((p * 2. + vec2(i & 1, i >> 1) + .5) / side - 1.) * uAt.z;
     r[i] = texture(uA, (uAt.xy + uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) / uSize)[vTile];
   }
@@ -107,16 +114,16 @@ const CALM_FS = `${head(false)}void main() {
   o = s / ${CALM * CALM}.;
 }`;
 // The new answer over the last one, which is first carried to where the head is now; its two tiles must not run into each other.
-const OVER_FS = `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3, uB0; uniform vec3 uMapX, uMapY; uniform float uShare;')}${PICK}
+const OVER_FS = `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3, uB0; uniform vec3 uMapX, uMapY; uniform float uShare; uniform int uTiles;')}${PICK}
 void main() {
   ivec2 p = HERE, q = p >> 1;
   float side = float(uSide);
   vec3 c = vec3((vec2(p) + .5) / side * 2. - 1., 1.);
   vec2 was = clamp((vec2(dot(uMapX, c), dot(uMapY, c)) + 1.) / 2. * side, .5, side - .5);
-  o = mix(texture(uB0, vec2((was.x + float(vTile) * side) / (2. * side), was.y / side)), pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
+  o = mix(texture(uB0, vec2((was.x + float(vTile) * side) / (float(uTiles) * side), was.y / side)), pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
 }`;
 // What the network does with the picture (show() of model.py): skin moved, where the last value says so skin of a second layer moved its own way, then a colour difference added. Its rim runs out, so that the square never shows.
-const SHOW_VS = `#version 300 es
+export const SHOW_VS = `#version 300 es
 uniform vec4 uRect, uAt; uniform vec2 uRight, uSize; uniform int uInset; uniform float uMirror; out vec2 vAt;
 void main() {
   vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1), d = c * 2. - 1., p = (uAt.xy + (uRight * d.x + vec2(-uRight.y, uRight.x) * d.y) * uAt.z) / uSize;
@@ -139,7 +146,7 @@ void main() {
 }`;
 
 const programs = new WeakMap(); // per context: networks of different sizes share them
-function program(gl, vs, fs) {
+export function program(gl, vs, fs) {
   let mine = programs.get(gl);
   if (!mine) programs.set(gl, mine = new Map());
   if (mine.has(fs)) return mine.get(fs);
@@ -154,7 +161,7 @@ function program(gl, vs, fs) {
   for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const { name } = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, name); if (l) at[name] = l; }
   if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, block, 0);
   gl.useProgram(p);
-  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
+  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ['uLight', 3], ['uMaps', 4], ['uTone', 5], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
   const made = { p, at };
   mine.set(fs, made);
   return made;
@@ -182,6 +189,9 @@ export function trainedWeights(all) {
 }
 
 export class Net {
+  /** Whether the network is given the maps of the 3D nose too (this.maps, see drawn.js). */
+  get withMaps() { return false; }
+
   /** steady: answers are averaged over time, on a still head (trust() of plan.js) or, where run() is told the pose, on every head (carry(), news()). spread: over how many pictures one run is spread. weights: trained ones (Float32Array), else random. */
   constructor(gl, size, { way = 'quad', spread = 1, seed = 1, weights = null, steady = false } = {}) {
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('half float');
@@ -210,10 +220,11 @@ export class Net {
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.weights);
     gl.bufferData(gl.UNIFORM_BUFFER, all, gl.STATIC_DRAW);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-    this.input = program(gl, VS, inFS(quad));
+    this.input = program(gl, VS, inFS(quad, this.withMaps));
     this.show = program(gl, SHOW_VS, SHOW_FS);
     const last = plan.shapes.at(-1);
-    this.answer = this.target(last.side * last.channels / 4, last.side); // a run that is under way never shows
+    this.tilesOut = last.channels / 4;
+    this.answer = this.target(last.side * this.tilesOut, last.side); // a run that is under way never shows
     this.join = quad ? program(gl, VS, JOIN_FS) : null;
     if (this.steady) { this.over = program(gl, VS, OVER_FS); this.spare = this.target(this.answer.w, this.answer.h); }
     this.calm = program(gl, VS, CALM_FS);
@@ -275,10 +286,12 @@ export class Net {
       this.begun = sq;
       this.pose = pose;
       this.into(this.slots[this.where[0]]);
-      this.tiles(this.input, this.size.side / (this.quad ? 4 : 2), 3);
+      const count = this.plan.shapes[0].channels / 4;
+      this.tiles(this.input, this.size.side / (this.quad ? 4 : 2), count);
       this.bind(0, picture);
+      if (this.withMaps) this.bind(4, this.maps);
       this.place(this.input.at, sq, W, H);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     for (let i = this.cuts[this.part]; i < this.cuts[this.part + 1]; i++) {
       const s = this.steps[i], { at } = s.program;
@@ -307,7 +320,7 @@ export class Net {
       if (this.share < 1 && this.pose) {
         const { at } = this.over, map = carry(this.pose, this.about);
         this.into(this.spare);
-        this.tiles(this.over, this.size.side / 2, 2);
+        this.tiles(this.over, this.size.side / 2, this.tilesOut);
         this.bind(4, this.answer.tex[0]);
         this.smooth();
         gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3)); gl.uniform1f(at.uShare, this.share);
@@ -319,9 +332,9 @@ export class Net {
         gl.blendColor(0, 0, 0, this.share);
         gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
       } else this.into(this.answer);
-      if (!this.pose || this.share >= 1) this.tiles(this.join, this.size.side / 2, 2);
+      if (!this.pose || this.share >= 1) this.tiles(this.join, this.size.side / 2, this.tilesOut);
       last.tex.forEach((t, k) => this.bind(k, t));
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.tilesOut);
       gl.disable(gl.BLEND);
     } else {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, last.fbo);
