@@ -5,7 +5,7 @@ export default {
   privacy: 'تصویر دوربین از گوشی بیرون نمی‌رود.',
   start: 'شروع',
   loading: 'در حال آماده‌سازی…',
-  presets: { natural: 'طبیعی', upturned: 'کمی سربالا', fine: 'ظریف‌تر', strong: 'مردانهٔ قوی' },
+  presets: { natural: 'طبیعی', straight: 'صاف و مردانه', scoop: 'گودی ملایم', upturned: 'سربالا', fancy: 'فانتزی' },
   sliders: { tip_turn: 'چرخش نوک', size: 'اندازهٔ کل', projection: 'برجستگی نوک', bridge: 'قوز و گودی', bridge_width: 'پهنای پل', tip_width: 'پهنای نوک', alar_width: 'پهنای پره‌ها' },
   // the words for less and more than the ready-made nose
   ways: { tip_turn: ['پایین‌تر', 'سربالاتر'], size: ['کوچک‌تر', 'بزرگ‌تر'], projection: ['کمتر', 'بیشتر'], bridge: ['گودتر', 'قوزدارتر'], bridge_width: ['باریک‌تر', 'پهن‌تر'], tip_width: ['باریک‌تر', 'پهن‌تر'], alar_width: ['باریک‌تر', 'پهن‌تر'] },

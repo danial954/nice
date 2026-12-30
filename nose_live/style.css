@@ -15,9 +15,11 @@ button:disabled { opacity: .6; }
 #live { position: fixed; inset: auto 0 0; background: var(--card); padding-bottom: max(var(--gap), env(safe-area-inset-bottom)); display: grid; gap: var(--near); }
 #live p { margin: 0; font-size: 13px; text-align: center; }
 .row { display: flex; align-items: center; gap: var(--near); }
-#presets, #nets { gap: 4px; }
-#presets button { flex: 1; font-size: 14px; padding: 0 4px; }
-#sliders { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gap) * -1); padding: 0 var(--gap); }
+#nets { gap: 4px; }
+#presets button { flex: none; min-width: 72px; font-size: 13px; line-height: 1.5; padding: 6px 8px 4px; }
+#presets svg { display: block; height: 34px; margin: 0 auto; }
+#presets polyline { fill: none; stroke: currentColor; stroke-width: .07; stroke-linecap: round; stroke-linejoin: round; }
+#presets, #sliders { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gap) * -1); padding: 0 var(--gap); }
 #sliders button { flex: none; padding: 0 14px; font-size: 14px; font-weight: 400; }
 #sliders .moved::after { content: ' •'; color: var(--accent); }
 #wish { flex: 1; min-width: 0; height: var(--tap); accent-color: var(--accent); }

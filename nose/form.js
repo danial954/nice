@@ -53,6 +53,16 @@ function normals(points, triangles, each) {
   return n;
 }
 
+/** Points and normals after a move. The normals change by as much as those of the triangles do: the given ones are finer than the triangles. */
+function dressed(from, out, triangles, flat, sign) {
+  const now = normals(out, triangles, VALUES);
+  for (let i = 0, j = 0; i < out.length; i += VALUES, j += 3) {
+    const n = [0, 1, 2].map((c) => from[i + 3 + c] + (now[j + c] - flat[j + c]) * sign), l = Math.max(Math.hypot(...n), 1e-12);
+    out[i + 3] = n[0] / l; out[i + 4] = n[1] / l; out[i + 5] = n[2] / l;
+  }
+  return out;
+}
+
 export class Form {
   /** mesh: readMesh() of drawn.js; frame: Frame.data() of wishes.py; sliders: of forms.json. */
   constructor(mesh, frame, sliders) {
@@ -63,6 +73,14 @@ export class Form {
     this.sign = Math.sign(same) || 1; // which way round the corners of the triangles go
   }
 
+  /** Another ready-made nose on the same triangles (models.py). moves: Int16Array, three for every point, in `step`; slope: of its underside. The sliders act on it. */
+  model(moves, step, slope) {
+    const { mesh, frame, sliders, flat, sign } = this, out = mesh.points.slice();
+    if (moves.length !== out.length / VALUES * 3) throw new Error('nose of another mesh');
+    for (let i = 0, j = 0; i < out.length; i += VALUES, j += 3) for (let c = 0; c < 3; c++) out[i + c] += moves[j + c] * step;
+    return new Form({ ...mesh, points: dressed(mesh.points, out, mesh.triangles, flat, sign) }, { ...frame, slope }, sliders);
+  }
+
   /** The points of the mesh with the wished nose, in the layout of mesh.points. */
   points(wish) {
     const { k, foot, down, ahead } = this.frame, from = this.mesh.points, a = amounts(wish, this.sliders), out = from.slice();
@@ -71,12 +89,6 @@ export class Form {
       const c = [from[i] * k, (-from[i + 1] - foot) * k + down, from[i + 2] * k + ahead], q = moved(c, a, this.frame);
       out[i] += (q[0] - c[0]) / k; out[i + 1] -= (q[1] - c[1]) / k; out[i + 2] += (q[2] - c[2]) / k;
     }
-    // the normals change by as much as those of the triangles do: the given ones are finer than the triangles
-    const now = normals(out, this.mesh.triangles, VALUES);
-    for (let i = 0, j = 0; i < out.length; i += VALUES, j += 3) {
-      const n = [0, 1, 2].map((c) => from[i + 3 + c] + (now[j + c] - this.flat[j + c]) * this.sign), l = Math.max(Math.hypot(...n), 1e-12);
-      out[i + 3] = n[0] / l; out[i + 4] = n[1] / l; out[i + 5] = n[2] / l;
-    }
-    return out;
+    return dressed(from, out, this.mesh.triangles, this.flat, this.sign);
   }
 }

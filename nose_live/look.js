@@ -1,12 +1,14 @@
 // Numbers of the nose lens page.
 
 /** Trained weights, written by export() of tools/lab/nose_lens/model.py: natural men's nose. D: the drawn 3D nose, Dec 30 (calm8). With a second one the page shows buttons to compare them. A new training gets a new name, so that no phone keeps the old one. */
-export const WEIGHTS = { D: 'man_natural_drawn1.bin' };
+export const WEIGHTS = { D: 'man_natural_drawn2.bin' };
 /** The 3D nose of a network that only finishes it (../nose/drawn.js), written by light_mesh.py, and the mean face that says how the head lies. */
 export const MESH = { D: 'man_natural_mesh.bin' };
 export const FACE = 'face.json';
 /** Sliders and ready-made forms of the new nose with their limits, and what form.js has to know of the library head (wishes.py). */
 export const FORMS = 'forms.json', FRAME = 'man_natural_frame.json';
+/** The ready-made noses on the triangles of man_natural_mesh.bin, shaped after side views of operated noses (models.py). */
+export const MODELS = 'man_models.json', PLAIN = 'man_natural';
 export const FIRST = 'D';
 export const SPREAD = 2; // over how many pictures one run of the network is spread: measured on the owner's phone, XL gives 23 a second this way
 
