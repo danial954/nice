@@ -2,7 +2,7 @@
 // gives light, colour and the skin that fills the place of the old nose. So the form is the same in every picture. finish() of tools/lab/nose_lens/model.py does the same sums.
 import { laid } from './placing.js';
 import { GRID, knots, lying, moves } from './moves.js';
-import { OUTLINE, aside } from './memory.js';
+import { ROWS } from './behind.js';
 import { WALLS, across, comparable } from './walls.js';
 import { Net, SHOW_VS, VS, head, overFS, program, seen } from './net.js';
 
@@ -17,8 +17,6 @@ const USUAL = [[0.5, 0.3], [0.42, 0.45], [0.58, 0.45], [0.42, 0.6], [0.58, 0.6]]
 const SIDES = { near: 0.25, reach: 0.03, most: 0.45, slope: 0.55 }; // light on the walls: the new nose is read a little nearer to its middle; size of a place, in half sides; largest difference taken over (logarithm); how far a wall looks aside
 const STRIP = 0.1; // half of the strip between the nostrils and its rims, in lengths of the nose (0.5 cm)
 const BEYOND = 0.22, SOFT = 0.04, GAP = [0.05, 0.2]; // half sides of the square: how far beyond the tracker's outline of the old nose the room surely begins; how softly the cheek ends; how wide the gap between both outlines must be: at the root there is none
-const SHINE = 0.08; // logarithm: how much brighter than the skin around it the remembered cheek may get
-const SEAM = [0.04, 0.1]; // half sides beyond the tracker's outline of the old nose over which the memory of the face gives way to the photo
 const f = (v) => v.toFixed(4);
 
 /** The file of light_mesh.py. */
@@ -90,8 +88,8 @@ float given(vec2 c) { vec2 p = c * .5 + .5; float side = uSide / ${LIGHT}.; retu
 const FINISH_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; flat in vec2 vSide; out vec4 o; uniform vec3 uAcross;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uShade, uRoom, uKnown; uniform sampler2D uKept, uFit, uBeside;
-${OUTLINE}${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uShade; uniform vec2 uRims[${ROWS}];
+${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
 vec3 shade(float k) { return pow(vec3(k), vec3(${RELIEF.warm.map(f)})); }
 void main() {
@@ -103,24 +101,13 @@ void main() {
   vec3 fetched = skin(from), room = vec3(0), colour = vec3(tile(uNet, then, uSide, 0., 3.).zw, tile(uNet, then, uSide, 1., 3.).x), end = fetched + colour;
   vec4 m = seen(texture(uMaps, vAt)), light = tile(uLight, thenNose, uSide / ${LIGHT}., 1., 2.);
   float paint = clamp(tile(uLight, then, uSide / ${LIGHT}., 1., 2.).w, 0., 1.); // the far cheek behind a big nose is nowhere in the photo: made of colour and pores, like the nose
-  // what the old nose hides of the far cheek comes from the memory of the face, and beside the old nose the photo stays as it is
-  vec3 rim = uFar != 0. ? outline(here.y) : vec3(0, -9, -9), known = vec3(0);
-  float open_ = 0., sure = 0., out_ = here.x * uFar;
-  if (uKnown > 0.) {
-    vec4 was = texture(uKept, vAt);
-    float hidden = 1. - smoothstep(rim.y + ${f(SEAM[0])}, rim.y + ${f(SEAM[1])}, out_);
-    vec3 level = texture(uBeside, vAt).rgb, off = log(was.rgb / max(was.a, .01) + .03) - level;
-    float up = max(dot(off, vec3(1. / 3.)), 0.); // brighter than the skin beside it: shine that the cheek had from the front, and has not from here
-    off += ${f(SHINE)} * (1. - exp(-up / ${f(SHINE)})) - up;
-    float photo = 1. - hidden, kept = hidden * was.a, both = photo + kept;
-    known = (skin(here) * photo + (exp(level + off + texture(uFit, vAt).rgb) - .03) * kept) / max(both, .001);
-    sure = uKnown * rim.x * beyond(here) * both;
-    end = mix(end, known, sure);
-  }
   // between the cheek's outline and the old nose's there is the room behind the head: the picture beyond the old nose, mirrored into the gap
-  if (uFar * uRoom != 0.) {
+  float open_ = 0.;
+  if (uFar != 0.) {
+    float row = clamp(vAt.y * ${f(ROWS)} - .5, 0., ${f(ROWS - 1)}), out_ = here.x * uFar;
+    vec2 rim = mix(uRims[int(row)], uRims[min(int(row) + 1, ${ROWS - 1})], fract(row));
     float old = rim.y + ${f(BEYOND)};
-    open_ = smoothstep(0., ${f(SOFT)}, out_ - rim.z) * smoothstep(${GAP.map(f).join(', ')}, rim.y - rim.z) * step(-2., min(rim.z, rim.y));
+    open_ = smoothstep(0., ${f(SOFT)}, out_ - rim.x) * smoothstep(${GAP.map(f).join(', ')}, rim.y - rim.x) * step(-2., min(rim.x, rim.y));
     room = skin(vec2(max(out_, 2. * old - out_) * uFar, here.y));
     end = mix(end, room, open_);
   }
@@ -172,7 +159,7 @@ void main() {
       mean += one; slope += vec2(x, y) * dot(one, vec3(1. / 3.));
     }
     vec3 grain = clamp(skin(here) - mean / 25., -${GRAIN}, ${GRAIN}) * clamp((float(${EDGE[1]}) - length(slope) / 10.) / float(${EDGE[1] - EDGE[0]}), 0., 1.);
-    end = mix(mix(mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour, known, sure), room, open_) * (1. - m.a) + nose + m.a * grain;
+    end = mix(mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour, room, open_) * (1. - m.a) + nose + m.a * grain;
   }
   o = vec4(mix(skin(here), clamp(end, 0., 1.), k), 1.);
 }`;
@@ -278,7 +265,7 @@ export class DrawnNet extends Net {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
   }
 
-  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, room = true, memory = null, shade = 1, walls = null } = {}) {
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, shade = 1, walls = null } = {}) {
     const gl = this.gl, { p, at } = this.finished;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -303,10 +290,8 @@ export class DrawnNet extends Net {
     gl.uniform3fv(at.uAcross, this.across);
     gl.uniform1f(at.uCompare, walls ? comparable(this.across) : 0);
     if (walls) gl.uniform2fv(at.uWalls, walls);
-    const known = memory && behind ? memory.ready : 0;
-    aside(gl, at, behind);
-    gl.uniform1f(at.uRoom, room ? 1 : 0); gl.uniform1f(at.uKnown, known);
-    if (known) { this.bind(7, memory.kept.tex); this.bind(8, memory.fit); this.bind(9, memory.level); }
+    gl.uniform1f(at.uFar, behind ? behind.far : 0);
+    if (behind) gl.uniform2fv(at.uRims, behind.rims);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.rest();
   }

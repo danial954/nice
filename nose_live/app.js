@@ -7,8 +7,7 @@ for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.da
 document.title = T.title;
 const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]).replace('.', '٫');
 const video = $('camera');
-let worker, under = 0, room = 1, fresh = false, running = false, told = 0, missing = 0, asked = null, since = 0;
-const ASK_MS = 12000; // the lens works without the turn of the head too: do not go on asking
+let worker, under = 0, room = 1, fresh = false, running = false, told = 0, missing = 0;
 
 /** The lens has usually stored these files already. */
 async function file(path) {
@@ -104,10 +103,7 @@ function done(data) {
   if (fresh && running && under < room) work();
   window.lensStats = data;
   missing = data.face ? 0 : missing + 1;
-  if (data.lacking !== asked) { asked = data.lacking; since = performance.now(); }
-  const text = missing >= 10 ? T.noFace : missing === 0 && asked && performance.now() - since < ASK_MS ? T.lacking[asked] : '';
-  if (text) $('hint').textContent = text;
-  $('hint').hidden = !text;
+  $('hint').hidden = missing < 10;
   if (performance.now() - told > 700) { told = performance.now(); $('stats').textContent = T.stats(fa(Math.round(data.fps)), fa(Math.round(data.lag))); }
 }
 
@@ -137,6 +133,7 @@ $('start').addEventListener('click', async () => {
       if (data.type === 'size') pressed(data.size);
       if (data.type === 'error') { console.error(data.message); under = 0; if (data.fatal) fail(`${T.failed} ${data.message}`); }
     };
+    $('hint').textContent = T.noFace;
     $('intro').hidden = true; $('live').hidden = false;
     running = true;
     loop();

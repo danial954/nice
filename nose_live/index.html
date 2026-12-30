@@ -28,7 +28,7 @@
 </section>
 <script type="module">
 // Browsers keep files for ten minutes and longer by themselves, and a phone went on showing the old lens: ask for every changing file first.
-const changing = ['app.js', 'look.js', 'strings.js', 'worker.js', 'style.css', '../nose/net.js', '../nose/plan.js', '../nose/drawn.js', '../nose/placing.js', '../nose/form.js', '../nose/moves.js', '../nose/behind.js', '../nose/walls.js', '../nose/memory.js', 'face_edges.json', 'forms.json', 'man_natural_frame.json', 'man_models.json', 'man_natural_mesh.bin', ...['classic', 'straight', 'scoop', 'upturned', 'fancy'].map((n) => `man_${n}_moves.bin`)];
+const changing = ['app.js', 'look.js', 'strings.js', 'worker.js', 'style.css', '../nose/net.js', '../nose/plan.js', '../nose/drawn.js', '../nose/placing.js', '../nose/form.js', '../nose/moves.js', '../nose/behind.js', '../nose/walls.js', 'face_edges.json', 'forms.json', 'man_natural_frame.json', 'man_models.json', 'man_natural_mesh.bin', ...['classic', 'straight', 'scoop', 'upturned', 'fancy'].map((n) => `man_${n}_moves.bin`)];
 await Promise.all(changing.map((f) => fetch(f, { cache: 'no-cache' }).catch(() => {})));
 import('./app.js');
 </script>
