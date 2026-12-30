@@ -3,16 +3,20 @@
 import { laid } from './placing.js';
 import { GRID, knots, lying, moves } from './moves.js';
 import { ROWS } from './behind.js';
+import { WALLS, across, comparable } from './walls.js';
 import { Net, SHOW_VS, VS, head, overFS, program, seen } from './net.js';
 
 export const CHANNELS = { input: 28, output: 12 };
 const SIDE = 512, SAMPLES = 4, LIGHT = 2, TONE = 16, TAPS = 8, GRAIN = 0.05, FAINT = 0.02, EDGE = [0.06, 0.14]; // side of the maps: twice what the network sees, so that the edge of the nose is sharp on the screen
 
 // The light of the network is coarse (a place in it is some 14 pixels of a phone), so rims, folds and openings are drawn from the 3D nose itself, only on the screen (owner, Dec 30: noses blurred, forms all alike).
-// side: light on what leans more than its surroundings; fold, bulge: hollows darker, rims lighter; reach: of the surroundings; rim: skin that turns away from the camera is darker, so the nose stands out from the cheek behind it; inward: how far from the outline its light is read; from, to: where an opening begins and is whole; dark: how dark it is; soft: its rim, drawn from triangles, is evened out so far around; warm: shade on skin takes less from the red than from the blue
-const RELIEF = { side: 0.65, fold: 0.3, bulge: 0.18, reach: 0.03, least: 0.4, most: 1.35, rim: 0.13, inward: 0.006, above: 0.12, places: 12, from: 0.12, to: 1, dark: 0.85, least_dark: 0.72, darkest: 0.95, soft: 0.007, warm: [0.85, 1.05, 1.12] };
+// Only lighter, never darker than the network's light, but for the openings: painted shades beside the bridge, in the folds and at the outline looked dirty on the phone (owner, Dec 30).
+// side: light on what leans more than its surroundings; fold, bulge: hollows get less of it, rims more; reach: of the surroundings; inward: how far from the outline its light is read; from, to: where an opening begins and is whole; dark: how dark it is; soft: its rim, drawn from triangles, is evened out so far around; warm: shade on skin takes less from the red than from the blue
+const RELIEF = { side: 0.65, fold: 0.3, bulge: 0.18, reach: 0.03, most: 1.35, inward: 0.006, above: 0.12, places: 12, from: 0.12, to: 1, dark: 0.85, least_dark: 0.72, darkest: 0.95, soft: 0.007, warm: [0.85, 1.05, 1.12] };
+const USUAL = [[0.5, 0.3], [0.42, 0.45], [0.58, 0.45], [0.42, 0.6], [0.58, 0.6]], LUMA = [0.3, 0.59, 0.11], STRONG = { light: 0.3, dark: 0.75, below: [0.1, 0.45], held: 0.6, side: 0.6, even: 0.35 }; // places of the square whose mean light counts as neither lit nor in shadow; brightness of a colour; the user's strong shading. side: how much larger the real difference of the two walls gets; even: how much of it goes to what the network darkens on both sides alike; how much of it the lit side gets, how far (logarithm) it may darken at most, and from which slope downwards it lets go: there lie the lip's skin and the strip between the nostrils, which got shining spots (owner, Dec 30)
+const SIDES = { near: 0.25, reach: 0.03, most: 0.45, slope: 0.55 }; // light on the walls: the new nose is read a little nearer to its middle; size of a place, in half sides; largest difference taken over (logarithm); how far a wall looks aside
 const STRIP = 0.1; // half of the strip between the nostrils and its rims, in lengths of the nose (0.5 cm)
-const BEYOND = 0.12, SOFT = 0.04; // half sides of the square: how far beyond the tracker's outline of the old nose the room surely begins; how softly the cheek ends
+const BEYOND = 0.22, SOFT = 0.04, GAP = [0.05, 0.2]; // half sides of the square: how far beyond the tracker's outline of the old nose the room surely begins; how softly the cheek ends; how wide the gap between both outlines must be: at the root there is none
 const f = (v) => v.toFixed(4);
 
 /** The file of light_mesh.py. */
@@ -61,13 +65,33 @@ void main() {
   }
   o = vec4(s / ${TAPS * TAPS}., 1.);
 }`;
+// How much more light the second wall of the person's own nose gets than the first, beyond what the network has already given the new one: worked out once a picture, in the corners
+const FINISH_VS = SHOW_VS.replace('out vec2 vAt;', `out vec2 vAt; flat out vec2 vSide;
+uniform sampler2D uA, uLight, uTone; uniform float uSide, uCompare; uniform vec2 uWalls[${WALLS.length}];
+const vec3 LUMA = vec3(${LUMA.map(f)});
+float own(vec2 c) {
+  float sum = 0.;
+  for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 q = c + vec2(x, y) * ${f(SIDES.reach)} / 1.5; sum += dot(texture(uA, (uAt.xy + (uRight * q.x + vec2(-uRight.y, uRight.x) * q.y) * uAt.z) / uSize).rgb, LUMA); }
+  return sum;
+}
+float given(vec2 c) { vec2 p = c * .5 + .5; float side = uSide / ${LIGHT}.; return dot(texture(uTone, p).rgb + texture(uLight, vec2(clamp(p.x * side, .5, side - .5) / (2. * side), p.y)).yzw, LUMA); }
+`).replace('vAt = c;', `vAt = c; vSide = vec2(0);
+  if (uCompare > 0.) {
+    vec4 sum = vec4(.001);
+    for (int i = 0; i < ${WALLS.length / 2}; i++) {
+      vec2 a = uWalls[i], b = uWalls[i + ${WALLS.length / 2}], mid = (a + b) / 2.;
+      sum += vec4(own(a), own(b), given(mix(a, mid, ${f(SIDES.near)})), given(mix(b, mid, ${f(SIDES.near)})));
+    }
+    float real = log(sum.y / sum.x); // half the difference that is missing, and half the real one: what the user's stronger shading makes larger
+    vSide = uCompare * clamp(vec2(real - log(max(sum.w, .01) / max(sum.z, .01)), real), -${f(SIDES.most)}, ${f(SIDES.most)}) / 2.;
+  }`);
 const FINISH_FS = `#version 300 es
 precision highp float;
-in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar; uniform vec2 uRims[${ROWS}];
+in vec2 vAt; flat in vec2 vSide; out vec4 o; uniform vec3 uAcross;
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uShade; uniform vec2 uRims[${ROWS}];
 ${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
-vec3 shade(float k) { return k < 1. ? pow(vec3(k), vec3(${RELIEF.warm.map(f)})) : vec3(k); }
+vec3 shade(float k) { return pow(vec3(k), vec3(${RELIEF.warm.map(f)})); }
 void main() {
   vec2 e = min(vAt, 1. - vAt), here = vAt * 2. - 1.;
   float k = uStrength * smoothstep(0., .06, min(e.x, e.y));
@@ -83,7 +107,7 @@ void main() {
     float row = clamp(vAt.y * ${f(ROWS)} - .5, 0., ${f(ROWS - 1)}), out_ = here.x * uFar;
     vec2 rim = mix(uRims[int(row)], uRims[min(int(row) + 1, ${ROWS - 1})], fract(row));
     float old = rim.y + ${f(BEYOND)};
-    open_ = smoothstep(0., ${f(SOFT)}, out_ - rim.x) * smoothstep(0., .06, rim.y - rim.x) * step(-2., min(rim.x, rim.y));
+    open_ = smoothstep(0., ${f(SOFT)}, out_ - rim.x) * smoothstep(${GAP.map(f).join(', ')}, rim.y - rim.x) * step(-2., min(rim.x, rim.y));
     room = skin(vec2(max(out_, 2. * old - out_) * uFar, here.y));
     end = mix(end, room, open_);
   }
@@ -104,15 +128,27 @@ void main() {
     thenNose += inside * ${f(RELIEF.inward)};
     light = tile(uLight, thenNose, uSide / ${LIGHT}., 1., 2.);
     vec3 nose = m.a * (tone + tile(uLight, thenNose, uSide / ${LIGHT}., 0., 2.).yzw) + tone * dot(light.xy, m.xy);
+    float side = clamp(dot(vec3(lean, sqrt(max(0., 1. - dot(lean, lean)))), uAcross) / ${f(SIDES.slope)}, -1.2, 1.2), more = ${f(STRONG.side)} * max(uShade - 1., 0.) * vSide.y * side;
+    nose *= exp(vSide.x * side + (more > 0. ? ${f(STRONG.light)} * (1. - exp(-more)) : ${f(STRONG.dark)} * (exp(more / ${f(STRONG.dark)}) - 1.)));
+    if (uShade != 1.) { // the user's strength of the shading: 1 is the network's own light, 0 the mean light everywhere, above 1 the brightness goes further away from it and the colour stays
+      vec3 mean_ = vec3(0);
+      ${USUAL.map((p) => `mean_ += tile(uLight, vec2(${p.map(f)}), uSide / ${LIGHT}., 0., 2.).yzw;`).join(' ')}
+      mean_ = tone + mean_ / ${f(USUAL.length)};
+      const vec3 luma = vec3(${LUMA.map(f)});
+      if (uShade < 1.) nose = mix(m.a * mean_, nose, uShade);
+      else {
+        float far = log(clamp(dot(nose / body, luma) / max(dot(mean_, luma), .02), .1, 4.)) * ${f(STRONG.even)} * (uShade - 1.), down = smoothstep(${STRONG.below.map(f).join(', ')}, lean.y);
+        nose *= exp(far > 0. ? ${f(STRONG.light)} * (1. - exp(-far)) * (1. - down) : ${f(STRONG.dark)} * (exp(far / ${f(STRONG.dark)}) - 1.) * (1. - ${f(STRONG.held)} * down));
+      }
+    }
     // underneath, the photo has moustache and the shadow of the old nose, and the nose got their blue-grey: no more blue than the middle of the nose has; shadows on skin are warm
     vec3 warm = texture(uTone, vec2(.5, .45)).rgb;
     nose.b = min(nose.b, mix(nose.b, dot(nose.rg, vec2(.5)) * warm.b / max(dot(warm.rg, vec2(.5)), .05), m.a * smoothstep(.2, .6, m.y / max(m.a, .05)))); // only what looks down: in light from the side the lit wall got yellow
     if (sum > 0.) {
       float sure = smoothstep(3., 10., sum) * smoothstep(.5, 1., m.a);
       bend *= sure / sum;
-      nose *= shade(clamp(1. + ${f(RELIEF.side)} * sure * dot(light.xy - vec2(0., ${f(RELIEF.above)}), lean - usual / sum) + ${f(RELIEF.fold)} * min(bend, 0.) + ${f(RELIEF.bulge)} * max(bend, 0.), ${f(RELIEF.least)}, ${f(RELIEF.most)}));
+      nose *= clamp(1. + uShade * ${f(RELIEF.side)} * sure * dot(light.xy - vec2(0., ${f(RELIEF.above)}), lean - usual / sum) + ${f(RELIEF.fold)} * min(bend, 0.) + ${f(RELIEF.bulge)} * max(bend, 0.), 1., ${f(RELIEF.most)});
     }
-    nose *= shade(1. - ${f(RELIEF.rim)} * smoothstep(.25, .75, 1. - sqrt(max(0., 1. - dot(lean, lean)))));
     float open = m.z / body * 2.;
     for (int i = 0; i < 6; i++) { float turn = float(i) * 1.0472; vec4 s = seen(texture(uMaps, vAt + vec2(cos(turn), sin(turn)) * ${f(RELIEF.soft)})); open += s.z / max(s.a, .05); }
     nose *= shade(1. - smoothstep(${f(RELIEF.from)}, ${f(RELIEF.to)}, open / 8.) * clamp(${f(RELIEF.dark)} + light.z / 2., ${f(RELIEF.least_dark)}, ${f(RELIEF.darkest)}));
@@ -144,7 +180,7 @@ export class DrawnNet extends Net {
     this.solid = program(gl, MESH_VS, MESH_FS);
     this.mean = program(gl, VS, MEAN_FS);
     this.toned = program(gl, VS.replace('uniform int uFirst, uTiles;', 'const int uFirst = 0, uTiles = 1;'), TONE_FS);
-    this.finished = program(gl, SHOW_VS, FINISH_FS);
+    this.finished = program(gl, FINISH_VS, FINISH_FS);
     this.light = this.target(size.side / 2 / LIGHT * 2, size.side / 2 / LIGHT);
     this.tone = this.target(TONE, TONE);
     this.body = gl.createVertexArray();
@@ -187,6 +223,7 @@ export class DrawnNet extends Net {
   /** Draws the 3D nose for this picture; before run() and draw(). lies: see steady() in placing.js, sq: the square, pose: of this picture (pose() of plan.js), gets the places of the nose too. */
   place3d(lies, sq, pose = null) {
     const gl = this.gl, { p, at } = this.solid, m = laid(lies, this.mesh, sq);
+    this.across = across(m.normals);
     if (pose) Object.assign(pose, lying(this.knots, this.points, m));
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
     gl.viewport(0, 0, SIDE, SIDE);
@@ -228,7 +265,7 @@ export class DrawnNet extends Net {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
   }
 
-  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null } = {}) {
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, shade = 1, walls = null } = {}) {
     const gl = this.gl, { p, at } = this.finished;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -249,6 +286,10 @@ export class DrawnNet extends Net {
     if (rect) gl.uniform4fv(at.uRect, rect);
     gl.uniform1f(at.uSide, this.size.side / 2);
     gl.uniform1f(at.uStrength, strength);
+    gl.uniform1f(at.uShade, shade);
+    gl.uniform3fv(at.uAcross, this.across);
+    gl.uniform1f(at.uCompare, walls ? comparable(this.across) : 0);
+    if (walls) gl.uniform2fv(at.uWalls, walls);
     gl.uniform1f(at.uFar, behind ? behind.far : 0);
     if (behind) gl.uniform2fv(at.uRims, behind.rims);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

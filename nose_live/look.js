@@ -9,6 +9,8 @@ export const FACE = 'face.json';
 export const FORMS = 'forms.json', FRAME = 'man_natural_frame.json';
 /** The ready-made noses on the triangles of man_natural_mesh.bin, shaped after side views of operated noses (models.py). */
 export const MODELS = 'man_models.json', PLAIN = 'man_natural';
+/** Slider for the strength of the light and shadow on the nose: 0 is the light as the network sees it, -100 none, 200 three times as strong. No part of the form, so a ready-made nose does not reset it. */
+export const SHADING = { unit: 'percent', min: -100, max: 200, step: 10 };
 export const EDGES = 'face_edges.json'; // which landmarks of the tracker are neighbours (MediaPipe, Apache 2.0)
 export const ASIDE = 30; // degrees from which the room behind the head can show beside the nose
 export const FIRST = 'D';

@@ -1,5 +1,5 @@
 // Page of the nose lens: camera and controls. The work happens in worker.js.
-import { FIRST, FORMS, MODELS, WEIGHTS } from './look.js';
+import { FIRST, FORMS, MODELS, SHADING, WEIGHTS } from './look.js';
 import T from './strings.js';
 
 const $ = (id) => document.getElementById(id), query = new URLSearchParams(location.search), lips = new URL('../lips/', import.meta.url).href;
@@ -45,7 +45,8 @@ function fail(text) { running = false; $('live').hidden = true; $('hint').hidden
 
 // The form of the new nose: ready-made ones, and one slider at a time, so that the face stays in sight
 const [{ sliders, presets }, { models }] = await Promise.all([FORMS, MODELS].map(async (f) => (await fetch(f)).json())), slider = $('wish');
-let nose = presets.natural.model, wish = {}, chosen = Object.keys(sliders)[0];
+let nose = presets.natural.model, wish = {}, light = 0, chosen = Object.keys(sliders)[0];
+const all = { ...sliders, shading: SHADING }, value = (k) => (k === 'shading' ? light : wish[k]) || 0;
 function button(box, text, tap) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', tap); box.append(b); return b; }
 const same = (a, b) => Object.keys(sliders).every((k) => (a[k] || 0) === (b[k] || 0));
 /** The side view of a nose as a small drawing: root above, tip to the right. */
@@ -61,19 +62,20 @@ const ready = Object.entries(presets).map(([k, p]) => {
   b.prepend(outline(models[p.model].side));
   return [p, b];
 });
-const names = Object.keys(sliders).map((k) => [k, button($('sliders'), T.sliders[k], () => { chosen = k; show(); })]);
+const names = Object.keys(all).map((k) => [k, button($('sliders'), T.sliders[k], () => { chosen = k; show(); })]);
 function show() {
-  const s = sliders[chosen], v = wish[chosen] || 0;
+  const s = all[chosen], v = value(chosen);
   Object.assign(slider, { min: s.min, max: s.max, step: s.step }); slider.value = v;
   $('name').textContent = T.sliders[chosen];
   $('value').textContent = v ? `${T.units[s.unit](fa(Math.abs(v)))} ${T.ways[chosen][v > 0 ? 1 : 0]}` : T.rest;
   slider.setAttribute('aria-valuetext', $('value').textContent);
   for (const [p, b] of ready) b.setAttribute('aria-pressed', nose === p.model && same(p.wish || {}, wish));
-  for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!wish[k]); }
-  $('tune').classList.toggle('moved', Object.values(wish).some(Boolean));
+  for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!value(k)); }
+  $('tune').classList.toggle('moved', Object.keys(all).some(value));
 }
-function send() { show(); worker?.postMessage({ type: 'set', nose, wish }); }
-slider.addEventListener('input', () => { wish = { ...wish, [chosen]: Number(slider.value) }; send(); });
+const state = () => ({ type: 'set', nose, wish, shade: 1 + light / 100 });
+function send() { show(); worker?.postMessage(state()); }
+slider.addEventListener('input', () => { if (chosen === 'shading') light = Number(slider.value); else wish = { ...wish, [chosen]: Number(slider.value) }; send(); });
 /** Either the ready-made noses or the sliders, never both: the panel has to leave the face in sight. */
 function tuning(on) {
   $('tuning').hidden = !on; $('presets').hidden = on;
@@ -121,7 +123,7 @@ $('start').addEventListener('click', async () => {
     await new Promise((ok, bad) => {
       worker.onerror = (e) => bad(new Error(e.message || 'worker'));
       worker.onmessage = ({ data }) => (data.type === 'ready' ? ok() : data.type === 'error' && bad(new Error(data.message)));
-      worker.postMessage({ type: 'set', nose, wish });
+      worker.postMessage(state());
       worker.postMessage({ type: 'init', canvas: off, base: lips, parts: { wasm: new Blob([wasm], { type: 'application/wasm' }), model, plan }, size, origin: performance.timeOrigin }, [off]);
     });
     pressed(size);
