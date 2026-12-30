@@ -16,6 +16,8 @@ export default {
   nets: { D: 'روش جدید' },
   stats: (fps, lag) => `${fps} تصویر در ثانیه، تأخیر ${lag} میلی‌ثانیه`,
   noFace: 'صورت دیده نمی‌شود',
+  // what the lens still has to see of the cheeks (Shown in ../nose/memory.js); the words of the lip lens
+  lacking: { front: 'روبه‌رو به گوشی نگاه کنید', turn: 'سرتان را کمی به چپ و راست بچرخانید' },
   camera: 'اجازهٔ دوربین داده نشد. در تنظیمات مرورگر اجازه بدهید و دوباره امتحان کنید.',
   unable: 'این مرورگر لنز را اجرا نمی‌کند. با کروم به‌روز امتحان کنید.',
   failed: 'لنز متوقف شد:',

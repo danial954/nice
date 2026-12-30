@@ -163,7 +163,7 @@ export function program(gl, vs, fs) {
   for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const { name } = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, name); if (l) at[name.replace('[0]', '')] = l; } // a list is called name[0]
   if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, block, 0);
   gl.useProgram(p);
-  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ['uLight', 3], ['uMaps', 4], ['uTone', 5], ['uMoves', 6], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
+  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ['uLight', 3], ['uMaps', 4], ['uTone', 5], ['uMoves', 6], ['uKept', 7], ['uFit', 8], ['uBeside', 9], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
   const made = { p, at };
   mine.set(fs, made);
   return made;
