@@ -114,14 +114,16 @@ const CALM_FS = `${head(false)}void main() {
   o = s / ${CALM * CALM}.;
 }`;
 // The new answer over the last one, which is first carried to where the head is now; its two tiles must not run into each other.
-const OVER_FS = `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3, uB0; uniform vec3 uMapX, uMapY; uniform float uShare; uniform int uTiles;')}${PICK}
+// was: how to find the last answer for the place `at` of the square.
+export const overFS = (more, was) => `${head(false).replace('uniform sampler2D uA, uB;', 'uniform sampler2D uA0, uA1, uA2, uA3, uB0; uniform float uShare; uniform int uTiles;')}${more}
+vec4 last(vec2 at) { float side = float(uSide); vec2 c = clamp(at * side, .5, side - .5); return texture(uB0, vec2((c.x + float(vTile) * side) / (float(uTiles) * side), c.y / side)); }
+${PICK}
 void main() {
   ivec2 p = HERE, q = p >> 1;
-  float side = float(uSide);
-  vec3 c = vec3((vec2(p) + .5) / side * 2. - 1., 1.);
-  vec2 was = clamp((vec2(dot(uMapX, c), dot(uMapY, c)) + 1.) / 2. * side, .5, side - .5);
-  o = mix(texture(uB0, vec2((was.x + float(vTile) * side) / (float(uTiles) * side), was.y / side)), pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
+  vec2 at = (vec2(p) + .5) / float(uSide);
+  o = mix(${was}, pick(p & 1, ivec2(q.x + vTile * uSide / 2, q.y)), uShare);
 }`;
+const OVER_FS = overFS('uniform vec3 uMapX, uMapY;', 'last((vec2(dot(uMapX, vec3(at * 2. - 1., 1.)), dot(uMapY, vec3(at * 2. - 1., 1.))) + 1.) / 2.)');
 // What the network does with the picture (show() of model.py): skin moved, where the last value says so skin of a second layer moved its own way, then a colour difference added. Its rim runs out, so that the square never shows.
 export const SHOW_VS = `#version 300 es
 uniform vec4 uRect, uAt; uniform vec2 uRight, uSize; uniform int uInset; uniform float uMirror; out vec2 vAt;
@@ -161,7 +163,7 @@ export function program(gl, vs, fs) {
   for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const { name } = gl.getActiveUniform(p, i), l = gl.getUniformLocation(p, name); if (l) at[name] = l; }
   if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, block, 0);
   gl.useProgram(p);
-  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ['uLight', 3], ['uMaps', 4], ['uTone', 5], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
+  for (const [name, unit] of [['uA', 0], ['uB', 1], ['uNet', 1], ['uCalm', 2], ['uLight', 3], ['uMaps', 4], ['uTone', 5], ['uMoves', 6], ...FOUR.flatMap((k) => [[`uA${k}`, k], [`uB${k}`, 4 + k]])]) if (at[name]) gl.uniform1i(at[name], unit);
   const made = { p, at };
   mine.set(fs, made);
   return made;
@@ -226,7 +228,7 @@ export class Net {
     this.tilesOut = last.channels / 4;
     this.answer = this.target(last.side * this.tilesOut, last.side); // a run that is under way never shows
     this.join = quad ? program(gl, VS, JOIN_FS) : null;
-    if (this.steady) { this.over = program(gl, VS, OVER_FS); this.spare = this.target(this.answer.w, this.answer.h); }
+    if (this.steady) { this.over = program(gl, VS, this.overWords); this.spare = this.target(this.answer.w, this.answer.h); }
     this.calm = program(gl, VS, CALM_FS);
     this.shift = this.target(last.side / CALM, last.side / CALM);
   }
@@ -259,6 +261,12 @@ export class Net {
   /** The texture bound last is read between its pixels. */
   smooth() { const gl = this.gl; for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); }
 
+  get overWords() { return OVER_FS; }
+  /** Tells the shader where the places of pose `now` were in the picture the last answer is about. */
+  back(at, now) {
+    const map = carry(now, this.about);
+    this.gl.uniform3fv(at.uMapX, map.slice(0, 3)); this.gl.uniform3fv(at.uMapY, map.slice(3));
+  }
   bind(unit, tex) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
 
   place(at, sq, W, H) {
@@ -318,12 +326,13 @@ export class Net {
     const gl = this.gl, last = this.slots[this.where[this.plan.shapes.length - 1]];
     if (this.quad) {
       if (this.share < 1 && this.pose) {
-        const { at } = this.over, map = carry(this.pose, this.about);
+        const { at } = this.over;
         this.into(this.spare);
         this.tiles(this.over, this.size.side / 2, this.tilesOut);
         this.bind(4, this.answer.tex[0]);
         this.smooth();
-        gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3)); gl.uniform1f(at.uShare, this.share);
+        this.back(at, this.pose);
+        gl.uniform1f(at.uShare, this.share);
         [this.answer, this.spare] = [this.spare, this.answer];
       } else if (this.share < 1) { // over the last answer, which has to stay
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.answer.fbo);
@@ -362,8 +371,7 @@ export class Net {
       this.bind(2 - i, t.tex[0]);
       this.smooth();
     });
-    const map = carry(pose, this.about);
-    gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3));
+    this.back(at, pose);
     this.place(at, sq, W, H);
     gl.uniform1i(at.uInset, rect ? 1 : 0);
     gl.uniform1f(at.uMirror, mirror ? -1 : 1);

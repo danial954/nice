@@ -15,10 +15,18 @@ button:disabled { opacity: .6; }
 #live { position: fixed; inset: auto 0 0; background: var(--card); padding-bottom: max(var(--gap), env(safe-area-inset-bottom)); display: grid; gap: var(--near); }
 #live p { margin: 0; font-size: 13px; text-align: center; }
 .row { display: flex; align-items: center; gap: var(--near); }
-#strength { flex: 1; height: var(--tap); accent-color: var(--accent); }
-#value { min-width: 3em; text-align: end; }
+#presets, #nets { gap: 4px; }
+#presets button { flex: 1; font-size: 14px; padding: 0 4px; }
+#sliders { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 calc(var(--gap) * -1); padding: 0 var(--gap); }
+#sliders button { flex: none; padding: 0 14px; font-size: 14px; font-weight: 400; }
+#sliders .moved::after { content: ' •'; color: var(--accent); }
+#wish { flex: 1; min-width: 0; height: var(--tap); accent-color: var(--accent); }
+#name { display: none; }
+#value { width: 9.5em; font-size: 14px; text-align: end; }
 #before { flex: 1; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
-#nets { flex: 1; display: flex; gap: 4px; }
+#nets { flex: 1; display: flex; }
+#nets:empty { display: none; }
 #nets button { flex: 1; }
-#nets [aria-pressed=true] { background: var(--accent); color: var(--ground); }
+#live [aria-pressed=true] { background: var(--accent); color: var(--ground); }
 #hint { position: fixed; inset: max(var(--gap), env(safe-area-inset-top)) var(--gap) auto; margin: 0; padding: var(--near); text-align: center; color: var(--ink); background: var(--card); border-radius: var(--round); }
+#sliders [aria-pressed=true].moved::after { color: inherit; }

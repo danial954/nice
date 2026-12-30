@@ -14,7 +14,9 @@
 <video id="camera" playsinline muted hidden></video>
 <p id="hint" role="status" hidden></p>
 <section id="live" hidden>
-  <label class="row"><span data-t="strength"></span><input id="strength" type="range" min="0" max="100" step="5" value="100"><output id="value" for="strength"></output></label>
+  <div id="presets" class="row" role="group"></div>
+  <div id="sliders" role="group"></div>
+  <label class="row"><span id="name"></span><input id="wish" type="range"><output id="value" for="wish"></output></label>
   <div class="row"><button id="before" data-t="before"></button><div id="nets" role="group"></div></div>
   <p id="stats"></p>
 </section>
@@ -24,7 +26,7 @@
 </section>
 <script type="module">
 // Browsers keep files for ten minutes and longer by themselves, and a phone went on showing the old lens: ask for every changing file first.
-const changing = ['app.js', 'look.js', 'strings.js', 'worker.js', 'style.css', '../nose/net.js', '../nose/plan.js', '../nose/drawn.js', '../nose/placing.js'];
+const changing = ['app.js', 'look.js', 'strings.js', 'worker.js', 'style.css', '../nose/net.js', '../nose/plan.js', '../nose/drawn.js', '../nose/placing.js', '../nose/form.js', '../nose/moves.js', 'forms.json', 'man_natural_frame.json'];
 await Promise.all(changing.map((f) => fetch(f, { cache: 'no-cache' }).catch(() => {})));
 import('./app.js');
 </script>

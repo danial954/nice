@@ -1,11 +1,11 @@
 // The nose that is drawn, not guessed: the 3D nose of the library lies on the face at the angle of the head (placing.js), and the network only
 // gives light, colour and the skin that fills the place of the old nose. So the form is the same in every picture. finish() of tools/lab/nose_lens/model.py does the same sums.
 import { laid } from './placing.js';
-import { carry } from './plan.js';
-import { Net, SHOW_VS, VS, head, program, seen } from './net.js';
+import { GRID, knots, lying, moves } from './moves.js';
+import { Net, SHOW_VS, VS, head, overFS, program, seen } from './net.js';
 
 export const CHANNELS = { input: 28, output: 12 };
-const SIDE = 512, SAMPLES = 4, LIGHT = 2, TONE = 16, TAPS = 8, GRAIN = 0.05, FAINT = 0.02; // side of the maps: twice what the network sees, so that the edge of the nose is sharp on the screen
+const SIDE = 512, SAMPLES = 4, LIGHT = 2, TONE = 16, TAPS = 8, GRAIN = 0.05, FAINT = 0.02, EDGE = [0.06, 0.14]; // side of the maps: twice what the network sees, so that the edge of the nose is sharp on the screen
 
 /** The file of light_mesh.py. */
 export function readMesh(buffer) {
@@ -54,24 +54,29 @@ void main() {
 const FINISH_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform vec3 uMapX, uMapY; uniform float uSide, uStrength;
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength;
 ${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
 void main() {
   vec2 e = min(vAt, 1. - vAt), here = vAt * 2. - 1.;
   float k = uStrength * smoothstep(0., .06, min(e.x, e.y));
-  vec2 then = (vec2(dot(uMapX, vec3(here, 1.)), dot(uMapY, vec3(here, 1.))) + 1.) / 2.; // the same place of the face in the picture the answer is about
+  vec4 way = texture(uMoves, vAt) / 2.;
+  vec2 then = vAt + way.xy, thenNose = vAt + way.zw; // the same place of the skin and of the 3D nose in the picture the answer is about
   vec2 from = here + texture(uCalm, then).xy;
   vec3 fetched = skin(from), colour = vec3(tile(uNet, then, uSide, 0., 3.).zw, tile(uNet, then, uSide, 1., 3.).x), end = fetched + colour;
-  vec4 m = seen(texture(uMaps, vAt)), light = tile(uLight, then, uSide / ${LIGHT}., 1., 2.);
-  float paint = clamp(light.w, 0., 1.); // the far cheek behind a big nose is nowhere in the photo: made of colour and pores, like the nose
+  vec4 m = seen(texture(uMaps, vAt)), light = tile(uLight, thenNose, uSide / ${LIGHT}., 1., 2.);
+  float paint = clamp(tile(uLight, then, uSide / ${LIGHT}., 1., 2.).w, 0., 1.); // the far cheek behind a big nose is nowhere in the photo: made of colour and pores, like the nose
   if (m.a > 0. || paint > 0.) {
-    vec3 tone = texture(uTone, vAt).rgb, nose = m.a * (tone + tile(uLight, then, uSide / ${LIGHT}., 0., 2.).yzw) + tone * dot(light.xy, m.xy), mean = vec3(0);
+    vec3 tone = texture(uTone, vAt).rgb, nose = m.a * (tone + tile(uLight, thenNose, uSide / ${LIGHT}., 0., 2.).yzw) + tone * dot(light.xy, m.xy), mean = vec3(0);
+    vec2 slope = vec2(0); // how much brighter one side is than the other: an edge of the old nose, not pores
     nose *= 1. - m.z / max(m.a, .05) * clamp(.7 + light.z, 0., 1.);
     // mean of 5 x 5 pixels of the network's picture, in nine reads: 1.5 pixels aside lies between two of them
     float px = 2. / (uSide * 2.);
-    for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) mean += skin(from + vec2(x, y) * 1.5 * px) * float((x == 0 ? 1 : 2) * (y == 0 ? 1 : 2));
-    vec3 grain = clamp(fetched - mean / 25., -${GRAIN}, ${GRAIN});
+    for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+      vec3 one = skin(from + vec2(x, y) * 1.5 * px) * float((x == 0 ? 1 : 2) * (y == 0 ? 1 : 2));
+      mean += one; slope += vec2(x, y) * dot(one, vec3(1. / 3.));
+    }
+    vec3 grain = clamp(fetched - mean / 25., -${GRAIN}, ${GRAIN}) * clamp((float(${EDGE[1]}) - length(slope) / 10.) / float(${EDGE[1] - EDGE[0]}), 0., 1.);
     end = (mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour) * (1. - m.a) + nose + m.a * grain;
   }
   o = vec4(mix(skin(here), clamp(end, 0., 1.), k), 1.);
@@ -79,11 +84,17 @@ void main() {
 
 export class DrawnNet extends Net {
   get withMaps() { return true; }
+  // channels 0-4 and 11 of the answer belong to the skin, 5-10 to the 3D nose
+  get overWords() { return overFS('uniform sampler2D uMoves;', 'vTile == 0 ? last(at + texture(uMoves, at).xy / 2.) : vTile == 1 ? vec4(last(at + texture(uMoves, at).xy / 2.).x, last(at + texture(uMoves, at).zw / 2.).yzw) : vec4(last(at + texture(uMoves, at).zw / 2.).xyz, last(at + texture(uMoves, at).xy / 2.).w)'); }
 
   /** mesh: see readMesh(); the rest as for Net. */
   constructor(gl, size, mesh, options) {
     super(gl, { ...size, ...CHANNELS }, options);
     this.mesh = mesh;
+    this.points = mesh.points;
+    this.knots = knots(mesh);
+    this.way = this.target(GRID, GRID);
+    this.ways = new Float32Array(GRID * GRID * 4);
     this.solid = program(gl, MESH_VS, MESH_FS);
     this.mean = program(gl, VS, MEAN_FS);
     this.toned = program(gl, VS.replace('uniform int uFirst, uTiles;', 'const int uFirst = 0, uTiles = 1;'), TONE_FS);
@@ -118,9 +129,19 @@ export class DrawnNet extends Net {
     this.rest();
   }
 
-  /** Draws the 3D nose for this picture; before run() and draw(). lies: see steady() in placing.js, sq: the square. */
-  place3d(lies, sq) {
+  /** Another form of the 3D nose from now on: points in the layout of mesh.points (form.js). */
+  reshape(points) {
+    const gl = this.gl;
+    this.points = points;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, points);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+
+  /** Draws the 3D nose for this picture; before run() and draw(). lies: see steady() in placing.js, sq: the square, pose: of this picture (pose() of plan.js), gets the places of the nose too. */
+  place3d(lies, sq, pose = null) {
     const gl = this.gl, { p, at } = this.solid, m = laid(lies, this.mesh, sq);
+    if (pose) Object.assign(pose, lying(this.knots, this.points, m));
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
     gl.viewport(0, 0, SIDE, SIDE);
     gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
@@ -143,6 +164,13 @@ export class DrawnNet extends Net {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  back(at, now) {
+    const gl = this.gl;
+    this.bind(6, this.way.tex[0]);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GRID, GRID, gl.RGBA, gl.FLOAT, moves(now, this.about, this.ways));
+    this.smooth();
+  }
+
   finish() {
     super.finish();
     const gl = this.gl, { at } = this.mean;
@@ -154,7 +182,7 @@ export class DrawnNet extends Net {
   }
 
   draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null } = {}) {
-    const gl = this.gl, { p, at } = this.finished, map = carry(pose, this.about);
+    const gl = this.gl, { p, at } = this.finished;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
     this.into(this.tone);
@@ -167,7 +195,7 @@ export class DrawnNet extends Net {
     gl.useProgram(p);
     [[1, this.answer], [2, this.shift], [3, this.light], [5, this.tone]].forEach(([unit, t]) => { this.bind(unit, t.tex[0]); this.smooth(); });
     this.bind(4, this.maps);
-    gl.uniform3fv(at.uMapX, map.slice(0, 3)); gl.uniform3fv(at.uMapY, map.slice(3));
+    this.back(at, pose);
     this.place(at, sq, W, H);
     gl.uniform1i(at.uInset, rect ? 1 : 0);
     gl.uniform1f(at.uMirror, mirror ? -1 : 1);
@@ -181,7 +209,7 @@ export class DrawnNet extends Net {
   close() {
     const gl = this.gl;
     super.close();
-    for (const t of [this.light, this.tone]) { t.tex.forEach((x) => gl.deleteTexture(x)); gl.deleteFramebuffer(t.fbo); }
+    for (const t of [this.light, this.tone, this.way]) { t.tex.forEach((x) => gl.deleteTexture(x)); gl.deleteFramebuffer(t.fbo); }
     gl.deleteTexture(this.maps); gl.deleteFramebuffer(this.flat); gl.deleteFramebuffer(this.many);
     this.sheets.forEach((r) => gl.deleteRenderbuffer(r)); this.buffers.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(this.body);
   }

@@ -1,11 +1,11 @@
 // Page of the nose lens: camera and controls. The work happens in worker.js.
-import { FIRST, WEIGHTS } from './look.js';
+import { FIRST, FORMS, WEIGHTS } from './look.js';
 import T from './strings.js';
 
 const $ = (id) => document.getElementById(id), query = new URLSearchParams(location.search), lips = new URL('../lips/', import.meta.url).href;
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = T[el.dataset.t];
 document.title = T.title;
-const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+const fa = (n) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]).replace('.', '٫');
 const video = $('camera');
 let worker, under = 0, room = 1, fresh = false, running = false, told = 0, missing = 0;
 
@@ -43,10 +43,25 @@ function loop() {
 
 function fail(text) { running = false; $('live').hidden = true; $('hint').hidden = true; $('intro').hidden = false; $('problem').textContent = text; $('problem').hidden = false; }
 
-const strength = $('strength');
-const showValue = () => { $('value').textContent = T.percent(fa(strength.value)); strength.setAttribute('aria-valuetext', $('value').textContent); };
-strength.addEventListener('input', () => { showValue(); worker?.postMessage({ type: 'set', strength: strength.value / 100 }); });
-showValue();
+// The form of the new nose: ready-made ones, and one slider at a time, so that the face stays in sight
+const { sliders, presets } = await (await fetch(FORMS)).json(), slider = $('wish');
+let wish = {}, chosen = Object.keys(sliders)[0];
+function button(box, text, tap) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', tap); box.append(b); return b; }
+const same = (a, b) => Object.keys(sliders).every((k) => (a[k] || 0) === (b[k] || 0));
+const ready = Object.entries(presets).map(([k, p]) => [p, button($('presets'), T.presets[k], () => { wish = { ...p }; send(); })]);
+const names = Object.keys(sliders).map((k) => [k, button($('sliders'), T.sliders[k], () => { chosen = k; show(); })]);
+function show() {
+  const s = sliders[chosen], v = wish[chosen] || 0;
+  Object.assign(slider, { min: s.min, max: s.max, step: s.step }); slider.value = v;
+  $('name').textContent = T.sliders[chosen];
+  $('value').textContent = v ? `${T.units[s.unit](fa(Math.abs(v)))} ${T.ways[chosen][v > 0 ? 1 : 0]}` : T.rest;
+  slider.setAttribute('aria-valuetext', $('value').textContent);
+  for (const [p, b] of ready) b.setAttribute('aria-pressed', same(p, wish));
+  for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!wish[k]); }
+}
+function send() { show(); worker?.postMessage({ type: 'set', wish }); }
+slider.addEventListener('input', () => { wish = { ...wish, [chosen]: Number(slider.value) }; send(); });
+show();
 const compare = (on) => worker?.postMessage({ type: 'set', compare: on });
 $('before').addEventListener('pointerdown', (e) => { $('before').setPointerCapture(e.pointerId); compare(true); });
 for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('before').addEventListener(end, () => compare(false));
