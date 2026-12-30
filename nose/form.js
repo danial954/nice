@@ -12,7 +12,7 @@ const sideGrip = (x, y) => Math.exp(-((x / (2.7 - ss(1, 3.4, y))) ** 4)) * ss(-2
 
 /** Slider values -> degrees the tip turns up and the amounts of forms.py. */
 export function amounts(wish, sliders) {
-  const a = { turn: 0, big: 0, forward: 0, hump: 0, sink: 0, bridge: 0, tip: 0, alae: 0 };
+  const a = { turn: 0, big: 0, tall: 0, forward: 0, hump: 0, sink: 0, bridge: 0, tip: 0, alae: 0 };
   for (const [name, v] of Object.entries(wish)) {
     const s = sliders[name];
     if (!s) throw new Error(`no slider ${name}`);
@@ -26,6 +26,7 @@ export function amounts(wish, sliders) {
 }
 
 /** One point, in cm, with the amounts a. frame: see Frame.data() in wishes.py. */
+const TOP = 4; // cm: height of the root, from which the nose is stretched upright; as in forms.py
 export function moved([x, y, z], a, { cheeks, lip: [y0, z0], slope }) {
   if (a.turn) {
     const w = ss(z0 - 0.15, z0 + 0.45, z) * ss(2.3, 0.3, y) * ss(y0 - 0.5, y0 + 0.02, y) * Math.sqrt(grip(x, y, z - beside(cheeks, y))) * (1 - 0.45 * ss(0.55, 1.15, Math.abs(x)));
@@ -35,7 +36,7 @@ export function moved([x, y, z], a, { cheeks, lip: [y0, z0], slope }) {
   const wide = a.alae * bell(y, -0.2, 1.3) * ss(4.1, 2.6, z) + a.bridge * bell(y, 2, 1.5) + a.tip * ball;
   return [
     x + v * x * (wide > 0 ? 0.55 * Math.tanh(wide / 0.55) : wide) + a.big * x * v * (1 - 0.6 * Math.min(Math.abs(wide), 1)),
-    y + a.big * (y - 2.6) * 0.8 * w,
+    y + a.big * (y - 2.6) * 0.8 * w - a.tall * Math.max(TOP - y, 0) * w,
     z + w * (a.hump * bell(y, 2.2, 1.1) + a.forward * bell(y, 0, 1.2) - a.sink * bell(y, 1.9, 1) + a.tip * 0.18 * ball) + a.big * (z - 1.6) * w,
   ];
 }

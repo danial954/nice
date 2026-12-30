@@ -70,9 +70,17 @@ function show() {
   slider.setAttribute('aria-valuetext', $('value').textContent);
   for (const [p, b] of ready) b.setAttribute('aria-pressed', nose === p.model && same(p.wish || {}, wish));
   for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!wish[k]); }
+  $('tune').classList.toggle('moved', Object.values(wish).some(Boolean));
 }
 function send() { show(); worker?.postMessage({ type: 'set', nose, wish }); }
 slider.addEventListener('input', () => { wish = { ...wish, [chosen]: Number(slider.value) }; send(); });
+/** Either the ready-made noses or the sliders, never both: the panel has to leave the face in sight. */
+function tuning(on) {
+  $('tuning').hidden = !on; $('presets').hidden = on;
+  $('tune').textContent = T.tune[on ? 1 : 0]; $('tune').setAttribute('aria-expanded', on);
+}
+$('tune').addEventListener('click', () => tuning($('tuning').hidden));
+tuning(false);
 show();
 const compare = (on) => worker?.postMessage({ type: 'set', compare: on });
 $('before').addEventListener('pointerdown', (e) => { $('before').setPointerCapture(e.pointerId); compare(true); });

@@ -9,10 +9,12 @@ export const FACE = 'face.json';
 export const FORMS = 'forms.json', FRAME = 'man_natural_frame.json';
 /** The ready-made noses on the triangles of man_natural_mesh.bin, shaped after side views of operated noses (models.py). */
 export const MODELS = 'man_models.json', PLAIN = 'man_natural';
+export const EDGES = 'face_edges.json'; // which landmarks of the tracker are neighbours (MediaPipe, Apache 2.0)
+export const ASIDE = 30; // degrees from which the room behind the head can show beside the nose
 export const FIRST = 'D';
 export const SPREAD = 2; // over how many pictures one run of the network is spread: measured on the owner's phone, XL gives 23 a second this way
 
-const FULL = 45, NONE = 58; // degrees aside; the network has learned heads up to about 50
+const FULL = 62, NONE = 70; // degrees aside as the tracker says (it says less than the truth); looked at on photos: whole and clean at 52 and 60
 /** How much of the nose is shown at this turn of the head: runs out before the profile, which it has never seen. */
 export const share = (yaw) => Math.min(1, Math.max(0, (NONE - Math.abs(yaw)) / (NONE - FULL)));
 const EASE = 0.2;

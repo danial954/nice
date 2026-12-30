@@ -3,6 +3,7 @@
   "sliders": {
     "tip_turn": { "unit": "degree", "min": -6, "max": 14, "step": 1, "turn": 1 },
     "size": { "unit": "percent", "min": -12, "max": 14, "step": 1, "more": { "big": 0.01 }, "less": { "big": -0.01 } },
+    "length": { "unit": "percent", "min": -8, "max": 12, "step": 1, "more": { "tall": 0.01 }, "less": { "tall": -0.01 } },
     "projection": { "unit": "mm", "min": -3, "max": 3, "step": 0.5, "more": { "forward": 0.1 }, "less": { "forward": -0.1 } },
     "bridge": { "unit": "mm", "min": -2.5, "max": 2, "step": 0.5, "more": { "hump": 0.1 }, "less": { "sink": 0.1 } },
     "bridge_width": { "unit": "mm", "min": -2, "max": 3, "step": 0.5, "more": { "bridge": 0.066 }, "less": { "bridge": -0.062 } },

@@ -1,15 +1,17 @@
 // The nose lens: the camera picture as it is, the tracker of ../lips/, and the trained network of ../nose/net.js on the square around the nose.
 import { Lanes } from '../lips/lanes.js';
+import { calm, outlines } from '../nose/behind.js';
 import { DrawnNet, readMesh } from '../nose/drawn.js';
 import { Form } from '../nose/form.js';
 import { Net } from '../nose/net.js';
 import { Width, measured, points, steady } from '../nose/placing.js';
 import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
-import { FACE, FORMS, FRAME, MESH, MODELS, PLAIN, SPREAD, WEIGHTS, eased } from './look.js';
+import { ASIDE, EDGES, FACE, FORMS, FRAME, MESH, MODELS, PLAIN, SPREAD, WEIGHTS, eased } from './look.js';
 
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const KEEP = 60; // pictures the shown speed is taken from
 
+let edges = null, behind = null; // the net of the tracker's landmarks; the outlines of the picture before
 let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, width = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
@@ -54,7 +56,8 @@ async function use(size) {
   const turn = ++wanted;
   if (!loaded.has(size)) loaded.set(size, new Float32Array(await (await file(WEIGHTS[size])).arrayBuffer()));
   if (MESH[size] && !mesh) {
-    const json = (name) => file(name).then((r) => r.json()), [m, f, frame, { sliders }, list] = await Promise.all([file(MESH[size]).then((r) => r.arrayBuffer()).then(readMesh), json(FACE), json(FRAME), json(FORMS), json(MODELS)]);
+    const json = (name) => file(name).then((r) => r.json()), [m, f, frame, { sliders }, list, net_] = await Promise.all([file(MESH[size]).then((r) => r.arrayBuffer()).then(readMesh), json(FACE), json(FRAME), json(FORMS), json(MODELS), json(EDGES)]);
+    edges = net_;
     [mesh, mean, form, models] = [m, f, new Form(m, frame, sliders), list];
     forms.set(PLAIN, form);
     if (model !== PLAIN) await choose(model);
@@ -83,11 +86,11 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : shown;
-      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const spot = points(marks, W, H), now = measured(spot, mean); solid = steady(solid, now, places, seen, sq.half); width ??= new Width(mesh, models.width); solid.wide = width.of(spot, now); net.place3d(solid, sq, lies); } else solid = null;
+      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const spot = points(marks, W, H), now = measured(spot, mean); solid = steady(solid, now, places, seen, sq.half); width ??= new Width(mesh, models.width); solid.wide = width.of(spot, now); net.place3d(solid, sq, lies); const yaw = engine.head.yaw; behind = Math.abs(yaw) > ASIDE ? calm(behind, outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2), sq) : null; } else solid = null;
       seen = places;
       net.run(engine.video, sq, W, H, lies);
-      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies });
-    } else { at = seen = shown = solid = width = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind });
+    } else { at = seen = shown = solid = width = behind = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }
