@@ -52,10 +52,11 @@ void main() {
   }
   o = vec4(s / ${TAPS * TAPS}., 1.);
 }`;
+export const CLOSE = 0.18; // half sides: the room behind the old nose is taken from no further beside it than this, or something that stands far aside turns up next to the new tip
 const FINISH_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uPush; uniform vec3 uRims[${ROWS}];
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uPush, uClose; uniform vec3 uRims[${ROWS}];
 ${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
 void main() {
@@ -70,7 +71,7 @@ void main() {
   if (uFar != 0. && uPush > 0.) {
     vec3 rim = mix(uRims[int(row)], uRims[min(int(row) + 1, ${ROWS - 1})], fract(row)); // see room.js
     if (rim.z > 0. && aside < rim.x) {
-      drawnUp = skin(vec2((2. * rim.x - aside) * uFar, here.y));
+      drawnUp = skin(vec2((rim.x + uClose * (1. - exp((aside - rim.x) / uClose))) * uFar, here.y));
       push = uPush * rim.z * smoothstep(-.01, .015, aside - rim.y);
       // near the profile the lip lies far behind the tip: as long as the new nose goes on further out, this is face and not the room
       float nose = 0.;
@@ -197,7 +198,7 @@ export class DrawnNet extends Net {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
   }
 
-  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, push = 1 } = {}) {
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, push = 1, close = CLOSE } = {}) {
     const gl = this.gl, { p, at } = this.finished;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -218,7 +219,7 @@ export class DrawnNet extends Net {
     if (rect) gl.uniform4fv(at.uRect, rect);
     gl.uniform1f(at.uSide, this.size.side / 2);
     gl.uniform1f(at.uStrength, strength);
-    gl.uniform1f(at.uFar, behind ? behind.far : 0); gl.uniform1f(at.uPush, push);
+    gl.uniform1f(at.uFar, behind ? behind.far : 0); gl.uniform1f(at.uPush, push); gl.uniform1f(at.uClose, close);
     if (behind) gl.uniform3fv(at.uRims, behind.rims);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.rest();
