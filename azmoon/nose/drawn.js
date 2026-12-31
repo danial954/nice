@@ -1,6 +1,7 @@
 // The nose that is drawn, not guessed: the 3D nose of the library lies on the face at the angle of the head (placing.js), and the network only
 // gives light, colour and the skin that fills the place of the old nose. So the form is the same in every picture. finish() of tools/lab/nose_lens/model.py does the same sums.
 import { laid } from './placing.js';
+import { ROWS } from './behind.js';
 import { GRID, knots, lying, moves } from './moves.js';
 import { Net, SHOW_VS, VS, head, overFS, program, seen } from './net.js';
 
@@ -54,7 +55,7 @@ void main() {
 const FINISH_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; out vec4 o;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength;
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uPush; uniform vec3 uRims[${ROWS}];
 ${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
 void main() {
@@ -64,8 +65,18 @@ void main() {
   vec2 then = vAt + way.xy, thenNose = vAt + way.zw; // the same place of the skin and of the 3D nose in the picture the answer is about
   vec2 from = here + texture(uCalm, then).xy;
   vec3 fetched = skin(from), colour = vec3(tile(uNet, then, uSide, 0., 3.).zw, tile(uNet, then, uSide, 1., 3.).x), end = fetched + colour;
+  // the far side: what lies beside the old nose is drawn up to the new one, real skin and a sharp outline instead of a guess
+  float row = clamp(vAt.y * ${ROWS}. - .5, 0., ${ROWS - 1}.), aside = here.x * uFar, push = 0.; vec3 drawnUp = vec3(0);
+  if (uFar != 0. && uPush > 0.) {
+    vec3 rim = mix(uRims[int(row)], uRims[min(int(row) + 1, ${ROWS - 1})], fract(row)); // see room.js
+    if (rim.z > 0. && aside < rim.x) {
+      drawnUp = skin(vec2((2. * rim.x - aside) * uFar, here.y));
+      push = uPush * rim.z * smoothstep(-.01, .015, aside - rim.y);
+    }
+  }
   vec4 m = seen(texture(uMaps, vAt)), light = tile(uLight, thenNose, uSide / ${LIGHT}., 1., 2.);
   float paint = clamp(tile(uLight, then, uSide / ${LIGHT}., 1., 2.).w, 0., 1.); // the far cheek behind a big nose is nowhere in the photo: made of colour and pores, like the nose
+  end = mix(end, drawnUp, push);
   if (m.a > 0. || paint > 0.) {
     vec3 tone = texture(uTone, vAt).rgb, nose = m.a * (tone + tile(uLight, thenNose, uSide / ${LIGHT}., 0., 2.).yzw) + tone * dot(light.xy, m.xy), mean = vec3(0);
     vec2 slope = vec2(0); // how much brighter one side is than the other: an edge of the old nose, not pores
@@ -77,10 +88,11 @@ void main() {
       mean += one; slope += vec2(x, y) * dot(one, vec3(1. / 3.));
     }
     vec3 grain = clamp(fetched - mean / 25., -${GRAIN}, ${GRAIN}) * clamp((float(${EDGE[1]}) - length(slope) / 10.) / float(${EDGE[1] - EDGE[0]}), 0., 1.);
-    end = (mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour) * (1. - m.a) + nose + m.a * grain;
+    end = mix(mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour, drawnUp, push) * (1. - m.a) + nose + m.a * grain;
   }
   o = vec4(mix(skin(here), clamp(end, 0., 1.), k), 1.);
 }`;
+
 
 export class DrawnNet extends Net {
   get withMaps() { return true; }
@@ -181,7 +193,7 @@ export class DrawnNet extends Net {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2);
   }
 
-  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null } = {}) {
+  draw(picture, sq, W, H, canvas, { rect = null, mirror = false, strength = 0, pose = null, behind = null, push = 1 } = {}) {
     const gl = this.gl, { p, at } = this.finished;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -202,6 +214,8 @@ export class DrawnNet extends Net {
     if (rect) gl.uniform4fv(at.uRect, rect);
     gl.uniform1f(at.uSide, this.size.side / 2);
     gl.uniform1f(at.uStrength, strength);
+    gl.uniform1f(at.uFar, behind ? behind.far : 0); gl.uniform1f(at.uPush, push);
+    if (behind) gl.uniform3fv(at.uRims, behind.rims);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.rest();
   }

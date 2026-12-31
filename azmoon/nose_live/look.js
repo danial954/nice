@@ -1,11 +1,11 @@
 // Numbers of the nose lens page.
 
-/** Test page: the base and single changes of it, by number in random order, so that the eye judges and not the name: network, nose, whether the size of the nose is held. */
+/** Test page: the new version is always number 1 (the owner's wish), number 2 is the one on the main link. network, nose, whether the size of the nose is held, whether the room behind the head is laid beside it (room.js). */
 export const TRIALS = {
-  1: ['man_natural_drawn3.bin', 'man_classic', false],
-  2: ['man_natural_drawn1.bin', 'man_classic', true],
-  3: ['man_natural_drawn1.bin', 'man_classic', false],
+  1: ['man_natural_drawn3.bin', 'man_classic', { held: true, room: true }],
+  2: ['man_natural_drawn1.bin', 'man_classic', {}],
 };
+export const EDGES = 'face_edges.json', PERSON = 'person.tflite'; // which landmarks of the tracker are neighbours; the model that finds the person in the picture (both MediaPipe, Apache 2.0)
 export const WEIGHTS = TRIALS;
 export const MESH = 'man_natural_mesh.bin';
 export const FACE = 'face.json';

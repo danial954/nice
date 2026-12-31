@@ -4,20 +4,25 @@ import { DrawnNet, readMesh } from '../nose/drawn.js';
 import { Form } from '../nose/form.js';
 import { Net } from '../nose/net.js';
 import { Size, measured, points, steady } from '../nose/placing.js';
+import { outlines } from '../nose/behind.js';
+import { Person } from '../nose/person.js';
+import { eased as calmer, errors, room, shown as open } from '../nose/room.js';
 import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
-import { FACE, FORMS, FRAME, MESH, MODELS, PLAIN, SPREAD, TRIALS, eased } from './look.js';
+import { EDGES, FACE, FORMS, FRAME, MESH, MODELS, PERSON, PLAIN, SPREAD, TRIALS, eased } from './look.js';
 
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const KEEP = 60; // pictures the shown speed is taken from
 
-let held = null, holds = false; // the size of the nose, held or measured in every picture
+let held = null, holds = {}; // the size of the nose; what this version does
+let person = null, edges = null, wrong = null; // see room.js
+let reading = 0; // ms the last look at the outline took
 let kits = null, lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'init') {
       ({ canvas, origin } = data);
-      lanes = await Lanes.create(canvas, data.base, data.parts, () => self.postMessage({ type: 'done', room: lanes.room, face, yaw: lanes.engine.head?.yaw, ...summary(gaps, lags) }));
+      lanes = await Lanes.create(canvas, data.base, data.parts, () => self.postMessage({ type: 'done', room: lanes.room, face, yaw: lanes.engine.head?.yaw, reading, took: person?.took, ...summary(gaps, lags) }));
       wrap(lanes.engine);
       lanes.engine.set({ volume: 0, camera: false, mirror: true });
       await use(data.size);
@@ -48,6 +53,10 @@ async function use(size) {
     [mean, models] = [f, list];
     kits = { mesh: nose, forms: { [PLAIN]: plain, man_classic: plain.model(moves, list.step, m.slope) } };
   }
+  if (way.room && !person) {
+    edges = await (await file(EDGES)).json();
+    person = await Person.create(new URL('../lips/vendor/vision_wasm_module_internal.wasm', import.meta.url).href, await (await file(PERSON)).arrayBuffer());
+  }
   if (turn !== wanted) return; // another one was asked for meanwhile
   const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(weights) }, kit = kits, next = new DrawnNet(gl, XL, kit.mesh, how);
   // one run on nothing: the phone gets its programs ready now, not at the first picture of the face
@@ -57,7 +66,7 @@ async function use(size) {
   next.restart();
   net?.close();
   [net, mesh, form, holds] = [next, kit.mesh, kit.forms[name], way];
-  solid = held = null;
+  solid = held = wrong = null;
   changed = true;
   gaps = []; lags = []; last = null;
 }
@@ -73,11 +82,17 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : shown;
-      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean); solid = steady(solid, holds ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
+      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean); solid = steady(solid, holds.held ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
       seen = places;
+      const far = holds.room ? open(engine.head.yaw) * k : 0; let behind = null;
+      if (far > 0) {
+        const spot = points(marks, W, H), lines = outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2);
+        const t = performance.now(); person.ask(frame, sq, lines.far, (reach) => { wrong = calmer(wrong, errors(reach, lines)); }); if (performance.now() - t > 0.2) reading = performance.now() - t;
+        behind = room(lines, wrong);
+      } else wrong = null;
       net.run(engine.video, sq, W, H, lies);
-      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies });
-    } else { at = seen = shown = solid = held = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, push: far });
+    } else { at = seen = shown = solid = held = wrong = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }
