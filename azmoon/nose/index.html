@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e0f12">
+<meta name="color-scheme" content="dark">
+<title>Nice</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<video id="camera" playsinline muted hidden></video>
+<section id="live" hidden><p id="step" role="status"></p><p id="note"></p></section>
+<section id="intro">
+  <h1 data-t="title"></h1><p data-t="intro"></p><p data-t="how"></p><p data-t="privacy"></p>
+  <button id="start" data-t="start"></button><p id="problem" role="alert" hidden></p>
+</section>
+<section id="result" hidden><h1 data-t="done"></h1><table id="table"></table><table id="live-table"></table><p id="phone" dir="ltr"></p><button id="copy" data-t="copy"></button></section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
