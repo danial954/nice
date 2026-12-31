@@ -48,16 +48,13 @@ export function fit(from, to) {
   return { size, turn: q, shift: b.map((v, i) => v - size * moved[i]) };
 }
 
-const AHEAD = 0.1; // the tracker sees the root of the nose too deep in the face, by this share of the nose's length: seen from the front nothing, at 50 degrees aside 3 to 5 mm. The same for everybody, from 31 men: see forms.py
-/** The new nose leans forward by the same way at its root (5.7 degrees): the bridge runs on from the forehead without a step, and the nose keeps its size on a raised head. */
-const LEAN = [1, 0, 0, 0, Math.sqrt(1 - AHEAD ** 2), AHEAD, 0, -AHEAD, Math.sqrt(1 - AHEAD ** 2)];
 /** Root and foot of the nose in the picture, moved to the middle of the face: on a bent nose the landmarks lie beside it. */
-export function ends(points, { size, turn: q, shift }, ahead = 0) {
-  const R = turn(q), [root, foot] = [ROOT, FOOT].map((i) => {
+export function ends(points, { size, turn: q, shift }) {
+  const R = turn(q);
+  return [ROOT, FOOT].map((i) => {
     const d = points[i].map((v, c) => v - shift[c]), y = (d[0] * R[1] + d[1] * R[4] + d[2] * R[7]) / size, z = (d[0] * R[2] + d[1] * R[5] + d[2] * R[8]) / size, p = apply(R, [0, y, z]);
     return [size * p[0] + shift[0], size * p[1] + shift[1]];
   });
-  return [[root[0] + size * ahead * R[2], root[1] + size * ahead * R[5]], foot];
 }
 
 /** Part of the way from quaternion a to b. */
@@ -87,51 +84,16 @@ export const points = (marks, W, H) => Array.from({ length: 468 }, (_, i) => [ma
 /** How the nose lies in this picture. mean: the mean face (face.json). */
 export function measured(face, mean) {
   const f = fit(STILL.map((i) => mean[i]), STILL.map((i) => face[i]));
-  return { turn: f.turn, size: f.size, ends: ends(face, f, AHEAD * Math.hypot(...mean[ROOT].map((v, c) => v - mean[FOOT][c]))) };
+  return { turn: f.turn, ends: ends(face, f) };
 }
-
-const INNER = [133, 362]; // the inner corners of the eyes
-/**
- * How broad the nose is made for this face. Its size comes from root and foot; on a short nose the wings then stay far inside the eyes, which looks small and dainty on a man.
- * So the width follows the gap between the eyes. It belongs to the face, not to the picture: averaged over all of them, those from the front count most.
- * nose: root and foot of the 3D nose; gap: between the eyes it was made for, in its units; least, most: limits.
- */
-export class Width {
-  constructor(nose, { gap, least, most }) { Object.assign(this, { nose, gap, least, most, sum: 0, weight: 0 }); }
-
-  of(face, lies) {
-    const R = turn(lies.turn), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(times(R, LEAN), v)), size = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const [u, v] = INNER.map((i) => face[i]), apart = Math.abs([0, 1, 2].reduce((s, c) => s + (v[c] - u[c]) * R[c * 3], 0)) / size, raised = Math.asin(Math.min(1, Math.max(0, -R[5]))) * 180 / Math.PI, w = Math.max(0.005, (R[8] - 0.85) / 0.15);
-    if (Number.isFinite(apart) && this.weight < ENOUGH) { this.sum += w * apart / (1 + RAISED * raised); this.weight += w; }
-    return this.weight ? Math.min(this.most, Math.max(this.least, this.sum / this.weight / this.gap)) : 1;
-  }
-}
-const ENOUGH = 30; // pictures from the front; what they say holds from then on: a nose that goes on being measured changes its form while the head turns
-/**
- * The size of the nose against the head. Read anew from root and foot in every picture it shrank by 3 to 6 % on a head turned aside and grew by 9 to 17 % on a lowered one (the owner's two clips, Dec 31).
- * It belongs to the face, so it is measured from the front and then held; the middle between root and foot stays where the tracker sees it.
- */
-export class Size {
-  constructor(nose) { Object.assign(this, { nose, sum: 0, weight: 0 }); }
-
-  of(lies) {
-    const R = times(turn(lies.turn), LEAN), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(R, v)), own = Math.hypot(q[0] - p[0], q[1] - p[1]) * lies.size, long = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.max(0.005, (R[8] - 0.9) / 0.1);
-    if (!(own > 0 && long > 0)) return lies;
-    if (this.weight < ENOUGH) { this.sum += w * long / own; this.weight += w; }
-    const k = this.sum / this.weight * own / long / 2, mid = a.map((v, i) => (v + b[i]) / 2), half = a.map((v, i) => (b[i] - v) * k);
-    return { ...lies, ends: [mid.map((v, i) => v - half[i]), mid.map((v, i) => v + half[i])] };
-  }
-}
-const RAISED = 0.0033; // by so much a degree the tracker sees the eyes further apart on a raised head: 9 % at 30 degrees, on three men (Dec 30)
 
 /**
  * The map from the 3D nose to the square: its points become across, down (-1 to 1) and depth (towards the camera), its normals are only turned.
- * lies: see steady(), and wide: how much broader than long the nose is made, see Width; root, foot: the ends on the 3D nose; middle, half, right: the square.
+ * lies: see steady(); root, foot: the ends on the 3D nose; middle, half, right: the square.
  */
-export function laid(lies, nose, { middle, half, right }) {
-  const wide = lies.wide ?? 1, [root, foot] = [nose.root, nose.foot].map(([x, y, z]) => [x * wide, y, z]), broad = (m, w) => m.map((v, i) => (i % 3 ? v : v * w));
-  const R = times(turn(lies.turn), LEAN), [a, b] = lies.ends, p = apply(R, root), q = apply(R, foot), way = [b[0] - a[0], b[1] - a[1]], own = [q[0] - p[0], q[1] - p[1]];
+export function laid(lies, { root, foot }, { middle, half, right }) {
+  const R = turn(lies.turn), [a, b] = lies.ends, p = apply(R, root), q = apply(R, foot), way = [b[0] - a[0], b[1] - a[1]], own = [q[0] - p[0], q[1] - p[1]];
   const size = Math.hypot(...way) / Math.hypot(...own), tilt = Math.atan2(way[1], way[0]) - Math.atan2(own[1], own[0]) - Math.atan2(right[1], right[0]), c = Math.cos(tilt), s = Math.sin(tilt);
   const N = times([c, -s, 0, s, c, 0, 0, 0, 1], R), k = size / half, at = apply(N, root), x = a[0] - middle[0], y = a[1] - middle[1];
-  return { normals: broad(N, 1 / wide), points: broad(N.map((v) => v * k), wide), shift: [(x * right[0] + y * right[1]) / half - k * at[0], (y * right[0] - x * right[1]) / half - k * at[1], -k * (at[2] + apply(N, foot)[2]) / 2] };
+  return { normals: N, points: N.map((v) => v * k), shift: [(x * right[0] + y * right[1]) / half - k * at[0], (y * right[0] - x * right[1]) / half - k * at[1], -k * (at[2] + apply(N, foot)[2]) / 2] };
 }
