@@ -69,14 +69,8 @@ for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('befor
 $('before').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true); });
 $('before').addEventListener('keyup', () => compare(false));
 $('before').addEventListener('contextmenu', (e) => e.preventDefault());
-let trial = TRIALS.findIndex(([s, n]) => s === FIRST && n === nose), size = FIRST;
-TRIALS.forEach(([s, n], i) => button($('nets'), fa(i + 1), () => {
-  trial = i; nose = n; wish = {}; send();
-  if (s === size) { pressed(size); return; }
-  for (const x of $('nets').children) x.disabled = true;
-  worker.postMessage({ type: 'size', size: s });
-}));
-const pressed = (now) => { size = now; [...$('nets').children].forEach((b, i) => { b.disabled = false; b.setAttribute('aria-pressed', i === trial); }); };
+for (const n of Object.keys(TRIALS)) { const b = button($('nets'), fa(n), () => { for (const x of $('nets').children) x.disabled = true; worker.postMessage({ type: 'size', size: n }); }); b.dataset.size = n; }
+const pressed = (now) => { for (const b of $('nets').children) { b.disabled = false; b.setAttribute('aria-pressed', b.dataset.size === now); } };
 
 function done(data) {
   room = data.room; under = Math.max(0, under - 1);

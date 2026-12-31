@@ -1,17 +1,22 @@
 // Numbers of the nose lens page.
 
-/** Trained weights, written by export() of tools/lab/nose_lens/model.py: natural men's nose. D: the drawn 3D nose, Dec 30 (calm8). With a second one the page shows buttons to compare them. A new training gets a new name, so that no phone keeps the old one. */
-export const WEIGHTS = { D: 'man_natural_drawn2.bin', S: 'man_natural_drawn1.bin' };
-/** Test page: form and network of the morning and of the night version in all four mixtures, in no order, so that the eye judges and not the name. */
-export const TRIALS = [['S', 'man_classic'], ['D', 'man_classic'], ['S', 'man_natural'], ['D', 'man_natural']];
-/** The 3D nose of a network that only finishes it (../nose/drawn.js), written by light_mesh.py, and the mean face that says how the head lies. */
-export const MESH = { D: 'man_natural_mesh.bin', S: 'man_natural_mesh.bin' };
+/** Test page: the versions by number, in random order, so that the eye judges and not the name: network, nose, whether it is drawn the way of the main version. */
+export const TRIALS = {
+  1: ['man_natural_drawn1.bin', 'man_natural', false],
+  2: ['man_natural_drawn2.bin', 'man_classic', false],
+  3: ['man_natural_drawn1.bin', 'man_classic', false],
+  4: ['man_natural_drawn2.bin', 'man_classic', true],
+};
+export const WEIGHTS = TRIALS;
+/** The 3D nose of the night and morning version, and of the main version. */
+export const MESHES = ['man_natural_mesh.bin', 'man_natural_mesh2.bin'];
+export const EDGES = 'face_edges.json', ASIDE = 30;
 export const FACE = 'face.json';
 /** Sliders and ready-made forms of the new nose with their limits, and what form.js has to know of the library head (wishes.py). */
 export const FORMS = 'forms.json', FRAME = 'man_natural_frame.json';
 /** The ready-made noses on the triangles of man_natural_mesh.bin. */
 export const MODELS = 'man_models.json', PLAIN = 'man_natural';
-export const FIRST = 'D';
+export const FIRST = '1';
 export const SPREAD = 2; // over how many pictures one run of the network is spread: measured on the owner's phone, XL gives 23 a second this way
 
 const FULL = 62, NONE = 70; // degrees aside; night version: the network of the training for turned heads
