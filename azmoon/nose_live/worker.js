@@ -3,7 +3,7 @@ import { Lanes } from '../lips/lanes.js';
 import { DrawnNet, readMesh } from '../nose/drawn.js';
 import { Form } from '../nose/form.js';
 import { Net } from '../nose/net.js';
-import { Size, measured, points, steady } from '../nose/placing.js';
+import { Size, Width, measured, points, steady } from '../nose/placing.js';
 import { outlines } from '../nose/behind.js';
 import { Person } from '../nose/person.js';
 import { eased as calmer, errors, room, shown as open } from '../nose/room.js';
@@ -13,7 +13,7 @@ import { EDGES, FACE, FORMS, FRAME, MESH, MODELS, PERSON, PLAIN, SPREAD, TRIALS,
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
 const KEEP = 60; // pictures the shown speed is taken from
 
-let held = null, holds = {}; // the size of the nose; what this version does
+let held = null, broad = null, holds = {}; // the size of the nose and its width; what this version does
 let person = null, edges = null, wrong = null; // see room.js
 let reading = 0; // ms the last look at the outline took
 let kits = new Map(), kit = null,  lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
@@ -78,7 +78,7 @@ async function use(size) {
   next.restart();
   net?.close();
   [net, kit, mesh, form, holds] = [next, own, own.mesh, own.forms[model] ?? own.forms[PLAIN], way];
-  solid = held = wrong = null;
+  solid = held = broad = wrong = null;
   changed = true;
   gaps = []; lags = []; last = null;
   if (model !== PLAIN) await choose(model);
@@ -95,7 +95,7 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : shown;
-      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean, holds.root); solid = steady(solid, holds.held ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
+      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const own = points(marks, W, H), raw = measured(own, mean, holds.root), now = holds.held ? (held ??= new Size(mesh)).of(raw) : raw; solid = steady(solid, now, places, seen, sq.half); if (holds.width) solid.wide = (broad ??= new Width(mesh, models.width)).of(own, now); net.place3d(solid, sq, lies); } else solid = null;
       seen = places;
       const far = holds.room ? open(engine.head.yaw) * k : 0; let behind = null;
       if (far > 0) {
@@ -105,7 +105,7 @@ function wrap(engine) {
       } else wrong = null;
       net.run(engine.video, sq, W, H, lies, behind, holds.wall ? far : 0);
       if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, push: far, wall: holds.wall ? far : 0 });
-    } else { at = seen = shown = solid = held = wrong = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+    } else { at = seen = shown = solid = held = broad = wrong = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }

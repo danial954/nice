@@ -16,11 +16,14 @@ export function readMesh(buffer) {
   return { root: [...e.slice(0, 3)], foot: [...e.slice(3)], points: new Float32Array(buffer, 32, points * 8), triangles: new Uint32Array(buffer, 32 + points * 32, triangles * 3) };
 }
 
+const STRIP = 0.1; // half of the strip between the nostrils and its rims, in lengths of the nose (0.5 cm)
 const MESH_VS = `#version 300 es
 layout(location = 0) in vec3 aPlace; layout(location = 1) in vec3 aNormal; layout(location = 2) in vec2 aExtra;
-uniform mat3 uPoints, uNormals; uniform vec3 uShift; out vec3 vNormal; out vec2 vExtra;
+uniform mat3 uPoints, uNormals; uniform vec3 uShift; uniform vec4 uStrip; out vec3 vNormal; out vec2 vExtra;
 void main() {
-  vec3 p = uPoints * aPlace + uShift;
+  // the strip between the nostrils does not get broader with the nose: uStrip = root and foot (down), its half width, how much broader the nose is made
+  float down = (aPlace.y - uStrip.x) / (uStrip.y - uStrip.x), hold = exp(-pow(abs(aPlace.x) / uStrip.z, 4.)) * smoothstep(.68, .78, down) * smoothstep(1.2, 1.05, down);
+  vec3 p = uPoints * vec3(aPlace.x * mix(1., 1. / uStrip.w, hold), aPlace.yz) + uShift;
   vNormal = uNormals * aNormal; vExtra = aExtra;
   gl_Position = vec4(p.xy, -p.z * .25, 1.);
 }`;
@@ -176,6 +179,7 @@ export class DrawnNet extends Net {
     gl.uniformMatrix3fv(at.uPoints, true, m.points);
     gl.uniformMatrix3fv(at.uNormals, true, m.normals);
     gl.uniform3fv(at.uShift, m.shift);
+    gl.uniform4f(at.uStrip, this.mesh.root[1], this.mesh.foot[1], STRIP * (this.mesh.foot[1] - this.mesh.root[1]), lies.wide ?? 1);
     gl.bindVertexArray(this.body);
     gl.drawElements(gl.TRIANGLES, this.mesh.triangles.length, gl.UNSIGNED_INT, 0);
     gl.bindVertexArray(null);
