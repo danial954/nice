@@ -4,7 +4,7 @@ import { calm, outlines } from '../nose/behind.js';
 import { DrawnNet, readMesh } from '../nose/drawn.js';
 import { Form } from '../nose/form.js';
 import { Net } from '../nose/net.js';
-import { Width, measured, points, steady } from '../nose/placing.js';
+import { Size, Width, measured, points, steady } from '../nose/placing.js';
 import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
 import { walls } from '../nose/walls.js';
 import { ASIDE, EDGES, FACE, FORMS, FRAME, MESH, MODELS, PLAIN, SPREAD, WEIGHTS, eased } from './look.js';
@@ -13,7 +13,7 @@ const WAITING = 3; // pictures the graphics chip may still owe; more would only 
 const KEEP = 60; // pictures the shown speed is taken from
 
 let edges = null, behind = null, lit = null; // the net of the tracker's landmarks; the outlines of the picture before; where the light on the own nose is read
-let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, width = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, shade = 1, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
+let lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, held = null, width = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, shade = 1, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
@@ -87,11 +87,11 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : shown;
-      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const spot = points(marks, W, H), now = measured(spot, mean); solid = steady(solid, now, places, seen, sq.half); width ??= new Width(mesh, models.width); solid.wide = width.of(spot, now); net.place3d(solid, sq, lies); lit = walls(spot, sq); const yaw = engine.head.yaw; behind = Math.abs(yaw) > ASIDE ? calm(behind, outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2), sq) : null; } else solid = null;
+      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const spot = points(marks, W, H), now = (held ??= new Size(mesh)).of(measured(spot, mean)); solid = steady(solid, now, places, seen, sq.half); width ??= new Width(mesh, models.width); solid.wide = width.of(spot, now); net.place3d(solid, sq, lies); lit = walls(spot, sq); const yaw = engine.head.yaw; behind = Math.abs(yaw) > ASIDE ? calm(behind, outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2), sq) : null; } else solid = null;
       seen = places;
       net.run(engine.video, sq, W, H, lies);
       if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, shade, walls: lit });
-    } else { at = seen = shown = solid = width = behind = lit = null; net?.restart(); } // half an answer about a picture of long ago is of no use
+    } else { at = seen = shown = solid = held = width = behind = lit = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();
     if (!polling) { polling = true; poll(gl); }

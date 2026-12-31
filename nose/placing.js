@@ -87,7 +87,7 @@ export const points = (marks, W, H) => Array.from({ length: 468 }, (_, i) => [ma
 /** How the nose lies in this picture. mean: the mean face (face.json). */
 export function measured(face, mean) {
   const f = fit(STILL.map((i) => mean[i]), STILL.map((i) => face[i]));
-  return { turn: f.turn, ends: ends(face, f, AHEAD * Math.hypot(...mean[ROOT].map((v, c) => v - mean[FOOT][c]))) };
+  return { turn: f.turn, size: f.size, ends: ends(face, f, AHEAD * Math.hypot(...mean[ROOT].map((v, c) => v - mean[FOOT][c]))) };
 }
 
 const INNER = [133, 362]; // the inner corners of the eyes
@@ -102,11 +102,26 @@ export class Width {
   of(face, lies) {
     const R = turn(lies.turn), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(times(R, LEAN), v)), size = Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.hypot(q[0] - p[0], q[1] - p[1]);
     const [u, v] = INNER.map((i) => face[i]), apart = Math.abs([0, 1, 2].reduce((s, c) => s + (v[c] - u[c]) * R[c * 3], 0)) / size, raised = Math.asin(Math.min(1, Math.max(0, -R[5]))) * 180 / Math.PI, w = Math.max(0.005, (R[8] - 0.85) / 0.15);
-    if (Number.isFinite(apart)) { const keep = Math.min(1, LONG / (this.weight || 1)); this.sum = this.sum * keep + w * apart / (1 + RAISED * raised); this.weight = this.weight * keep + w; }
+    if (Number.isFinite(apart) && this.weight < ENOUGH) { this.sum += w * apart / (1 + RAISED * raised); this.weight += w; }
     return this.weight ? Math.min(this.most, Math.max(this.least, this.sum / this.weight / this.gap)) : 1;
   }
 }
-const LONG = 200; // pictures from the front that count
+const ENOUGH = 30; // pictures from the front; what they say holds from then on: a nose that goes on being measured changes its form while the head turns
+/**
+ * The size of the nose against the head. Read anew from root and foot in every picture it shrank by 3 to 6 % on a head turned aside and grew by 9 to 17 % on a lowered one (the owner's two clips, Dec 31).
+ * It belongs to the face, so it is measured from the front and then held; the middle between root and foot stays where the tracker sees it.
+ */
+export class Size {
+  constructor(nose) { Object.assign(this, { nose, sum: 0, weight: 0 }); }
+
+  of(lies) {
+    const R = times(turn(lies.turn), LEAN), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(R, v)), own = Math.hypot(q[0] - p[0], q[1] - p[1]) * lies.size, long = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.max(0.005, (R[8] - 0.9) / 0.1);
+    if (!(own > 0 && long > 0)) return lies;
+    if (this.weight < ENOUGH) { this.sum += w * long / own; this.weight += w; }
+    const k = this.sum / this.weight * own / long / 2, mid = a.map((v, i) => (v + b[i]) / 2), half = a.map((v, i) => (b[i] - v) * k);
+    return { ...lies, ends: [mid.map((v, i) => v - half[i]), mid.map((v, i) => v + half[i])] };
+  }
+}
 const RAISED = 0.0033; // by so much a degree the tracker sees the eyes further apart on a raised head: 9 % at 30 degrees, on three men (Dec 30)
 
 /**
