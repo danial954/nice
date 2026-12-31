@@ -1,16 +1,13 @@
 // Numbers of the nose lens page.
 
-/** Test page: the versions by number, in random order, so that the eye judges and not the name: network, nose, whether it is drawn the way of the main version. */
+/** Test page: the base and single changes of it, by number in random order, so that the eye judges and not the name: network, nose, whether the size of the nose is held. */
 export const TRIALS = {
-  1: ['man_natural_drawn1.bin', 'man_natural', false],
-  2: ['man_natural_drawn2.bin', 'man_classic', false],
+  1: ['man_natural_drawn3.bin', 'man_classic', false],
+  2: ['man_natural_drawn1.bin', 'man_classic', true],
   3: ['man_natural_drawn1.bin', 'man_classic', false],
-  4: ['man_natural_drawn2.bin', 'man_classic', true],
 };
 export const WEIGHTS = TRIALS;
-/** The 3D nose of the night and morning version, and of the main version. */
-export const MESHES = ['man_natural_mesh.bin', 'man_natural_mesh2.bin'];
-export const EDGES = 'face_edges.json', ASIDE = 30;
+export const MESH = 'man_natural_mesh.bin';
 export const FACE = 'face.json';
 /** Sliders and ready-made forms of the new nose with their limits, and what form.js has to know of the library head (wishes.py). */
 export const FORMS = 'forms.json', FRAME = 'man_natural_frame.json';

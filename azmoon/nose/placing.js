@@ -84,9 +84,25 @@ export const points = (marks, W, H) => Array.from({ length: 468 }, (_, i) => [ma
 /** How the nose lies in this picture. mean: the mean face (face.json). */
 export function measured(face, mean) {
   const f = fit(STILL.map((i) => mean[i]), STILL.map((i) => face[i]));
-  return { turn: f.turn, ends: ends(face, f) };
+  return { turn: f.turn, size: f.size, ends: ends(face, f) };
 }
 
+const ENOUGH = 30; // pictures from the front; what they say holds from then on
+/**
+ * The size of the nose against the head. Read anew from root and foot in every picture it shrank by 3 to 6 % on a head turned aside and grew by 9 to 17 % on a lowered one (two clips, Dec 31).
+ * It belongs to the face, so it is measured from the front and then held; the middle between root and foot stays where the tracker sees it. nose: root and foot of the 3D nose.
+ */
+export class Size {
+  constructor(nose) { Object.assign(this, { nose, sum: 0, weight: 0 }); }
+
+  of(lies) {
+    const R = turn(lies.turn), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(R, v)), own = Math.hypot(q[0] - p[0], q[1] - p[1]) * lies.size, long = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.max(0.005, (R[8] - 0.9) / 0.1);
+    if (!(own > 0 && long > 0)) return lies;
+    if (this.weight < ENOUGH) { this.sum += w * long / own; this.weight += w; }
+    const k = this.sum / this.weight * own / long / 2, mid = a.map((v, i) => (v + b[i]) / 2), half = a.map((v, i) => (b[i] - v) * k);
+    return { ...lies, ends: [mid.map((v, i) => v - half[i]), mid.map((v, i) => v + half[i])] };
+  }
+}
 /**
  * The map from the 3D nose to the square: its points become across, down (-1 to 1) and depth (towards the camera), its normals are only turned.
  * lies: see steady(); root, foot: the ends on the 3D nose; middle, half, right: the square.
