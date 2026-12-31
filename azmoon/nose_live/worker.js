@@ -16,7 +16,7 @@ const KEEP = 60; // pictures the shown speed is taken from
 let held = null, holds = {}; // the size of the nose; what this version does
 let person = null, edges = null, wrong = null; // see room.js
 let reading = 0; // ms the last look at the outline took
-let kits = new Map(), lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
+let kits = new Map(), kit = null,  lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
@@ -29,7 +29,7 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'frame') lanes.frame(data);
     else if (data.type === 'hidden') last = null;
-    else if (data.type === 'set') { compare = data.compare ?? compare; }
+    else if (data.type === 'set') { compare = data.compare ?? compare; if (data.wish) { wish = data.wish; changed = true; } if (data.nose) await choose(data.nose); }
     else if (data.type === 'size') { await use(data.size); self.postMessage({ type: 'size', size: data.size }); }
   } catch (e) {
     data.frame?.close?.();
@@ -43,33 +43,45 @@ async function file(name) {
   if (!r.ok) throw new Error(`${name} ${r.status}`);
   return r;
 }
+/** Another ready-made nose; the one before stays until its file is there. */
+async function choose(name) {
+  model = name;
+  if (!kit) return; // use() asks again
+  const m = models.models[name], mine = kit;
+  if (!m) throw new Error(`no nose ${name}`);
+  if (!moved.has(name)) moved.set(name, new Int16Array(await (await file(m.file)).arrayBuffer()));
+  if (model !== name || mine !== kit) return; // another one was asked for meanwhile
+  kit.forms[name] ??= kit.forms[PLAIN].model(moved.get(name), models.step, m.slope);
+  form = kit.forms[name]; changed = true;
+}
+const moved = new Map(); // the files of the ready-made noses
 /** Changes to another version; the running one goes on until the new one is ready. */
 async function use(size) {
-  const turn = ++wanted, [weights, name, way] = TRIALS[size];
+  const turn = ++wanted, [weights, way] = TRIALS[size];
   if (!loaded.has(weights)) loaded.set(weights, new Float32Array(await (await file(weights)).arrayBuffer()));
   const file3d = way.mesh ?? MESH;
   if (!kits.has(file3d)) {
-    const json = (name) => file(name).then((r) => r.json()), [f, frame, { sliders }, list, nose] = await Promise.all([json(FACE), json(FRAME), json(FORMS), json(MODELS), file(file3d).then((r) => r.arrayBuffer()).then(readMesh)]), m = list.models.man_classic, moves = new Int16Array(await (await file(m.file)).arrayBuffer());
-    const plain = new Form(nose, frame, sliders);
+    const json = (name) => file(name).then((r) => r.json()), [f, frame, { sliders }, list, shape] = await Promise.all([json(FACE), json(FRAME), json(FORMS), json(MODELS), file(file3d).then((r) => r.arrayBuffer()).then(readMesh)]);
     [mean, models] = [f, list];
-    kits.set(file3d, { mesh: nose, forms: { [PLAIN]: plain, man_classic: plain.model(moves, list.step, m.slope) } });
+    kits.set(file3d, { mesh: shape, forms: { [PLAIN]: new Form(shape, frame, sliders) } });
   }
   if (way.room && !person) {
     edges = await (await file(EDGES)).json();
     person = await Person.create(new URL('../lips/vendor/vision_wasm_module_internal.wasm', import.meta.url).href, await (await file(PERSON)).arrayBuffer());
   }
   if (turn !== wanted) return; // another one was asked for meanwhile
-  const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(weights) }, kit = kits.get(file3d), next = new DrawnNet(gl, XL, kit.mesh, how);
+  const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(weights) }, own = kits.get(file3d), next = new DrawnNet(gl, XL, own.mesh, how);
   // one run on nothing: the phone gets its programs ready now, not at the first picture of the face
   if (next.place3d) next.place3d({ turn: [1, 0, 0, 0], ends: [[0, -0.5], [0, 0.5]] }, { middle: [0, 0], half: 1, right: [1, 0] });
   for (let i = 0; i < SPREAD; i++) next.run(lanes.engine.video, { middle: [0, 0], half: 1, right: [1, 0] }, 1, 1);
   next.read(1, 1);
   next.restart();
   net?.close();
-  [net, mesh, form, holds] = [next, kit.mesh, kit.forms[name], way];
+  [net, kit, mesh, form, holds] = [next, own, own.mesh, own.forms[model] ?? own.forms[PLAIN], way];
   solid = held = wrong = null;
   changed = true;
   gaps = []; lags = []; last = null;
+  if (model !== PLAIN) await choose(model);
 }
 
 /** After every picture the network runs on that same picture; its answer is drawn as soon as there is one. */

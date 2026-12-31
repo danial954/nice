@@ -1,5 +1,5 @@
 // Page of the nose lens: camera and controls. The work happens in worker.js.
-import { FIRST, FORMS, TRIALS, WEIGHTS } from './look.js';
+import { FIRST, FORMS, MODELS, WEIGHTS } from './look.js';
 import T from './strings.js';
 
 const $ = (id) => document.getElementById(id), query = new URLSearchParams(location.search), lips = new URL('../lips/', import.meta.url).href;
@@ -44,24 +44,45 @@ function loop() {
 function fail(text) { running = false; $('live').hidden = true; $('hint').hidden = true; $('intro').hidden = false; $('problem').textContent = text; $('problem').hidden = false; }
 
 // The form of the new nose: ready-made ones, and one slider at a time, so that the face stays in sight
-const { sliders, presets } = await (await fetch(FORMS)).json(), slider = $('wish');
+const [{ sliders, presets }, { models }] = await Promise.all([FORMS, MODELS].map(async (f) => (await fetch(f)).json())), slider = $('wish');
 let nose = presets.natural.model, wish = {}, chosen = Object.keys(sliders)[0];
+const value = (k) => wish[k] || 0;
 function button(box, text, tap) { const b = document.createElement('button'); b.textContent = text; b.addEventListener('click', tap); box.append(b); return b; }
 const same = (a, b) => Object.keys(sliders).every((k) => (a[k] || 0) === (b[k] || 0));
-const ready = Object.entries(presets).map(([k, p]) => [p, button($('presets'), T.presets[k], () => { nose = p.model; wish = { ...p.wish }; send(); })]);
+/** The side view of a nose as a small drawing: root above, tip to the right. */
+function outline(side) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS(svg.namespaceURI, 'polyline');
+  svg.setAttribute('viewBox', '-0.15 -0.1 0.8 1.25'); svg.setAttribute('aria-hidden', 'true');
+  line.setAttribute('points', side.map(([along, out]) => `${out},${along}`).join(' '));
+  svg.append(line);
+  return svg;
+}
+const ready = Object.entries(presets).map(([k, p]) => {
+  const b = button($('presets'), T.presets[k], () => { nose = p.model; wish = { ...p.wish }; send(); });
+  b.prepend(outline(models[p.model].side));
+  return [p, b];
+});
 const names = Object.keys(sliders).map((k) => [k, button($('sliders'), T.sliders[k], () => { chosen = k; show(); })]);
 function show() {
-  const s = sliders[chosen], v = wish[chosen] || 0;
+  const s = sliders[chosen], v = value(chosen);
   Object.assign(slider, { min: s.min, max: s.max, step: s.step }); slider.value = v;
   $('name').textContent = T.sliders[chosen];
   $('value').textContent = v ? `${T.units[s.unit](fa(Math.abs(v)))} ${T.ways[chosen][v > 0 ? 1 : 0]}` : T.rest;
   slider.setAttribute('aria-valuetext', $('value').textContent);
   for (const [p, b] of ready) b.setAttribute('aria-pressed', nose === p.model && same(p.wish || {}, wish));
-  for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!wish[k]); }
+  for (const [k, b] of names) { b.setAttribute('aria-pressed', k === chosen); b.classList.toggle('moved', !!value(k)); }
+  $('tune').classList.toggle('moved', Object.keys(sliders).some(value));
 }
 const state = () => ({ type: 'set', nose, wish });
 function send() { show(); worker?.postMessage(state()); }
 slider.addEventListener('input', () => { wish = { ...wish, [chosen]: Number(slider.value) }; send(); });
+/** Either the ready-made noses or the sliders, never both: the panel has to leave the face in sight. */
+function tuning(on) {
+  $('tuning').hidden = !on; $('presets').hidden = on;
+  $('tune').textContent = T.tune[on ? 1 : 0]; $('tune').setAttribute('aria-expanded', on);
+}
+$('tune').addEventListener('click', () => tuning($('tuning').hidden));
+tuning(false);
 show();
 const compare = (on) => worker?.postMessage({ type: 'set', compare: on });
 $('before').addEventListener('pointerdown', (e) => { $('before').setPointerCapture(e.pointerId); compare(true); });
@@ -69,8 +90,13 @@ for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) $('befor
 $('before').addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') compare(true); });
 $('before').addEventListener('keyup', () => compare(false));
 $('before').addEventListener('contextmenu', (e) => e.preventDefault());
-for (const n of Object.keys(TRIALS)) { const b = button($('nets'), fa(n), () => { for (const x of $('nets').children) x.disabled = true; worker.postMessage({ type: 'size', size: n }); }); b.dataset.size = n; }
-const pressed = (now) => { for (const b of $('nets').children) { b.disabled = false; b.setAttribute('aria-pressed', b.dataset.size === now); } };
+if (Object.keys(WEIGHTS).length > 1) for (const size of Object.keys(WEIGHTS)) {
+  const b = document.createElement('button');
+  b.textContent = fa(size); b.dataset.size = size;
+  b.addEventListener('click', () => { for (const x of $('nets').children) x.disabled = true; worker.postMessage({ type: 'size', size }); });
+  $('nets').append(b);
+}
+const pressed = (size) => { for (const b of $('nets').children) { b.disabled = false; b.setAttribute('aria-pressed', b.dataset.size === size); } };
 
 function done(data) {
   room = data.room; under = Math.max(0, under - 1);
@@ -97,9 +123,9 @@ $('start').addEventListener('click', async () => {
     await new Promise((ok, bad) => {
       worker.onerror = (e) => bad(new Error(e.message || 'worker'));
       worker.onmessage = ({ data }) => (data.type === 'ready' ? ok() : data.type === 'error' && bad(new Error(data.message)));
+      worker.postMessage(state());
       worker.postMessage({ type: 'init', canvas: off, base: lips, parts: { wasm: new Blob([wasm], { type: 'application/wasm' }), model, plan }, size, origin: performance.timeOrigin }, [off]);
     });
-    worker.postMessage(state());
     pressed(size);
     worker.onerror = (e) => fail(`${T.failed} ${e.message}`);
     worker.onmessage = ({ data }) => {

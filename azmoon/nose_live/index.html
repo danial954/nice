@@ -14,11 +14,13 @@
 <video id="camera" playsinline muted hidden></video>
 <p id="hint" role="status" hidden></p>
 <section id="live" hidden>
-  <div id="presets" hidden style="display:none" class="row" role="group"></div>
-  <div id="sliders" hidden style="display:none" role="group"></div>
-  <label class="row" hidden style="display:none"><span id="name"></span><input id="wish" type="range"><output id="value" for="wish"></output></label>
-  <div class="row"><button id="before" data-t="before"></button><div id="nets" role="group"></div></div>
-  <p id="stats" hidden style="display:none"></p>
+  <div id="presets" role="group"></div>
+  <div id="tuning" hidden>
+  <div id="sliders" role="group"></div>
+  <label class="row"><span id="name"></span><input id="wish" type="range"><output id="value" for="wish"></output></label>
+  </div>
+  <div class="row"><button id="before" data-t="before"></button><button id="tune" aria-expanded="false" aria-controls="tuning"></button><div id="nets" role="group"></div></div>
+  <p id="stats"></p>
 </section>
 <section id="intro">
   <h1 data-t="title"></h1><p data-t="intro"></p><p data-t="how"></p><p data-t="privacy"></p>
