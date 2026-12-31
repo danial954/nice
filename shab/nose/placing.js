@@ -1,0 +1,99 @@
+// Where the 3D nose lies on the face, from the landmarks of the tracker. The same sums as turned.py (fit, middle, placed) in tools/lab/nose_lens; no graphics here.
+// Axes as in pictures: x to the right, y down, z towards the camera. A turn is a list of nine numbers, row after row.
+import { alike } from './plan.js';
+
+export const ROOT = 168, FOOT = 2;
+// landmarks on the nose and in its furrows: they are not asked how the head lies
+const MOVING = new Set([168, 193, 417, 122, 351, 196, 419, 174, 399, 3, 248, 198, 420, 131, 360, 49, 279, 129, 358, 102, 331, 64, 294, 98, 327, 97, 326, 2, 1, 4, 5, 195, 197, 45, 275, 220, 440, 203, 423]);
+export const STILL = Array.from({ length: 468 }, (_, i) => i).filter((i) => !MOVING.has(i));
+
+export const apply = (m, [x, y, z]) => [m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z];
+export const times = (a, b) => [0, 3, 6].flatMap((r) => [0, 1, 2].map((c) => a[r] * b[c] + a[r + 1] * b[c + 3] + a[r + 2] * b[c + 6]));
+
+/** The turn of a quaternion (w, x, y, z). */
+export function turn([w, x, y, z]) {
+  return [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+}
+
+/** Largest eigenvector of a symmetric 4 x 4 matrix, by Jacobi's turns. */
+function largest(a) {
+  const v = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => (i === j ? 1 : 0)));
+  for (let sweep = 0; sweep < 12; sweep++) {
+    let off = 0;
+    for (let p = 0; p < 3; p++) for (let q = p + 1; q < 4; q++) {
+      off += Math.abs(a[p][q]);
+      if (Math.abs(a[p][q]) < 1e-14) continue;
+      const h = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = (h < 0 ? -1 : 1) / (Math.abs(h) + Math.sqrt(h * h + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < 4; k++) [a[k][p], a[k][q]] = [c * a[k][p] - s * a[k][q], s * a[k][p] + c * a[k][q]];
+      for (let k = 0; k < 4; k++) [a[p][k], a[q][k]] = [c * a[p][k] - s * a[q][k], s * a[p][k] + c * a[q][k]];
+      for (let k = 0; k < 4; k++) [v[k][p], v[k][q]] = [c * v[k][p] - s * v[k][q], s * v[k][p] + c * v[k][q]];
+    }
+    if (off < 1e-12) break;
+  }
+  const best = [0, 1, 2, 3].reduce((m, i) => (a[i][i] > a[m][m] ? i : m), 0);
+  return v.map((row) => row[best]);
+}
+
+/** Size, turn (quaternion) and shift that lay the points `from` best on `to` (Horn): to = size * turn * from + shift. */
+export function fit(from, to) {
+  const n = from.length, mean = (l) => [0, 1, 2].map((c) => l.reduce((s, p) => s + p[c], 0) / n), a = mean(from), b = mean(to), m = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  let far = 0;
+  for (let i = 0; i < n; i++) {
+    const p = from[i], q = to[i];
+    for (let r = 0; r < 3; r++) { far += (p[r] - a[r]) ** 2; for (let c = 0; c < 3; c++) m[r * 3 + c] += (p[r] - a[r]) * (q[c] - b[c]); }
+  }
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = m;
+  const q = largest([[xx + yy + zz, yz - zy, zx - xz, xy - yx], [yz - zy, xx - yy - zz, xy + yx, zx + xz], [zx - xz, xy + yx, yy - xx - zz, yz + zy], [xy - yx, zx + xz, yz + zy, zz - xx - yy]]);
+  const R = turn(q), size = [0, 1, 2].reduce((s, r) => s + [0, 1, 2].reduce((t, c) => t + R[r * 3 + c] * m[c * 3 + r], 0), 0) / far, moved = apply(R, a);
+  return { size, turn: q, shift: b.map((v, i) => v - size * moved[i]) };
+}
+
+/** Root and foot of the nose in the picture, moved to the middle of the face: on a bent nose the landmarks lie beside it. */
+export function ends(points, { size, turn: q, shift }) {
+  const R = turn(q);
+  return [ROOT, FOOT].map((i) => {
+    const d = points[i].map((v, c) => v - shift[c]), y = (d[0] * R[1] + d[1] * R[4] + d[2] * R[7]) / size, z = (d[0] * R[2] + d[1] * R[5] + d[2] * R[8]) / size, p = apply(R, [0, y, z]);
+    return [size * p[0] + shift[0], size * p[1] + shift[1]];
+  });
+}
+
+/** Part of the way from quaternion a to b. */
+export function between(a, b, k) {
+  const s = a.reduce((t, v, i) => t + v * b[i], 0) < 0 ? -1 : 1, q = a.map((v, i) => v + (s * b[i] - v) * k), n = Math.hypot(...q);
+  return q.map((v) => v / n);
+}
+export const degrees = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.reduce((t, v, i) => t + v * b[i], 0)))) * 180 / Math.PI;
+
+/** How much of a new measure is taken at once: `share` of it up to `from`, all of it above `to`. */
+const taken = (off, { share, from, to }) => share + (1 - share) * Math.min(1, Math.max(0, (off - from) / (to - from)));
+export const CALM = { turn: { share: 0.15, from: 0.5, to: 2.5 }, ends: { share: 0.1, from: 0.03, to: 0.15 } }; // degrees; shares of the square's half side. Tried in pose3.py: tip 0.60 -> 0.20 px
+/**
+ * The nose of the picture before, carried along with the face and slowly drawn to where it is measured now.
+ * Locked to the turn alone it trembled more than without any calming: a small error of the turn grows on the way to the tip.
+ * places, then: the same places of the face now and in the picture before (spots() of plan.js). half: half side of the square.
+ */
+export function steady(before, now, places, then, half, how = CALM) {
+  if (!before) return now;
+  const [a, b, x, c, d, y] = alike(then, places), moved = before.ends.map(([u, v]) => [a * u + b * v + x, c * u + d * v + y]);
+  const off = Math.max(...moved.map(([u, v], i) => Math.hypot(u - now.ends[i][0], v - now.ends[i][1]))) / half, k = taken(off, how.ends);
+  return { turn: between(before.turn, now.turn, taken(degrees(before.turn, now.turn), how.turn)), ends: moved.map((p, i) => p.map((v, j) => v + (now.ends[i][j] - v) * k)) };
+}
+
+/** The face as the tracker gives it (shares of the picture, x y z in a row) as points in pixels. */
+export const points = (marks, W, H) => Array.from({ length: 468 }, (_, i) => [marks[i * 3] * W, marks[i * 3 + 1] * H, -marks[i * 3 + 2] * W]);
+/** How the nose lies in this picture. mean: the mean face (face.json). */
+export function measured(face, mean) {
+  const f = fit(STILL.map((i) => mean[i]), STILL.map((i) => face[i]));
+  return { turn: f.turn, ends: ends(face, f) };
+}
+
+/**
+ * The map from the 3D nose to the square: its points become across, down (-1 to 1) and depth (towards the camera), its normals are only turned.
+ * lies: see steady(); root, foot: the ends on the 3D nose; middle, half, right: the square.
+ */
+export function laid(lies, { root, foot }, { middle, half, right }) {
+  const R = turn(lies.turn), [a, b] = lies.ends, p = apply(R, root), q = apply(R, foot), way = [b[0] - a[0], b[1] - a[1]], own = [q[0] - p[0], q[1] - p[1]];
+  const size = Math.hypot(...way) / Math.hypot(...own), tilt = Math.atan2(way[1], way[0]) - Math.atan2(own[1], own[0]) - Math.atan2(right[1], right[0]), c = Math.cos(tilt), s = Math.sin(tilt);
+  const N = times([c, -s, 0, s, c, 0, 0, 0, 1], R), k = size / half, at = apply(N, root), x = a[0] - middle[0], y = a[1] - middle[1];
+  return { normals: N, points: N.map((v) => v * k), shift: [(x * right[0] + y * right[1]) / half - k * at[0], (y * right[0] - x * right[1]) / half - k * at[1], -k * (at[2] + apply(N, foot)[2]) / 2] };
+}

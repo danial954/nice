@@ -1,6 +1,6 @@
 // The nose that is drawn, not guessed: the 3D nose of the library lies on the face at the angle of the head (placing.js), and the network only
 // gives light, colour and the skin that fills the place of the old nose. So the form is the same in every picture. finish() of tools/lab/nose_lens/model.py does the same sums.
-import { laid } from './placing.js';
+import { apply, laid } from './placing.js';
 import { GRID, knots, lying, moves } from './moves.js';
 import { ROWS } from './behind.js';
 import { WALLS, across, comparable } from './walls.js';
@@ -12,12 +12,29 @@ const SIDE = 512, SAMPLES = 4, LIGHT = 2, TONE = 16, TAPS = 8, GRAIN = 0.05, FAI
 // The light of the network is coarse (a place in it is some 14 pixels of a phone), so rims, folds and openings are drawn from the 3D nose itself, only on the screen (owner, Dec 30: noses blurred, forms all alike).
 // Only lighter, never darker than the network's light, but for the openings: painted shades beside the bridge, in the folds and at the outline looked dirty on the phone (owner, Dec 30).
 // side: light on what leans more than its surroundings; fold, bulge: hollows get less of it, rims more; reach: of the surroundings; inward: how far from the outline its light is read; from, to: where an opening begins and is whole; dark: how dark it is; soft: its rim, drawn from triangles, is evened out so far around; warm: shade on skin takes less from the red than from the blue
-const RELIEF = { side: 0.65, fold: 0.3, bulge: 0.18, reach: 0.03, most: 1.35, inward: 0.006, above: 0.12, places: 12, from: 0.12, to: 1, dark: 0.85, least_dark: 0.72, darkest: 0.95, soft: 0.007, warm: [0.85, 1.05, 1.12] };
+const RELIEF = { side: 0.65, fold: 0.3, bulge: 0.18, reach: 0.03, most: 1.35, inward: 0.006, above: 0.12, places: 12, from: 0.07, to: 0.85, dark: 0.88, least_dark: 0.76, darkest: 0.94, soft: 0.007, warm: [0.85, 1.05, 1.12] };
 const USUAL = [[0.5, 0.3], [0.42, 0.45], [0.58, 0.45], [0.42, 0.6], [0.58, 0.6]], LUMA = [0.3, 0.59, 0.11], STRONG = { light: 0.3, dark: 0.75, below: [0.1, 0.45], held: 0.6, side: 0.6, even: 0.35 }; // places of the square whose mean light counts as neither lit nor in shadow; brightness of a colour; the user's strong shading. side: how much larger the real difference of the two walls gets; even: how much of it goes to what the network darkens on both sides alike; how much of it the lit side gets, how far (logarithm) it may darken at most, and from which slope downwards it lets go: there lie the lip's skin and the strip between the nostrils, which got shining spots (owner, Dec 30)
 const SIDES = { near: 0.25, reach: 0.03, most: 0.45, slope: 0.55 }; // light on the walls: the new nose is read a little nearer to its middle; size of a place, in half sides; largest difference taken over (logarithm); how far a wall looks aside
+const BELOW = { reach: 0.85, cubed: 3, under: 0.75, slope: [0, 0.6], away: [0.6, 0.8] }; // round the openings (reach: in distances from one to the other) and underneath the network's light is not used: its dark spots lay beside the drawn openings, looked like a second pair and changed with every small turn (owner's phone, Dec 31)
 const STRIP = 0.1; // half of the strip between the nostrils and its rims, in lengths of the nose (0.5 cm)
 const BEYOND = 0.22, SOFT = 0.04, GAP = [0.05, 0.2]; // half sides of the square: how far beyond the tracker's outline of the old nose the room surely begins; how softly the cheek ends; how wide the gap between both outlines must be: at the root there is none
 const f = (v) => v.toFixed(4);
+
+/** Middle of the left and of the right opening on the 3D nose: points in the layout of mesh.points, the seventh number says how much of an opening a point is. */
+export function holes(points) {
+  const sums = [new Array(7).fill(0), new Array(7).fill(0)];
+  for (let i = 0; i < points.length; i += 8) { const w = points[i + 6], s = sums[points[i] < 0 ? 0 : 1]; if (w > 0.5) { for (let c = 0; c < 6; c++) s[c] += w * points[i + c]; s[6] += w; } }
+  return sums.map((s) => ({ at: s.slice(0, 3).map((v) => v / s[6]), faces: s.slice(3, 6).map((v) => v / Math.hypot(...s.slice(3, 6))) }));
+}
+/**
+ * The same in the square, and how far round them the network's light is not used: by their distance on the nose, so it does not change with the turn of the head.
+ * seen: 0 where the openings look down and not to the camera (lowered head): the tip lies there in the picture, and it lost its form.
+ */
+export function around(pair, m) {
+  const [p, q] = pair.map(({ at }) => apply(m.points, at).map((c, i) => c + m.shift[i])), [a, b] = pair.map(({ at }) => at);
+  const away = pair.map(({ faces }) => { const n = apply(m.normals, faces); return n[1] / Math.hypot(...n); }), k = Math.min(1, Math.max(0, (BELOW.away[1] - (away[0] + away[1]) / 2) / (BELOW.away[1] - BELOW.away[0])));
+  return { at: [p[0], p[1], q[0], q[1]], far: BELOW.reach * Math.hypot(m.points[1], m.points[4], m.points[7]) * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), seen: k * k * (3 - 2 * k), away: (away[0] + away[1]) / 2 };
+}
 
 /** The file of light_mesh.py. */
 export function readMesh(buffer) {
@@ -88,7 +105,8 @@ float given(vec2 c) { vec2 p = c * .5 + .5; float side = uSide / ${LIGHT}.; retu
 const FINISH_FS = `#version 300 es
 precision highp float;
 in vec2 vAt; flat in vec2 vSide; out vec4 o; uniform vec3 uAcross;
-uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uShade; uniform vec2 uRims[${ROWS}];
+uniform sampler2D uA, uNet, uCalm, uLight, uMaps, uTone, uMoves; uniform vec4 uAt; uniform vec2 uRight, uSize; uniform float uSide, uStrength, uFar, uShade; uniform vec2 uRims[${ROWS}]; uniform vec4 uHoles; uniform vec2 uNear;
+float around(vec2 hole) { float d = length(vAt * 2. - 1. - hole) / uNear.x; return uNear.y * exp(-pow(d, ${f(BELOW.cubed)})); }
 ${seen}vec3 skin(vec2 c) { return texture(uA, (uAt.xy + (uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) * uAt.z) / uSize).rgb; }
 vec4 tile(sampler2D t, vec2 p, float side, float k, float n) { return texture(t, vec2((clamp(p.x * side, .5, side - .5) + k * side) / (n * side), p.y)); }
 vec3 shade(float k) { return pow(vec3(k), vec3(${RELIEF.warm.map(f)})); }
@@ -130,10 +148,12 @@ void main() {
     vec3 nose = m.a * (tone + tile(uLight, thenNose, uSide / ${LIGHT}., 0., 2.).yzw) + tone * dot(light.xy, m.xy);
     float side = clamp(dot(vec3(lean, sqrt(max(0., 1. - dot(lean, lean)))), uAcross) / ${f(SIDES.slope)}, -1.2, 1.2), more = ${f(STRONG.side)} * max(uShade - 1., 0.) * vSide.y * side;
     nose *= exp(vSide.x * side + (more > 0. ? ${f(STRONG.light)} * (1. - exp(-more)) : ${f(STRONG.dark)} * (exp(more / ${f(STRONG.dark)}) - 1.)));
+    float near = 1. - (1. - around(uHoles.xy)) * (1. - around(uHoles.zw)) * (1. - ${f(BELOW.under)} * smoothstep(${BELOW.slope.map(f).join(', ')}, lean.y));
+    vec3 mean_ = vec3(0);
+    ${USUAL.map((p) => `mean_ += tile(uLight, vec2(${p.map(f)}), uSide / ${LIGHT}., 0., 2.).yzw;`).join(' ')}
+    mean_ = tone + mean_ / ${f(USUAL.length)};
+    nose = mix(nose, m.a * mean_, near);
     if (uShade != 1.) { // the user's strength of the shading: 1 is the network's own light, 0 the mean light everywhere, above 1 the brightness goes further away from it and the colour stays
-      vec3 mean_ = vec3(0);
-      ${USUAL.map((p) => `mean_ += tile(uLight, vec2(${p.map(f)}), uSide / ${LIGHT}., 0., 2.).yzw;`).join(' ')}
-      mean_ = tone + mean_ / ${f(USUAL.length)};
       const vec3 luma = vec3(${LUMA.map(f)});
       if (uShade < 1.) nose = mix(m.a * mean_, nose, uShade);
       else {
@@ -147,7 +167,7 @@ void main() {
     if (sum > 0.) {
       float sure = smoothstep(3., 10., sum) * smoothstep(.5, 1., m.a);
       bend *= sure / sum;
-      nose *= clamp(1. + uShade * ${f(RELIEF.side)} * sure * dot(light.xy - vec2(0., ${f(RELIEF.above)}), lean - usual / sum) + ${f(RELIEF.fold)} * min(bend, 0.) + ${f(RELIEF.bulge)} * max(bend, 0.), 1., ${f(RELIEF.most)});
+      nose *= clamp(1. + uShade * ${f(RELIEF.side)} * sure * dot(light.xy - vec2(0., ${f(RELIEF.above)}), lean - usual / sum) + ${f(RELIEF.fold)} * min(bend, 0.) + ${f(RELIEF.bulge)} * max(bend, 0.), 1., mix(${f(RELIEF.most)}, 1., near));
     }
     float open = m.z / body * 2.;
     for (int i = 0; i < 6; i++) { float turn = float(i) * 1.0472; vec4 s = seen(texture(uMaps, vAt + vec2(cos(turn), sin(turn)) * ${f(RELIEF.soft)})); open += s.z / max(s.a, .05); }
@@ -159,6 +179,7 @@ void main() {
       mean += one; slope += vec2(x, y) * dot(one, vec3(1. / 3.));
     }
     vec3 grain = clamp(skin(here) - mean / 25., -${GRAIN}, ${GRAIN}) * clamp((float(${EDGE[1]}) - length(slope) / 10.) / float(${EDGE[1] - EDGE[0]}), 0., 1.);
+    grain *= 1. - smoothstep(.5, 1., near) * m.a; // no edges of the old openings, but the pores of the tip stay
     end = mix(mix(fetched, tone + clamp(grain, -${FAINT}, ${FAINT}), paint) + colour, room, open_) * (1. - m.a) + nose + m.a * grain;
   }
   o = vec4(mix(skin(here), clamp(end, 0., 1.), k), 1.);
@@ -214,7 +235,7 @@ export class DrawnNet extends Net {
   /** Another form of the 3D nose from now on: points in the layout of mesh.points (form.js). */
   reshape(points) {
     const gl = this.gl;
-    this.points = points;
+    this.points = points; this.holes = null;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, points);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -224,6 +245,7 @@ export class DrawnNet extends Net {
   place3d(lies, sq, pose = null) {
     const gl = this.gl, { p, at } = this.solid, m = laid(lies, this.mesh, sq);
     this.across = across(m.normals);
+    this.around = around(this.holes ??= holes(this.points), m);
     if (pose) Object.assign(pose, lying(this.knots, this.points, m));
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.many);
     gl.viewport(0, 0, SIDE, SIDE);
@@ -288,6 +310,7 @@ export class DrawnNet extends Net {
     gl.uniform1f(at.uStrength, strength);
     gl.uniform1f(at.uShade, shade);
     gl.uniform3fv(at.uAcross, this.across);
+    gl.uniform4fv(at.uHoles, this.around.at); gl.uniform2f(at.uNear, this.around.far, this.around.seen);
     gl.uniform1f(at.uCompare, walls ? comparable(this.across) : 0);
     if (walls) gl.uniform2fv(at.uWalls, walls);
     gl.uniform1f(at.uFar, behind ? behind.far : 0);

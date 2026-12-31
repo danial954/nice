@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لنز لب، ابرو، پلک، گونه، چانه و فک Nice</title>
+<meta name="description" content="لب پرتر، ابروی بالاتر، شقیقهٔ پر، پلک بازتر، گونهٔ برجسته، چانهٔ خوش‌فرم و خط فک واضح را زنده روی صورت خودتان ببینید. تصویر از گوشی بیرون نمی‌رود.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0f12">
+<meta name="color-scheme" content="dark">
+<link rel="modulepreload" href="app.js">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <video id="camera" playsinline muted hidden></video>
+  <p id="hint" role="status" hidden></p>
+  <p id="stats" dir="ltr" hidden></p>
+</main>
+
+<section id="intro">
+  <div>
+    <p class="mark" dir="ltr">Nice</p>
+    <h1 data-t="intro"></h1>
+    <p class="soft" data-t="privacy"></p>
+  </div>
+  <div>
+    <button id="start" class="primary" data-t="start"></button>
+    <p id="problem" role="alert" hidden></p>
+    <p class="fine" data-t="notice"></p>
+  </div>
+</section>
+
+<section id="panel" hidden>
+  <button id="fold" aria-expanded="true" data-label="foldAway"><i></i></button>
+  <div class="areas" role="tablist" data-label="areas">
+    <button role="tab" aria-selected="true" aria-controls="lips" data-area="lips" data-t="lips"></button>
+    <button role="tab" aria-selected="false" aria-controls="stick" data-area="stick" data-t="stick"></button>
+    <button role="tab" aria-selected="false" aria-controls="brow" data-area="brow" data-t="brow"></button>
+    <button role="tab" aria-selected="false" aria-controls="lid" data-area="lid" data-t="lid"></button>
+    <button role="tab" aria-selected="false" aria-controls="cheek" data-area="cheek" data-t="cheek"></button>
+    <button role="tab" aria-selected="false" aria-controls="chin" data-area="chin" data-t="chin"></button>
+    <button role="tab" aria-selected="false" aria-controls="jaw" data-area="jaw" data-t="jaw"></button>
+  </div>
+  <div id="lips" class="area" role="tabpanel" data-label="lips">
+  <div class="shapes" role="radiogroup" data-label="shape">
+    <button role="radio" aria-checked="true" data-shape="natural" data-t="natural"></button>
+    <button role="radio" aria-checked="false" data-shape="heart" data-t="heart"></button>
+    <button role="radio" aria-checked="false" data-shape="russian" data-t="russian"></button>
+  </div>
+  <div class="volumes">
+    <label class="volume"><span id="name" data-t="volume"></span><input id="volume" type="range" min="0" max="100" value="60"><output id="level"></output></label>
+    <label id="lower" class="volume" hidden><span data-t="lowerLip"></span><input id="volumeLow" type="range" min="0" max="100" value="60"><output id="levelLow"></output></label>
+    <button id="split" aria-pressed="false" data-label="split"><svg viewBox="0 0 24 24"><path class="top" d="M3.5 11C6.5 7 9 5.2 10.4 5.2c.7 0 1.1.5 1.6.5s.9-.5 1.6-.5C15 5.2 17.500 7 20.500 11z"/><path class="bottom" d="M3.500 13c2.500 4 5.200 5.800 8.500 5.800s6-1.800 8.500-5.800z"/></svg></button>
+  </div>
+  </div>
+  <div id="stick" class="area" role="tabpanel" data-label="lipstick" hidden>
+    <div class="paint">
+      <div class="sticks" role="radiogroup" data-label="lipstick">
+        <button role="radio" aria-checked="true" data-stick="bare"><i></i><span data-t="bare"></span></button>
+        <button role="radio" aria-checked="false" data-stick="own"><i></i><span data-t="own"></span></button>
+        <button role="radio" aria-checked="false" data-stick="nude"><i></i><span data-t="nude"></span></button>
+        <button role="radio" aria-checked="false" data-stick="rose"><i></i><span data-t="rose"></span></button>
+        <button role="radio" aria-checked="false" data-stick="red"><i></i><span data-t="red"></span></button>
+        <button role="radio" aria-checked="false" data-stick="wine"><i></i><span data-t="wine"></span></button>
+      </div>
+      <button id="gloss" aria-pressed="false" disabled data-t="gloss"></button>
+    </div>
+  </div>
+  <div id="brow" class="area apart" role="tabpanel" data-label="brow" hidden>
+    <div class="shapes" role="radiogroup" data-label="browShape">
+      <button role="radio" aria-checked="true" data-brow="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-brow="long" data-t="slim"></button>
+      <button role="radio" aria-checked="false" data-brow="arched" data-t="arched"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume"><span data-t="lift"></span><input id="volumeBrow" type="range" min="0" max="100" value="0"><output id="levelBrow"></output></label>
+      <label class="volume"><span data-t="temple"></span><input id="volumeTemple" type="range" min="0" max="100" value="0"><output id="levelTemple"></output></label>
+    </div>
+  </div>
+  <div id="lid" class="area apart" role="tabpanel" data-label="lid" hidden>
+    <div class="shapes" role="radiogroup" data-label="lidShape">
+      <button role="radio" aria-checked="true" data-lid="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-lid="open" data-t="open"></button>
+      <button role="radio" aria-checked="false" data-lid="long" data-t="slim"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume"><span data-t="lift"></span><input id="volumeLid" type="range" min="0" max="100" value="0"><output id="levelLid"></output></label>
+      <label class="volume"><span data-t="hollow"></span><input id="volumeHollow" type="range" min="0" max="100" value="0"><output id="levelHollow"></output></label>
+    </div>
+  </div>
+  <div id="cheek" class="area apart" role="tabpanel" data-label="cheek" hidden>
+    <div class="shapes" role="radiogroup" data-label="cheekShape">
+      <button role="radio" aria-checked="true" data-cheek="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-cheek="high" data-t="highCheek"></button>
+      <button role="radio" aria-checked="false" data-cheek="angular" data-t="square"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume"><span data-t="volume"></span><input id="volumeCheek" type="range" min="0" max="100" value="0"><output id="levelCheek"></output></label>
+      <label class="volume"><span data-t="slimmer"></span><input id="volumeBuccal" type="range" min="0" max="100" value="0"><output id="levelBuccal"></output></label>
+    </div>
+  </div>
+  <div id="chin" class="area apart" role="tabpanel" data-label="chin" hidden>
+    <div class="shapes" role="radiogroup" data-label="chinShape">
+      <button role="radio" aria-checked="true" data-chin="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-chin="slim" data-t="slim"></button>
+      <button role="radio" aria-checked="false" data-chin="square" data-t="square"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume"><span data-t="volume"></span><input id="volumeChin" type="range" min="0" max="100" value="0"><output id="levelChin"></output></label>
+      <label class="volume"><span data-t="fold"></span><input id="volumeFold" type="range" min="0" max="100" value="0"><output id="levelFold"></output></label>
+    </div>
+  </div>
+  <div id="jaw" class="area apart" role="tabpanel" data-label="jaw" hidden>
+    <div class="shapes" role="radiogroup" data-label="jawShape">
+      <button role="radio" aria-checked="true" data-jaw="natural" data-t="natural"></button>
+      <button role="radio" aria-checked="false" data-jaw="slim" data-t="fine"></button>
+      <button role="radio" aria-checked="false" data-jaw="square" data-t="square"></button>
+    </div>
+    <div class="volumes">
+      <label class="volume"><span data-t="jawLine"></span><input id="volumeJaw" type="range" min="0" max="100" value="0"><output id="levelJaw"></output></label>
+      <label class="volume"><span data-t="slimmer"></span><input id="volumeSlim" type="range" min="0" max="100" value="0"><output id="levelSlim"></output></label>
+    </div>
+  </div>
+  <div class="tools">
+    <button id="compare" class="round" data-label="hold"><svg viewBox="0 0 24 24"><path d="M12 3v18M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5"/></svg><span data-t="before"></span></button>
+    <button id="away" class="round" aria-pressed="true" data-label="awayLabel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M4 8.5V4h4.5M15.5 4H20v4.5M20 15.5V20h-4.5M8.5 20H4v-4.5"/></svg><span data-t="away"></span></button>
+    <button id="photo" class="shutter" data-label="photo"></button>
+    <button id="video" class="round" data-label="video"><svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="m15.5 11 5.5-3.2v8.4L15.5 13"/></svg><span id="clock"></span></button>
+  </div>
+</section>
+
+<section id="result" hidden>
+  <div class="picture"><img id="still" alt=""><video id="clip" playsinline loop muted autoplay hidden></video></div>
+  <label id="pair" class="switch"><input id="together" type="checkbox"><i></i><span data-t="together"></span></label>
+  <div class="actions"><button id="share" class="primary" data-t="share"></button><button id="save" class="plain" data-t="save"></button></div>
+  <button id="back" class="text" data-t="back"></button>
+</section>
+<script type="module" src="app.js"></script>
+</body>
+</html>
