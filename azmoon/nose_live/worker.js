@@ -16,7 +16,7 @@ const KEEP = 60; // pictures the shown speed is taken from
 let held = null, holds = {}; // the size of the nose; what this version does
 let person = null, edges = null, wrong = null; // see room.js
 let reading = 0; // ms the last look at the outline took
-let kits = null, lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
+let kits = new Map(), lanes, canvas, net = null, wanted = 0, origin = 0, at = null, seen = null, solid = null, mesh = null, mean = null, shown = null, form = null, forms = new Map(), models = null, model = PLAIN, wish = {}, changed = false, compare = false, face = false, last = null, owed = [], polling = false, gaps = [], lags = [];
 
 self.onmessage = async ({ data }) => {
   try {
@@ -47,18 +47,19 @@ async function file(name) {
 async function use(size) {
   const turn = ++wanted, [weights, name, way] = TRIALS[size];
   if (!loaded.has(weights)) loaded.set(weights, new Float32Array(await (await file(weights)).arrayBuffer()));
-  if (!kits) {
-    const json = (name) => file(name).then((r) => r.json()), [f, frame, { sliders }, list, nose] = await Promise.all([json(FACE), json(FRAME), json(FORMS), json(MODELS), file(MESH).then((r) => r.arrayBuffer()).then(readMesh)]), m = list.models.man_classic, moves = new Int16Array(await (await file(m.file)).arrayBuffer());
+  const file3d = way.mesh ?? MESH;
+  if (!kits.has(file3d)) {
+    const json = (name) => file(name).then((r) => r.json()), [f, frame, { sliders }, list, nose] = await Promise.all([json(FACE), json(FRAME), json(FORMS), json(MODELS), file(file3d).then((r) => r.arrayBuffer()).then(readMesh)]), m = list.models.man_classic, moves = new Int16Array(await (await file(m.file)).arrayBuffer());
     const plain = new Form(nose, frame, sliders);
     [mean, models] = [f, list];
-    kits = { mesh: nose, forms: { [PLAIN]: plain, man_classic: plain.model(moves, list.step, m.slope) } };
+    kits.set(file3d, { mesh: nose, forms: { [PLAIN]: plain, man_classic: plain.model(moves, list.step, m.slope) } });
   }
   if (way.room && !person) {
     edges = await (await file(EDGES)).json();
     person = await Person.create(new URL('../lips/vendor/vision_wasm_module_internal.wasm', import.meta.url).href, await (await file(PERSON)).arrayBuffer());
   }
   if (turn !== wanted) return; // another one was asked for meanwhile
-  const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(weights) }, kit = kits, next = new DrawnNet(gl, XL, kit.mesh, how);
+  const gl = lanes.engine.gl, XL = SIZES.find((s) => s.name === 'XL'), how = { spread: SPREAD, steady: true, weights: loaded.get(weights) }, kit = kits.get(file3d), next = new DrawnNet(gl, XL, kit.mesh, how);
   // one run on nothing: the phone gets its programs ready now, not at the first picture of the face
   if (next.place3d) next.place3d({ turn: [1, 0, 0, 0], ends: [[0, -0.5], [0, 0.5]] }, { middle: [0, 0], half: 1, right: [1, 0] });
   for (let i = 0; i < SPREAD; i++) next.run(lanes.engine.video, { middle: [0, 0], half: 1, right: [1, 0] }, 1, 1);
@@ -82,13 +83,13 @@ function wrap(engine) {
       const places = spots(marks, W, H), sq = at = follow(at, square(marks, W, H), places, seen), lies = pose(places, sq, engine.head.z);
       shown = eased(shown, engine.head.yaw);
       const k = compare ? 0 : shown;
-      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean); solid = steady(solid, holds.held ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
+      if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean, holds.root); solid = steady(solid, holds.held ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
       seen = places;
       const far = holds.room ? open(engine.head.yaw) * k : 0; let behind = null;
       if (far > 0) {
         const spot = points(marks, W, H), lines = outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2);
         const t = performance.now(); person.ask(frame, sq, lines.far, (reach) => { wrong = calmer(wrong, errors(reach, lines)); }); if (performance.now() - t > 0.2) reading = performance.now() - t;
-        behind = room(lines, wrong);
+        behind = room(lines, wrong, engine.head.yaw);
       } else wrong = null;
       net.run(engine.video, sq, W, H, lies);
       if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, push: far });

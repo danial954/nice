@@ -48,13 +48,20 @@ export function fit(from, to) {
   return { size, turn: q, shift: b.map((v, i) => v - size * moved[i]) };
 }
 
+const AHEAD = 0.1; // the tracker sees the root of the nose too deep in the face, by this share of the nose's length: seen from the front nothing, at 50 degrees aside 3 to 5 mm. The same for everybody, from 31 men: see forms.py
+const BACK = 0.06; // and its foot too far in front: the 3D nose stood off the upper lip there, a pale corner under it near the profile. The same for everybody: middle of 11 made-up men turned 52 to 60 degrees and 5 profiles (footmen.py; single ones 0 to 0.1)
+/** The new nose leans forward by the same way at its root (5.7 degrees): the bridge runs on from the forehead without a step, and the nose keeps its size on a raised head. */
+const LEAN = [1, 0, 0, 0, Math.sqrt(1 - AHEAD ** 2), AHEAD, 0, -AHEAD, Math.sqrt(1 - AHEAD ** 2)];
+/** The turn of the new nose. lies: see steady(). */
+const own = (lies) => (lies.lean ? times(turn(lies.turn), LEAN) : turn(lies.turn));
+
 /** Root and foot of the nose in the picture, moved to the middle of the face: on a bent nose the landmarks lie beside it. */
-export function ends(points, { size, turn: q, shift }) {
-  const R = turn(q);
-  return [ROOT, FOOT].map((i) => {
+export function ends(points, { size, turn: q, shift }, ahead = 0, back = 0) {
+  const R = turn(q), [root, foot] = [ROOT, FOOT].map((i) => {
     const d = points[i].map((v, c) => v - shift[c]), y = (d[0] * R[1] + d[1] * R[4] + d[2] * R[7]) / size, z = (d[0] * R[2] + d[1] * R[5] + d[2] * R[8]) / size, p = apply(R, [0, y, z]);
     return [size * p[0] + shift[0], size * p[1] + shift[1]];
   });
+  return [[root[0] + size * ahead * R[2], root[1] + size * ahead * R[5]], [foot[0] - size * back * R[2], foot[1] - size * back * R[5]]];
 }
 
 /** Part of the way from quaternion a to b. */
@@ -76,15 +83,16 @@ export function steady(before, now, places, then, half, how = CALM) {
   if (!before) return now;
   const [a, b, x, c, d, y] = alike(then, places), moved = before.ends.map(([u, v]) => [a * u + b * v + x, c * u + d * v + y]);
   const off = Math.max(...moved.map(([u, v], i) => Math.hypot(u - now.ends[i][0], v - now.ends[i][1]))) / half, k = taken(off, how.ends);
-  return { turn: between(before.turn, now.turn, taken(degrees(before.turn, now.turn), how.turn)), ends: moved.map((p, i) => p.map((v, j) => v + (now.ends[i][j] - v) * k)) };
+  return { lean: now.lean, turn: between(before.turn, now.turn, taken(degrees(before.turn, now.turn), how.turn)), ends: moved.map((p, i) => p.map((v, j) => v + (now.ends[i][j] - v) * k)) };
 }
 
 /** The face as the tracker gives it (shares of the picture, x y z in a row) as points in pixels. */
 export const points = (marks, W, H) => Array.from({ length: 468 }, (_, i) => [marks[i * 3] * W, marks[i * 3 + 1] * H, -marks[i * 3 + 2] * W]);
-/** How the nose lies in this picture. mean: the mean face (face.json). */
-export function measured(face, mean) {
+/** How the nose lies in this picture. mean: the mean face (face.json); lean: whether its root is brought forward, see AHEAD. */
+export function measured(face, mean, lean = false) {
   const f = fit(STILL.map((i) => mean[i]), STILL.map((i) => face[i]));
-  return { turn: f.turn, size: f.size, ends: ends(face, f) };
+  const long = lean ? Math.hypot(...mean[ROOT].map((v, c) => v - mean[FOOT][c])) : 0;
+  return { lean, turn: f.turn, size: f.size, ends: ends(face, f, AHEAD * long, BACK * long) };
 }
 
 const ENOUGH = 30; // pictures from the front; what they say holds from then on
@@ -96,10 +104,10 @@ export class Size {
   constructor(nose) { Object.assign(this, { nose, sum: 0, weight: 0 }); }
 
   of(lies) {
-    const R = turn(lies.turn), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(R, v)), own = Math.hypot(q[0] - p[0], q[1] - p[1]) * lies.size, long = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.max(0.005, (R[8] - 0.9) / 0.1);
-    if (!(own > 0 && long > 0)) return lies;
-    if (this.weight < ENOUGH) { this.sum += w * long / own; this.weight += w; }
-    const k = this.sum / this.weight * own / long / 2, mid = a.map((v, i) => (v + b[i]) / 2), half = a.map((v, i) => (b[i] - v) * k);
+    const R = own(lies), [a, b] = lies.ends, [p, q] = [this.nose.root, this.nose.foot].map((v) => apply(R, v)), due = Math.hypot(q[0] - p[0], q[1] - p[1]) * lies.size, long = Math.hypot(b[0] - a[0], b[1] - a[1]), w = Math.max(0.005, (R[8] - 0.9) / 0.1);
+    if (!(due > 0 && long > 0)) return lies;
+    if (this.weight < ENOUGH) { this.sum += w * long / due; this.weight += w; }
+    const k = this.sum / this.weight * due / long / 2, mid = a.map((v, i) => (v + b[i]) / 2), half = a.map((v, i) => (b[i] - v) * k);
     return { ...lies, ends: [mid.map((v, i) => v - half[i]), mid.map((v, i) => v + half[i])] };
   }
 }
@@ -108,8 +116,8 @@ export class Size {
  * lies: see steady(); root, foot: the ends on the 3D nose; middle, half, right: the square.
  */
 export function laid(lies, { root, foot }, { middle, half, right }) {
-  const R = turn(lies.turn), [a, b] = lies.ends, p = apply(R, root), q = apply(R, foot), way = [b[0] - a[0], b[1] - a[1]], own = [q[0] - p[0], q[1] - p[1]];
-  const size = Math.hypot(...way) / Math.hypot(...own), tilt = Math.atan2(way[1], way[0]) - Math.atan2(own[1], own[0]) - Math.atan2(right[1], right[0]), c = Math.cos(tilt), s = Math.sin(tilt);
+  const R = own(lies), [a, b] = lies.ends, p = apply(R, root), q = apply(R, foot), way = [b[0] - a[0], b[1] - a[1]], due = [q[0] - p[0], q[1] - p[1]];
+  const size = Math.hypot(...way) / Math.hypot(...due), tilt = Math.atan2(way[1], way[0]) - Math.atan2(due[1], due[0]) - Math.atan2(right[1], right[0]), c = Math.cos(tilt), s = Math.sin(tilt);
   const N = times([c, -s, 0, s, c, 0, 0, 0, 1], R), k = size / half, at = apply(N, root), x = a[0] - middle[0], y = a[1] - middle[1];
   return { normals: N, points: N.map((v) => v * k), shift: [(x * right[0] + y * right[1]) / half - k * at[0], (y * right[0] - x * right[1]) / half - k * at[1], -k * (at[2] + apply(N, foot)[2]) / 2] };
 }

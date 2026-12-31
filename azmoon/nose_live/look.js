@@ -1,9 +1,9 @@
 // Numbers of the nose lens page.
 
-/** Test page: the new version is always number 1 (the owner's wish), number 2 is the one on the main link. network, nose, whether the size of the nose is held, whether the room behind the head is laid beside it (room.js). */
+/** Test page: the new version is always number 1 (the owner's wish), number 2 the one before it. network, nose, and what this version does: whether the size of the nose is held; whether the room behind the head is laid beside it (room.js); whether its root is brought forward and its foot set back to the lip (placing.js); its triangles, if not MESH. */
 export const TRIALS = {
-  1: ['man_natural_drawn3.bin', 'man_classic', { held: true, room: true }],
-  2: ['man_natural_drawn1.bin', 'man_classic', {}],
+  1: ['man_natural_drawn3.bin', 'man_classic', { held: true, room: true, root: true, mesh: 'man_natural_wings.bin' }], // this file leaves the strip of cheek beside the wings to the face (wing_strip.py); its openings are those of the training
+  2: ['man_natural_drawn3.bin', 'man_classic', { held: true, room: true }],
 };
 export const EDGES = 'face_edges.json', PERSON = 'person.tflite'; // which landmarks of the tracker are neighbours; the model that finds the person in the picture (both MediaPipe, Apache 2.0)
 export const WEIGHTS = TRIALS;

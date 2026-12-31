@@ -30,10 +30,13 @@ export function reach(mask, w, h, far) {
   });
 }
 
-/** Half way from what was believed before to what is read now: the mask trembles by a pixel. */
+const HIDDEN = [46, 54]; // degrees
+const JUMP = 0.06; // from this difference on (half sides) the new reading counts alone
+/** Half way from what was believed before to what is read now: the mask trembles by a pixel. But a head that has moved on is followed at once, or the edge of the old nose stands in the room for a moment. */
 export function eased(was, now) {
   if (!was || !now || was.far !== now.far) return now ?? was;
-  return { far: now.far, cheek: (was.cheek + now.cheek) / 2, nose: now.nose.map((v, r) => (v > NONE && was.nose[r] > NONE ? (v + was.nose[r]) / 2 : v)) };
+  const near = (a, b) => a + (b - a) * Math.min(1, 0.5 + 0.5 * Math.abs(b - a) / JUMP);
+  return { far: now.far, cheek: near(was.cheek, now.cheek), nose: now.nose.map((v, r) => (v > NONE && was.nose[r] > NONE ? near(was.nose[r], v) : v)) };
 }
 
 /** What the tracker gets wrong: cheek (one number) and nose (per height). reach: see reach(), rims: outlines() of behind.js for the same picture. */
@@ -43,13 +46,15 @@ export function errors(reach, { far, rims }) {
 }
 
 /** Per height: the line at which the room is mirrored, and where the room begins; the same number twice where there is none to show. */
-export function room({ far, rims }, wrong) {
+export function room({ far, rims }, wrong, yaw = 0) {
+  const peak = rims.reduce((m, v, i) => (i % 2 && v > rims[m * 2 + 1] ? i >> 1 : m), 0); // the height of the tip: below it is the lip
+  const aside = Math.min(1, Math.max(0, (Math.abs(yaw) - HIDDEN[0]) / (HIDDEN[1] - HIDDEN[0]))); // the far eye is behind the nose: the old bridge may go, too
   const tip = Math.max(...Array.from({ length: ROWS }, (_, r) => rims[r * 2 + 1])), rise = (v, [a, b]) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const raw = Array.from({ length: ROWS }, (_, r) => {
     const [face, nose] = [rims[r * 2], rims[r * 2 + 1]];
     if (!wrong || wrong.far !== far || !(face > NONE && nose > NONE && wrong.nose[r] > NONE)) return null;
     const cheek = face + wrong.cheek, old = nose + wrong.nose[r];
-    return { cheek, old: old + MARGIN, open: rise(old - cheek, OPEN) * rise(nose / tip, TIP) * rise(wrong.nose[r], NEAR) };
+    return { cheek, old: old + MARGIN, open: rise(old - cheek, OPEN) * Math.max(rise(nose / tip, TIP), r < peak ? aside : 0) * rise(wrong.nose[r], NEAR) };
   });
   const out = new Float32Array(ROWS * 3);
   raw.forEach((v, r) => { if (v) out.set([v.old, v.cheek, v.open], r * 3); else { const n = raw[r - 1] || raw[r + 1]; if (n) out.set([n.old, n.cheek, 0], r * 3); } });

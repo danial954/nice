@@ -72,6 +72,10 @@ void main() {
     if (rim.z > 0. && aside < rim.x) {
       drawnUp = skin(vec2((2. * rim.x - aside) * uFar, here.y));
       push = uPush * rim.z * smoothstep(-.01, .015, aside - rim.y);
+      // near the profile the lip lies far behind the tip: as long as the new nose goes on further out, this is face and not the room
+      float nose = 0.;
+      if (push > 0.) for (int i = 1; i <= 12; i++) nose = max(nose, seen(texture(uMaps, vec2(mix(aside, rim.x, float(i) / 12.) * uFar, here.y) * .5 + .5)).a);
+      push *= 1. - smoothstep(.3, .7, nose);
     }
   }
   vec4 m = seen(texture(uMaps, vAt)), light = tile(uLight, thenNose, uSide / ${LIGHT}., 1., 2.);
