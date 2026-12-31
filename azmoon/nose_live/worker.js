@@ -6,13 +6,11 @@ import { Net } from '../nose/net.js';
 import { Size, measured, points, steady } from '../nose/placing.js';
 import { outlines } from '../nose/behind.js';
 import { Person } from '../nose/person.js';
-import * as edge from '../nose/room.js';
-import * as edgeBefore from '../nose/room_before.js'; // only as long as the test page compares with the version before
+import { eased as calmer, errors, room, shown as open } from '../nose/room.js';
 import { SIZES, follow, pose, spots, square, summary } from '../nose/plan.js';
 import { EDGES, FACE, FORMS, FRAME, MESH, MODELS, PERSON, PLAIN, SPREAD, TRIALS, eased } from './look.js';
 
 const WAITING = 3; // pictures the graphics chip may still owe; more would only pile up delay
-const FARTHER = 50; // the wall mirrored from any distance, as in the version before
 const KEEP = 60; // pictures the shown speed is taken from
 
 let held = null, holds = {}; // the size of the nose; what this version does
@@ -99,14 +97,14 @@ function wrap(engine) {
       const k = compare ? 0 : shown;
       if (net.place3d) { if (changed) { net.reshape(form.points(wish)); changed = false; } const now = measured(points(marks, W, H), mean, holds.root); solid = steady(solid, holds.held ? (held ??= new Size(mesh)).of(now) : now, places, seen, sq.half); net.place3d(solid, sq, lies); } else solid = null;
       seen = places;
-      const { eased: calmer, errors, room, shown: open } = holds.before ? edgeBefore : edge, far = holds.room ? open(engine.head.yaw) * k : 0; let behind = null;
+      const far = holds.room ? open(engine.head.yaw) * k : 0; let behind = null;
       if (far > 0) {
         const spot = points(marks, W, H), lines = outlines(spot, edges, sq, spot[1][0] - (spot[50][0] + spot[280][0]) / 2);
         const t = performance.now(); person.ask(frame, sq, lines.far, (reach) => { wrong = calmer(wrong, errors(reach, lines)); }); if (performance.now() - t > 0.2) reading = performance.now() - t;
         behind = room(lines, wrong, engine.head.yaw);
       } else wrong = null;
-      net.run(engine.video, sq, W, H, lies);
-      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, push: far, ...(holds.before ? { close: FARTHER } : {}) });
+      net.run(engine.video, sq, W, H, lies, behind, holds.wall ? far : 0);
+      if (net.ready && k > 0) net.draw(engine.video, sq, W, H, canvas, { mirror: engine.settings.mirror, strength: k, pose: lies, behind, push: far, wall: holds.wall ? far : 0 });
     } else { at = seen = shown = solid = held = wrong = null; net?.restart(); } // half an answer about a picture of long ago is of no use
     owed.push({ sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), now, face });
     gl.flush();

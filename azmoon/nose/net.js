@@ -4,6 +4,7 @@
 //   fixed  one draw per tile, every weight at an address known beforehand. Arm's guide for Mali chips (101897, "Uniforms") asks for this.
 //   quad   like fixed, and every pixel shader works out 2 x 2 pixels at once, so that weights are read once for four. The tensor is then
 //          four textures: pixels with even/odd x and even/odd y.
+import { INDOORS, outdoors } from './indoors.js';
 import { SAME, carry, cuts, network, news, places, trust } from './plan.js';
 
 const VEC4 = 16, WINDOW = 1024; // 16 KB of weights at a time is what every WebGL2 device allows
@@ -93,10 +94,10 @@ const MAPS_IN = `if (vTile > 2) {
   `;
 // the square of the picture; each tile holds one colour of the 2 x 2 pixels
 const inFS = (quad, maps) => `${head(quad).replace(/uniform sampler2D[^;]+;/g, '')}uniform sampler2D uA${maps ? ', uMaps' : ''}; uniform vec4 uAt; uniform vec2 uRight, uSize;
-${maps ? seen : ''}mediump vec4 colour(vec2 p, float side) {
+${maps ? INDOORS + seen : ''}mediump vec4 colour(vec2 p, float side) {
   mediump vec4 r;
   ${maps ? MAPS_IN : ''}for (int i = 0; i < 4; i++) {
-    vec2 c = ((p * 2. + vec2(i & 1, i >> 1) + .5) / side - 1.) * uAt.z;
+    vec2 c = ${maps ? 'indoors' : ''}((p * 2. + vec2(i & 1, i >> 1) + .5) / side - 1.) * uAt.z;
     r[i] = texture(uA, (uAt.xy + uRight * c.x + vec2(-uRight.y, uRight.x) * c.y) / uSize)[vTile];
   }
   return r * 2. - 1.;
@@ -285,7 +286,7 @@ export class Net {
   }
 
   /** The next share of a run. picture: texture of the camera frame, sq: see square() in plan.js, pose: see pose() there, of the same picture. */
-  run(picture, sq, W, H, pose = null) {
+  run(picture, sq, W, H, pose = null, behind = null, wall = 0) {
     const gl = this.gl, off = this.quad ? 4 : 1;
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.vao);
@@ -299,6 +300,7 @@ export class Net {
       this.bind(0, picture);
       if (this.withMaps) this.bind(4, this.maps);
       this.place(this.input.at, sq, W, H);
+      if (this.withMaps) outdoors(gl, this.input.at, behind, wall);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     for (let i = this.cuts[this.part]; i < this.cuts[this.part + 1]; i++) {
