@@ -1,0 +1,56 @@
+/* The app's look on top of the lens pages. */
+:root { --bg: #140a33; --raised: #2c1e5e; --rose: #ffa592; --ink: #26102a; --text: #f6f3ff; --soft: #c5bbe6; --ground: #140a33; --card: #170c3aeb; --accent: #ffa592; --key: #a786ff2b; }
+.moon-close { position: fixed; z-index: 3; top: calc(12px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: #140a33b3; border: 1px solid #a786ff66; color: #fff; }
+.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+#toast { position: fixed; inset: 70px 24px auto; margin: 0 auto; max-width: 420px; padding: 10px 16px; border-radius: 18px; background: #f6f3ff; color: #1c1140; text-align: center; z-index: 20; }
+#toast[hidden] { display: none; }
+.moon-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.moon-chips span { padding: 2px 12px; border-radius: 99px; background: var(--raised); border: 1px solid #a786ff55; font-size: 12.5px; }
+.moon-call { display: flex; align-items: center; gap: 10px; min-height: 48px; width: 100%; max-width: 476px; padding: 0 18px; border-radius: 99px; border: 1.5px solid #a786ff; color: inherit; text-decoration: none; font-weight: 500; flex: none; }
+.moon-call span { flex: 1; text-align: center; }
+
+body[data-lens=lips] { background: radial-gradient(100% 50% at 80% 0, #2a1266, #140a33); }
+[data-lens=lips] #panel { padding-top: 2px; }
+[data-lens=lips] .areas { gap: 3px; padding: 2px 0; }
+[data-lens=lips] .areas > * { flex: 1; min-width: 0; max-width: none; min-height: 40px; display: grid; place-items: center; padding: 0; border-radius: 99px; background: #a786ff1f; color: var(--soft); text-decoration: none; font-size: 14px; font-weight: 500; }
+[data-lens=lips] .areas [aria-selected=true] { background: linear-gradient(135deg, #ffb59e, #f98a80); color: var(--ink); }
+[data-lens=lips] .areas [aria-selected=true]::after { content: none; }
+[data-lens=lips] #intro { background: radial-gradient(100% 50% at 80% 0, #2a1266, #140a33); }
+[data-lens=lips] #intro .mark img { height: 70px; }
+[data-lens=lips] #result { overflow-y: auto; gap: 10px; background: #140a33; }
+[data-lens=lips] #result .picture { min-height: 45vh; }
+[data-lens=lips] #result > .primary { max-width: 476px; flex: none; min-height: 52px; }
+[data-lens=lips] #result .actions .primary { background: var(--raised); color: var(--text); min-height: 48px; font-size: 16px; }
+
+/* Nose: the picture stands above the controls. Its page uses --ink for the words. */
+body[data-lens=nose] { --ink: #f6f3ff; }
+[data-lens=nose] #view { inset: 0 0 auto; height: calc(100% - 292px); border-radius: 0 0 22px 22px; }
+[data-lens=nose] #live { height: 292px; align-content: start; padding-top: 8px; gap: 6px; border-top: 1px solid #a786ff40; }
+[data-lens=nose] #live .row { flex-wrap: nowrap; }
+[data-lens=nose] #presets, [data-lens=nose] .moon-areas { display: flex; overflow-x: auto; scrollbar-width: none; gap: 5px; }
+[data-lens=nose] #presets button { flex: 1 0 auto; padding: 0 10px; min-height: 40px; border-radius: 99px; }
+[data-lens=nose] #sliders button { min-height: 38px; border-radius: 99px; }
+[data-lens=nose] #wish { height: 38px; }
+.moon-areas a { flex: 1; min-width: 0; padding: 0; line-height: 34px; border-radius: 99px; background: #a786ff1f; color: var(--soft); text-decoration: none; font-size: 14px; text-align: center; }
+.moon-areas a.on { background: linear-gradient(135deg, #ffb59e, #f98a80); color: #26102a; font-weight: 700; }
+[data-lens=nose] .tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+[data-lens=nose] #before { flex: 1; min-height: 44px; border-radius: 99px; }
+[data-lens=nose] #shot { width: 60px; height: 60px; flex: none; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 7px #140a33; }
+[data-lens=nose] .tools a { flex: 1; min-height: 44px; display: grid; place-items: center; border-radius: 99px; border: 1px solid #4fd1c5; color: #4fd1c5; text-decoration: none; font-size: 12.5px; }
+[data-lens=nose] #stats, [data-lens=nose] #nets { display: none; }
+[data-lens=nose] #intro { background: radial-gradient(100% 50% at 80% 0, #2a1266, #140a33); text-align: center; align-items: center; }
+[data-lens=nose] #intro img { height: 70px; margin-bottom: 20px; }
+#moon-result { position: fixed; inset: 0; z-index: 5; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: calc(12px + env(safe-area-inset-top)) 18px 20px; background: #140a33; }
+#moon-result[hidden] { display: none; }
+#moon-result header { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; width: 100%; text-align: center; }
+#moon-result h1 { margin: 0; }
+#moon-result .circle { width: 44px; height: 44px; min-height: 44px; display: grid; place-items: center; border-radius: 50%; padding: 0; }
+#moon-result img { max-width: 100%; max-height: 52vh; border-radius: 22px; }
+#moon-result p { margin: 0; font-size: 13px; }
+#moon-result .primary { width: 100%; max-width: 476px; min-height: 52px; flex: none; border-radius: 99px; background: linear-gradient(135deg, #ffb59e, #f98a80); color: #26102a; }
+#moon-result .two { display: flex; gap: 10px; width: 100%; max-width: 476px; }
+#moon-result .two button { flex: 1; border-radius: 99px; }
+
+[data-lens=nose] #camera { position: fixed; inset: 0 0 auto; width: 100%; height: calc(100% - 292px); object-fit: cover; transform: scaleX(-1); z-index: -1; }
+#moon-warm { position: fixed; inset: 70px 24px auto; margin: 0 auto; max-width: 420px; padding: 8px 16px; border-radius: 18px; background: #140a33d9; text-align: center; color: #f6f3ff; font-size: 14px; }
+#moon-warm[hidden] { display: none; }
