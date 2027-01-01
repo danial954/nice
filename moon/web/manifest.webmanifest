@@ -1,0 +1,2 @@
+{ "name": "Moon", "short_name": "Moon", "lang": "fa", "dir": "rtl", "display": "standalone", "start_url": "./", "background_color": "#140a33", "theme_color": "#140a33",
+  "icons": [{ "src": "img/icon.png", "sizes": "432x432", "type": "image/png" }] }
